@@ -13,11 +13,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## The agent's output is scanned before anything is written
 
 - "analyze agent output and code changes for potential security issues before they are applied." ([threat detection reference](https://github.github.com/gh-aw/reference/threat-detection/))
+- The scanner is [gitleaks](https://github.com/gitleaks/gitleaks), fetched at a fixed version and checked against a fixed checksum. It reads only the lines the change adds.
 
-## The agent reaches only a short list of sites
+## The agent gets file tools only, and no tool that reaches the network
 
 - "By default, the agent runs with network access turned off." ([Codex approvals and security](https://developers.openai.com/codex/agent-approvals-security))
 - "GitHub restricts Copilot cloud agent's access to the internet." ([Copilot risks and mitigations](https://docs.github.com/en/copilot/concepts/agents/cloud-agent/risks-and-mitigations))
+- How it is done here: Claude Code's restricted mode "removes the built-in tools that run commands or code". (the `--help` text of Claude Code 2.1.352, the version the pipeline pins)
+- Partial support: the sources restrict the network itself. This repo only takes the tools away. The machine the agent runs on is not firewalled, and that is listed as not done.
 
 ## A fresh machine for each run
 
@@ -56,6 +59,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - "a file in your repository that can set how many people have to approve a change to a path". ([Claude Approvals](https://code.claude.com/docs/en/approvals))
 - "Both policies require two people on a change under `.claude/`, which includes the policy file." ([Claude Approvals setup](https://code.claude.com/docs/en/approvals-setup))
+- This repo applies the same idea to the files that steer the agent: `.claude/`, `AGENTS.md` and `CLAUDE.md`. A change to any of them goes to a person.
 - The engine and its test runner are Open Policy Agent. ([policy testing](https://www.openpolicyagent.org/docs/policy-testing))
 
 ## Risk depends on which files a change touches
@@ -87,7 +91,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## A spending cap on every run
 
 - "To limit each run of a custom classifier, set its `budget` key." ([Claude Approvals setup](https://code.claude.com/docs/en/approvals-setup))
-- Partial support: this source caps spend. The time limit in this repo is the job timeout that GitHub Actions provides.
+- How it is done here: the agent runs with `--max-budget-usd`, the "Maximum dollar amount to spend on API calls". (the `--help` text of Claude Code 2.1.352)
+- The pipeline also caps the number of steps with `--max-turns`. The pinned version accepts that flag, but its help text does not list it, so no quote is given.
+- The time limit is the job timeout that GitHub Actions provides.
+
+## The reviewer answers in a fixed form
+
+- With a strict schema "the model will always follow the exact schema defined in the `schema` field." ([OpenAI API reference, Responses](https://developers.openai.com/api/reference/resources/responses/methods/retrieve))
+- The reviewer is one API call with no tools. An answer that does not fit the form counts as no verdict, and no verdict goes to a person.
 
 ## A failure becomes a rule
 
@@ -102,10 +113,20 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - A reusable workflow is called from another repo by reference: "{ref} can be a SHA, a release tag, or a branch name." ([GitHub, reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows))
 - Keys are not shared by default: "The caller workflow must still pass the secret." (same page)
+- The pipeline's jobs run in the target repo, so they fetch the factory's own files with a self reference: "`$/` always resolves against the repository of the file it appears in, not the repository that called it." ([GitHub, workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax))
+- Seen in the rehearsals: each run lists the factory's two workflow files at the one commit the target's reference pointed to.
+- While this repo is private: "Actions and reusable workflows in your private repositories can be shared with other private repositories owned by the same user or organization." ([GitHub, Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository))
 
 ## Known pitfall: pushes made with the default token start no workflows
 
 - "events triggered by the GITHUB_TOKEN will not create a new workflow run, with the following exceptions." ([GitHub, GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token))
+- So the factory runs the target repo's check command itself, in a job with a read-only token and no keys.
+- Installing needs one setting, because "when you create a new repository in your personal account, workflows are not allowed to create or approve pull requests." ([GitHub, Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository))
+
+## Rehearsals
+
+- A rehearsal runs the pipeline with fixture files in place of the two models. It is a test of the pipeline, not a design choice taken from a source, and no source is claimed for it.
+- It exists so the scan, the checks, the gate and the record can be shown to work before a model is called.
 
 ## Later: keys out of the agent's reach
 
@@ -113,6 +134,8 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 ## Notes on the reading
 
+- The first reading was for the design. The lines about how the pipeline does each thing were added the same day, while it was built.
+- The workflow syntax page, the Actions settings page and the OpenAI reference were read for exact wording, not in full.
 - Two addresses redirected when read: the GitHub blog post, and the Codex page, which now sits at `learn.chatgpt.com/docs/agent-approvals-security`.
 - The threat detection reference was read in full only for its first part.
 - The Google source is an abstract. The paper behind it was not read.

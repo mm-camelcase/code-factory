@@ -220,7 +220,7 @@ function flowSvg(theme){
   o.push(`<line x1="${POS.task[0]}" y1="${REC_Y}" x2="${OUT_X}" y2="${REC_Y}" stroke="${c.muted}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".75"/>`);
   [...stageIds, 'person'].forEach(id => o.push(`<circle cx="${POS[id][0]}" cy="${REC_Y}" r="3.5" fill="${c.muted}"/>`));
   o.push(`<text x="${POS.task[0]}" y="${REC_Y + 28}" font-size="14" fill="${c.muted}">The record: one entry per run, with the policy version.</text>`);
-  o.push(`<text x="${W - 22}" y="${REC_Y + 52}" font-size="14" font-weight="600" fill="${c.accent}" text-anchor="end">Illustration. No run has happened yet.</text>`);
+  o.push(`<text x="${W - 22}" y="${REC_Y + 52}" font-size="14" font-weight="600" fill="${c.accent}" text-anchor="end">Illustration. No real run has happened yet.</text>`);
   // rails
   o.push(`<path d="M${GATE.join(',')} C${curveBack.map(p => p.join(',')).join(' ')}" fill="none" stroke="${c.line}" stroke-width="4" stroke-linecap="round"/>`);
   outcomeIds.forEach(id => o.push(`<path d="M${GATE.join(',')} C${curveOut(id).map(p => p.join(',')).join(' ')}" fill="none" stroke="${c.line}" stroke-width="4" stroke-linecap="round"/>`));

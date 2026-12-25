@@ -4,7 +4,7 @@ A small pipeline that lets a coding agent fix one issue at a time in my own repo
 
 "Code factory" is a common name for this kind of system. This one is deliberately small: one task per run, started by hand, and a gate you can read in one sitting.
 
-**Nothing has run yet.** The policy gate and its tests are built. The pipeline around them is not. The status table below says exactly what exists.
+**No real run has happened yet.** The pipeline is built. It has been rehearsed end to end in a private practice repo, with fixture files in place of the two models. No model has been called. The status table below says exactly what exists.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.svg">
@@ -16,26 +16,28 @@ The interactive version is `docs/index.html`. Open it in a browser to follow one
 ## The safety rules, in plain words
 
 - **A person starts every run.** Only the repo owner can start one, by labelling an issue. Nothing starts by itself.
-- **The agent cannot write to the repo.** It proposes a change. A separate small job, with no model in it, scans that change and then writes it.
+- **The agent cannot write to the repo.** Its token is read-only. It proposes a change. A separate small job, with no model in it, scans that change and then writes it.
+- **The agent gets file tools only.** It cannot run commands, and it has no tool that reaches the network.
 - **A key in the change ends the run.** Nothing is written, and the run is not retried.
+- **Code the agent wrote runs without keys.** The repo's checks run in their own job, with a read-only token.
 - **The author never marks its own work.** A model from a different vendor reviews the change. It advises. It does not decide.
 - **Code decides, not a model.** The gate reads facts about the run and gives one of four answers.
 - **Two tries, then a person.** The gate can send a run back to the agent once.
 - **A missing fact is never read as good news.** When no rule matches, the answer is a person.
-- **The rules change only by pull request.** Changes to the policy or the pipeline always go to a person.
+- **The rules change only by pull request.** Changes to the policy, the pipeline or the files that steer the agent always go to a person.
 
 ## Status
 
 <!-- status:start -->
 | Step | Status | What that means today |
 | --- | --- | --- |
-| 1. Task | not done | The label trigger is not built. |
-| 2. Agent run | not done | No agent job exists yet. |
-| 3. Scan and apply | not done | No scan or apply job exists yet. |
-| 4. Checks | not done | Not wired to a target repo yet. |
-| 5. Review | not done | No review job exists yet. The vendors are not chosen. |
-| 6. Policy gate | built but off | The rules and their tests are in policy/. Nothing calls them yet, because the pipeline around them is not built. |
-| The record | not done | Nothing writes a record yet. |
+| 1. Task | built but off | Built. The owner check has run in rehearsals. The label trigger has not been used yet: rehearsals are started by hand. No real run. |
+| 2. Agent run | built but off | Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet. |
+| 3. Scan and apply | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written. |
+| 4. Checks | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. The checks that ran were the practice repo's real build and tests. |
+| 5. Review | built but off | Built. The reviewer's model has never been called. Rehearsals put a fixture in its place. The author is a Claude model and the reviewer is an OpenAI model. |
+| 6. Policy gate | built but off | Wired into the pipeline. It has answered in rehearsals only: five cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run. |
+| The record | built but off | Built. Written at the end of each run, as a file and as a comment on the issue. Rehearsals only so far. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -45,6 +47,7 @@ The table is written from `factory/stages.json` by the build. A step cannot show
 | Situation | Answer |
 | --- | --- |
 | A key is found in the change | refused |
+| The run proposes no change | needs a person |
 | Low risk, checks pass, the reviewer approves this exact commit, first or second try | would merge |
 | Low risk, first try, checks fail or the reviewer objects | try again |
 | The same on the second try | needs a person |
@@ -54,30 +57,95 @@ The table is written from `factory/stages.json` by the build. A step cannot show
 
 The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego), written in Rego for Open Policy Agent. Every row above has a test, and the tests reach every line of the policy.
 
-"Would merge" is all the gate will say at first. In practice mode a person merges by hand. Automatic merge is not built.
+"Would merge" is all the gate will say at first. In practice mode it labels the pull request and a person merges by hand. Automatic merge is not built.
+
+## Rehearsals
+
+The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
+
+Five cases were rehearsed in a private practice repo on 25 December 2026. Each gave the expected answer.
+
+| Fixture | The gate answered |
+| --- | --- |
+| A small change. Checks pass and the fixture review approves. | would merge |
+| A failing test, then a fix on the second try | try again, then would merge |
+| A change to the build file | needs a person |
+| A made-up key in the change | refused, and nothing was written |
+| No change at all | needs a person |
 
 ## What is not done
 
-- No run has happened. Every dot in the diagram is an illustration.
-- The pipeline is not built: no trigger, no agent job, no scan, no review job, no record.
-- The gate is not wired to anything. It has only been run on example inputs.
-- The scan and the size limit on a change are not written.
-- The vendors for the author and the reviewer are not chosen.
-- The agent job will hold one model key with a low cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
-- It is designed to be installed in other repos. It has not been installed in any.
+- No real run has happened. No model has been called. Every dot in the diagram is an illustration.
+- The label trigger has not been used. Rehearsals are started by hand.
+- No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
+- The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
+- There is no size limit on a change.
+- Symbolic links and file modes in a change are not checked.
+- The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
+- Automatic merge is not built. The gate only labels.
+- Installing does not set a branch protection rule.
+- It is designed to be installed in other repos. It has been installed in one private practice repo.
+- Nobody outside has tested the security.
 - No licence is chosen yet.
+
+## Installing it in a repo
+
+A target repo adds three things.
+
+1. A settings file, `.code-factory.json`, with its low-risk paths and its check command:
+
+   ```json
+   {
+     "tiers": { "low": ["src/**", "README.md"] },
+     "checks": { "java": "21", "run": "mvn --batch-mode clean verify" }
+   }
+   ```
+
+2. One workflow file that calls the factory at a pinned commit:
+
+   ```yaml
+   on:
+     issues:
+       types: [labeled]
+   permissions: {}
+   jobs:
+     factory:
+       if: ${{ github.event.label.name == 'factory' && github.event.sender.login == github.repository_owner }}
+       permissions:
+         contents: write
+         issues: write
+         pull-requests: write
+       uses: mm-camelcase/code-factory/.github/workflows/factory.yml@<commit>
+       with:
+         issue_number: ${{ github.event.issue.number }}
+       secrets:
+         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+         OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+   ```
+
+3. Its own model keys, as repo secrets. `ANTHROPIC_API_KEY` is for the author and `OPENAI_API_KEY` is for the reviewer. Keys are never shared between repos.
+
+It also needs one repo setting: allow GitHub Actions to create pull requests.
+
+A rule change in the factory never changes a target repo by itself. The target moves to a new commit when its owner changes the pin.
 
 ## How it fits together
 
 ```
-factory/stages.json   the steps, what each may do, and each one's status
-factory/cases.json    five example runs, with the facts the gate would see
-policy/               the gate, the risk tiers, their tests, and a change log
-scripts/build.mjs     runs the policy on the examples and writes the diagram's data
-docs/                 the diagram, and where each design choice came from
+.github/workflows/factory.yml   the pipeline: task, up to two tries, record
+.github/workflows/try.yml       one try: agent, scan and apply, checks, review, gate
+.github/actions/home/           gives each job the factory's files at the running commit
+pipeline/lib/                   what the jobs do, as plain functions
+pipeline/bin/                   thin entry points the workflow steps call
+pipeline/test/                  tests for both
+policy/                         the gate, the risk tiers, their tests, and a change log
+factory/stages.json             the steps, what each may do, and each one's status
+factory/cases.json              five example runs, with the facts the gate would see
+scripts/build.mjs               runs the policy on the examples and writes the diagram's data
+docs/                           the diagram, and where each design choice came from
 ```
 
-The diagram is drawn from the same files the pipeline will read. The build runs the real policy on every example case. If an example claims an answer the policy does not give, the build fails, and so does CI.
+The diagram is drawn from the same files the pipeline reads. The build runs the real policy on every example case. If an example claims an answer the policy does not give, the build fails, and so does CI.
 
 ## Run it yourself
 
@@ -85,6 +153,10 @@ You need [OPA](https://www.openpolicyagent.org/docs#running-opa) 1.20 or later a
 
 ```bash
 opa test policy/ -v
+```
+
+```bash
+node --test pipeline/test/
 ```
 
 ```bash

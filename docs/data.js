@@ -18,11 +18,11 @@ window.FACTORY = {
       "who": "Mark, the repo owner",
       "rules": [
         "One issue per run.",
-        "Only the owner can start a run, by adding a label.",
+        "Only the owner can start a run, by adding a label. The pipeline checks who started it, and stops if it was anyone else.",
         "Nothing starts by itself. No timer and no outside trigger."
       ],
-      "status": "not done",
-      "status_note": "The label trigger is not built.",
+      "status": "built but off",
+      "status_note": "Built. The owner check has run in rehearsals. The label trigger has not been used yet: rehearsals are started by hand. No real run.",
       "rec": "Which issue, who started it, when."
     },
     {
@@ -33,14 +33,14 @@ window.FACTORY = {
       "who": "A coding agent",
       "rules": [
         "A fresh machine for each run, thrown away afterwards.",
-        "It can read the repo. It cannot write to it.",
-        "A spending cap and a time limit that it cannot change.",
-        "It can reach only a short list of sites.",
+        "It can read the repo. It cannot write to it: its token is read-only.",
+        "It gets file tools only. It cannot run commands, and it has no tool that reaches the network.",
+        "A cap on spend, a cap on steps and a time limit, all set outside its reach.",
         "On a second try it gets the same task, plus the reviewer's notes or the failing test output."
       ],
-      "status": "not done",
-      "status_note": "No agent job exists yet.",
-      "rec": "Model used, spend against the cap, time taken."
+      "status": "built but off",
+      "status_note": "Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet.",
+      "rec": "Model used, steps taken, spend against the cap."
     },
     {
       "name": "Scan and apply",
@@ -49,13 +49,13 @@ window.FACTORY = {
       "title": "3 · Scan and apply",
       "who": "Plain code, no model",
       "rules": [
-        "Scans the proposed change for keys and passwords.",
+        "Scans the lines the change adds for keys and passwords.",
         "Lists the files the change touches, for the gate.",
         "Only then writes one branch and opens a pull request.",
-        "If the scan finds a key, nothing is written."
+        "If the scan finds a key, or gives no result, nothing is written."
       ],
-      "status": "not done",
-      "status_note": "No scan or apply job exists yet.",
+      "status": "built but off",
+      "status_note": "Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written.",
       "rec": "Scan result and files touched."
     },
     {
@@ -63,14 +63,14 @@ window.FACTORY = {
       "who_short": "Build, tests, lint",
       "id": "checks",
       "title": "4 · Checks",
-      "who": "The target repo's own checks",
+      "who": "The target repo's own check command",
       "rules": [
-        "Build, tests and lint: the same ones a person would face.",
-        "A change that edits the pipeline's own files is high risk and goes to a person.",
+        "One command from the target repo's settings file: its build, tests and lint.",
+        "It runs code the agent wrote, so this job gets a read-only token and no keys.",
         "A failure goes to the policy gate, which decides whether there is a second try."
       ],
-      "status": "not done",
-      "status_note": "Not wired to a target repo yet.",
+      "status": "built but off",
+      "status_note": "Built. Rehearsed in a private practice repo with fixtures in place of the models. The checks that ran were the practice repo's real build and tests.",
       "rec": "Each check, pass or fail, and which try."
     },
     {
@@ -81,12 +81,12 @@ window.FACTORY = {
       "who": "A model from a different vendor than the author",
       "rules": [
         "The author never marks its own work.",
-        "The reviewer sees the task and the change, and nothing else.",
-        "Its verdict is tied to the exact commit. A new commit needs a new review.",
+        "The reviewer gets the task and the change as text. It has no tools.",
+        "Its verdict is written down with the exact commit it saw. A new commit needs a new review.",
         "It advises. It does not decide. An objection goes to the policy gate."
       ],
-      "status": "not done",
-      "status_note": "No review job exists yet. The vendors are not chosen.",
+      "status": "built but off",
+      "status_note": "Built. The reviewer's model has never been called. Rehearsals put a fixture in its place. The author is a Claude model and the reviewer is an OpenAI model.",
       "rec": "Reviewer model, verdict, commit."
     },
     {
@@ -98,13 +98,14 @@ window.FACTORY = {
       "rules": [
         "Code decides, not a model.",
         "It reads facts: files touched, the scan result, check results, the verdict and its commit, and the try count.",
+        "It reads the head commit from GitHub at the moment it decides, so a push made after the review is seen.",
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
         "\"Try again\" sends the run back to the agent once. Two tries in total, whatever the cause.",
         "A missing fact is never read as good news. When no rule matches, the answer is a person.",
         "The rules live in this repo and change only by a pull request that Mark approves."
       ],
       "status": "built but off",
-      "status_note": "The rules and their tests are in policy/. Nothing calls them yet, because the pipeline around them is not built.",
+      "status_note": "Wired into the pipeline. It has answered in rehearsals only: five cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
       "rec": "Answer, reason, risk tier, policy version.",
       "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\tinput.review.verdict in {\"approve\", \"changes_requested\"}\n\tnot review_is_for_this_commit\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
       "codeCap": "From policy/gate.rego, version 0.2.0. 50 of 50 policy tests pass."
@@ -125,7 +126,7 @@ window.FACTORY = {
         "Automatic merge for the lowest risk tier comes later, after the practice record is published."
       ],
       "status": "not done",
-      "status_note": "No run has reached this point, because no run has happened.",
+      "status_note": "No real run has reached this point. Rehearsals have.",
       "rec": "How it was merged, and by whom."
     },
     {
@@ -142,7 +143,7 @@ window.FACTORY = {
         "Changes to the policy or to the pipeline always land here."
       ],
       "status": "not done",
-      "status_note": "No run has reached this point, because no run has happened.",
+      "status_note": "No real run has reached this point. Rehearsals have.",
       "rec": "Why it came to a person."
     },
     {
@@ -155,10 +156,10 @@ window.FACTORY = {
       "who": "Nobody. The run ends.",
       "rules": [
         "A key found in the proposed change. A refusal is never retried.",
-        "The reason is written on the issue and in the record."
+        "Nothing is written. The reason is put on the issue and in the record."
       ],
       "status": "not done",
-      "status_note": "No run has reached this point, because no run has happened.",
+      "status_note": "No real run has reached this point. Rehearsals have.",
       "rec": "Why it was refused."
     }
   ],
@@ -169,10 +170,11 @@ window.FACTORY = {
     "rules": [
       "One entry per run.",
       "It carries every gate answer and the policy version that gave it, so a later rule change can be replayed against past runs.",
+      "It names the exact commit of the factory that ran.",
       "A plain record first. A record that shows tampering comes later."
     ],
-    "status": "not done",
-    "status_note": "Nothing writes a record yet.",
+    "status": "built but off",
+    "status_note": "Built. Written at the end of each run, as a file and as a comment on the issue. Rehearsals only so far.",
     "code": "{\n  \"run\": \"illustration, not a real run\",\n  \"task\": \"issue: forecast shows the wrong daily high\",\n  \"started_by\": \"owner\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"a1b2c3d\",\n    \"changed_files\": [\n      \"src/forecast.py\",\n      \"tests/test_forecast.py\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"a1b2c3d\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/**\",\n          \"tests/**\",\n          \"docs/**\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"policy_version\": \"0.2.0\",\n    \"reason\": \"low_risk_all_clear\",\n    \"result\": \"would_merge\",\n    \"tier\": \"low\"\n  }\n}",
     "codeCap": "The gate’s real answer to the \"Small bug fix\" example. Illustration only: no run has happened."
   },
@@ -208,25 +210,25 @@ window.FACTORY = {
         "at": [
           "agent"
         ],
-        "note": "Reads the repo and proposes a change. Network: a short list of sites. Keys: one model key with a low cap, which is a known gap until the sandbox stage. It cannot write to the repo and cannot merge."
+        "note": "Reads the repo and proposes a change. It gets file tools only, so it cannot run commands and has no tool that reaches the network. The machine's own network is not restricted yet. Keys: one model key with a spending cap, which is a known gap until the sandbox stage. It cannot write to the repo and cannot merge."
       },
       {
         "name": "Apply job",
         "sub": "plain code",
-        "cells": "ylnln",
+        "cells": "yllln",
         "at": [
           "apply"
         ],
-        "note": "Scans the agent's proposed change, then writes it. Write: one branch and one pull request, nothing else. Keys: a repo token limited to that."
+        "note": "Plain code, no model. Scans the agent's proposed change, then writes it. Write: one branch and one pull request, nothing else. Network: GitHub only, to fetch the scanner at a fixed checksum and to push. Keys: a repo token limited to that."
       },
       {
         "name": "Checks job",
         "sub": "build, tests, lint",
-        "cells": "ynlnn",
+        "cells": "ynynn",
         "at": [
           "checks"
         ],
-        "note": "Runs the target repo's own checks. Network: only what the build needs. It holds no keys and changes nothing."
+        "note": "Runs the target repo's own check command on the new commit. This is code the agent wrote, so the job gets a read-only token and no keys. Its network is open, because a build fetches what it needs."
       },
       {
         "name": "Review job",
@@ -235,16 +237,16 @@ window.FACTORY = {
         "at": [
           "review"
         ],
-        "note": "A model from a different vendor. Reads the task and the change only. Network and keys: its own model service only. It gives a verdict. It cannot write or merge."
+        "note": "A model from a different vendor. It gets the task and the change as text, and no tools. The job calls one address, its own model service. Keys: that service's key only. It gives a verdict. It cannot write or merge."
       },
       {
         "name": "Gate job",
         "sub": "policy as code",
-        "cells": "lnnnl",
+        "cells": "lnlll",
         "at": [
           "gate"
         ],
-        "note": "Reads facts about the run, not the code. Decides by written rules, including whether a run gets a second try. Merge: in practice mode it only says \"would merge\", and Mark merges by hand."
+        "note": "Reads facts about the run, not the code. Decides by written rules, including whether a run gets a second try. Network: GitHub only, to read the head commit and to label. Keys: a repo token that can label and comment. Merge: in practice mode it only says \"would merge\", and Mark merges by hand."
       }
     ]
   },

@@ -12,7 +12,7 @@
 <circle cx="552" cy="264" r="3.5" fill="#6b645c"/>
 <circle cx="692" cy="264" r="3.5" fill="#6b645c"/>
 <text x="52" y="292" font-size="14" fill="#6b645c">The record: one entry per run, with the policy version.</text>
-<text x="738" y="316" font-size="14" font-weight="600" fill="#c9471f" text-anchor="end">Illustration. No run has happened yet.</text>
+<text x="738" y="316" font-size="14" font-weight="600" fill="#c9471f" text-anchor="end">Illustration. No real run has happened yet.</text>
 <path d="M552,128 C552,14 152,14 152,128" fill="none" stroke="#d8d0c4" stroke-width="4" stroke-linecap="round"/>
 <path d="M552,128 C624,128 618,48 692,48" fill="none" stroke="#d8d0c4" stroke-width="4" stroke-linecap="round"/>
 <path d="M552,128 C624,128 618,128 692,128" fill="none" stroke="#d8d0c4" stroke-width="4" stroke-linecap="round"/>
