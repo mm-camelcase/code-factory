@@ -24,7 +24,7 @@
       ],
       "record": "Which issue, who started it, when.",
       "status": "built but off",
-      "status_note": "Built. The owner check has run in rehearsals. The label trigger has not been used yet: rehearsals are started by hand. No real run.",
+      "status_note": "Built. The label trigger and the owner check have run in a private practice repo. No real run: no model has been called.",
       "built_from": [
         ".github/workflows/factory.yml",
         "pipeline/lib/task.mjs",
@@ -130,7 +130,7 @@
       ],
       "record": "Answer, reason, risk tier, policy version.",
       "status": "built but off",
-      "status_note": "Wired into the pipeline. It has answered in rehearsals only: five cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
+      "status_note": "Wired into the pipeline. It has answered in rehearsals only: six cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
       "built_from": [
         "policy/gate.rego",
         "policy/tier.rego",

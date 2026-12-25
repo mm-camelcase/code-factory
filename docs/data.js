@@ -22,7 +22,7 @@ window.FACTORY = {
         "Nothing starts by itself. No timer and no outside trigger."
       ],
       "status": "built but off",
-      "status_note": "Built. The owner check has run in rehearsals. The label trigger has not been used yet: rehearsals are started by hand. No real run.",
+      "status_note": "Built. The label trigger and the owner check have run in a private practice repo. No real run: no model has been called.",
       "rec": "Which issue, who started it, when."
     },
     {
@@ -105,7 +105,7 @@ window.FACTORY = {
         "The rules live in this repo and change only by a pull request that Mark approves."
       ],
       "status": "built but off",
-      "status_note": "Wired into the pipeline. It has answered in rehearsals only: five cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
+      "status_note": "Wired into the pipeline. It has answered in rehearsals only: six cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
       "rec": "Answer, reason, risk tier, policy version.",
       "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\tinput.review.verdict in {\"approve\", \"changes_requested\"}\n\tnot review_is_for_this_commit\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
       "codeCap": "From policy/gate.rego, version 0.2.0. 50 of 50 policy tests pass."

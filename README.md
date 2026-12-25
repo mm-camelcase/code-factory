@@ -31,12 +31,12 @@ The interactive version is `docs/index.html`. Open it in a browser to follow one
 <!-- status:start -->
 | Step | Status | What that means today |
 | --- | --- | --- |
-| 1. Task | built but off | Built. The owner check has run in rehearsals. The label trigger has not been used yet: rehearsals are started by hand. No real run. |
+| 1. Task | built but off | Built. The label trigger and the owner check have run in a private practice repo. No real run: no model has been called. |
 | 2. Agent run | built but off | Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet. |
 | 3. Scan and apply | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written. |
 | 4. Checks | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. The checks that ran were the practice repo's real build and tests. |
 | 5. Review | built but off | Built. The reviewer's model has never been called. Rehearsals put a fixture in its place. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | built but off | Wired into the pipeline. It has answered in rehearsals only: five cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run. |
+| 6. Policy gate | built but off | Wired into the pipeline. It has answered in rehearsals only: six cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run. |
 | The record | built but off | Built. Written at the end of each run, as a file and as a comment on the issue. Rehearsals only so far. |
 <!-- status:end -->
 
@@ -63,20 +63,23 @@ The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`]
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
 
-Five cases were rehearsed in a private practice repo on 25 December 2026. Each gave the expected answer.
+Six cases were rehearsed in a private practice repo on 25 December 2026. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
 | A small change. Checks pass and the fixture review approves. | would merge |
 | A failing test, then a fix on the second try | try again, then would merge |
 | A change to the build file | needs a person |
+| A change to a workflow file | needs a person, and nothing was written |
 | A made-up key in the change | refused, and nothing was written |
 | No change at all | needs a person |
+
+The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
 ## What is not done
 
 - No real run has happened. No model has been called. Every dot in the diagram is an illustration.
-- The label trigger has not been used. Rehearsals are started by hand.
+- The owner check has only been seen to let the owner in. Seeing it refuse someone else needs a second account.
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change.
