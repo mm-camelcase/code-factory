@@ -1,0 +1,52 @@
+// The record of one run: what each step found, every answer the gate gave,
+// and the policy version that gave it. A plain record. It does not show tampering.
+
+export const RECORD_VERSION = 1;
+
+// `tries` holds one entry per try, each with whatever that try's steps left behind.
+export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }) {
+  const kept = tries.filter((entry) => entry.agent || entry.apply || entry.gate).map(shapeTry);
+  const last = [...kept].reverse().find((entry) => entry.gate?.decision);
+  const pullRequest = [...kept].reverse().find((entry) => entry.apply?.pull_request)?.apply.pull_request ?? null;
+  return {
+    record_version: RECORD_VERSION,
+    run,
+    repo,
+    mode: "practice mode",
+    rehearsal: kept.some((entry) => entry.agent?.mode === "rehearsal"),
+    started_by: startedBy,
+    factory_commit: factoryCommit || null,
+    task: task ? { issue: task.number, title: task.title, url: task.url } : null,
+    tries: kept,
+    outcome: last ? { ...last.gate.decision } : null,
+    pull_request: pullRequest,
+  };
+}
+
+function shapeTry(entry) {
+  return {
+    try: entry.try,
+    agent: entry.agent ?? null,
+    apply: entry.apply
+      ? {
+          changed_files: entry.apply.files ?? [],
+          lines: entry.apply.lines ?? null,
+          scan: entry.apply.scan ?? null,
+          head_commit: entry.apply.head_commit || null,
+          pull_request: entry.apply.pull_request || null,
+        }
+      : null,
+    checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
+    review: entry.review
+      ? {
+          verdict: entry.review.verdict,
+          commit: entry.review.commit || null,
+          mode: entry.review.mode,
+          model: entry.review.model || null,
+          summary: entry.review.summary || "",
+          note: entry.review.note,
+        }
+      : null,
+    gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,
+  };
+}

@@ -7,11 +7,18 @@
 package factory.tier
 
 # Paths that are always high risk, whatever the target repo's settings say.
-# These are the files that control the pipeline itself.
+# These are the files that control the pipeline itself, and the files that steer
+# the coding agent. A second try starts from the first try's files, so the agent
+# must not be able to rewrite its own instructions on the way.
 protected_paths := [
 	".github/**",
 	"policy/**",
 	".code-factory.json",
+	".claude/**",
+	"AGENTS.md",
+	"**/AGENTS.md",
+	"CLAUDE.md",
+	"**/CLAUDE.md",
 ]
 
 default of_change := "high"

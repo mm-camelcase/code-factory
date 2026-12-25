@@ -1,7 +1,7 @@
 name: policy
 
-# Runs the policy's tests, and checks that the diagram still matches the policy
-# and the data files it is drawn from.
+# Runs the policy's tests and the pipeline's own tests, and checks that the diagram
+# still matches the policy and the data files it is drawn from.
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   policy:
-    name: Policy tests and diagram check
+    name: Policy tests, pipeline tests and diagram check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -47,6 +47,9 @@ jobs:
 
       - name: The tests reach every line of the policy
         run: opa test policy/ --coverage --threshold 100 > /dev/null
+
+      - name: The pipeline's own tests pass
+        run: node --test pipeline/test/
 
       - name: The diagram matches the policy and the data files
         run: node scripts/build.mjs --check

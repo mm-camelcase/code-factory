@@ -71,3 +71,23 @@ test_backslash_path_is_high if {
 test_a_name_that_only_starts_like_a_low_path_is_high if {
 	tier_of(["src-old/forecast.py"]) == "high"
 }
+
+# --- files that steer the agent ---
+
+test_agent_settings_folder_is_high if {
+	tier_of([".claude/settings.json"]) == "high"
+}
+
+test_agent_rule_files_at_the_top_are_high if {
+	tier_of(["AGENTS.md"]) == "high"
+	tier_of(["CLAUDE.md"]) == "high"
+}
+
+test_agent_rule_files_in_a_low_folder_are_high if {
+	tier_of(["src/AGENTS.md"]) == "high"
+	tier_of(["docs/guides/CLAUDE.md"]) == "high"
+}
+
+test_a_name_that_only_ends_like_a_rule_file_is_low if {
+	tier_of(["docs/NOT-AGENTS.md"]) == "low"
+}

@@ -182,3 +182,28 @@ test_answer_is_always_one_of_four if {
 	some facts in [base, {}, with_changes({"scan": {"key_found": true}}), with_changes({"checks": {"passed": false}})]
 	result_of(facts) in {"try_again", "would_merge", "needs_person", "refused"}
 }
+
+# --- nothing to apply ---
+
+test_no_change_needs_person if {
+	facts := with_changes({"changed_files": [], "checks": {}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_change"
+}
+
+test_no_change_is_never_retried if {
+	facts := with_changes({"changed_files": [], "checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_change"
+}
+
+test_no_change_without_a_scan_result_is_still_a_missing_scan if {
+	facts := object.remove(with_changes({"changed_files": []}), ["scan"])
+	reason_of(facts) == "scan_result_missing"
+}
+
+test_missing_file_list_is_not_called_no_change if {
+	facts := object.remove(base, ["changed_files"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}

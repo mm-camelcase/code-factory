@@ -3,10 +3,10 @@
 window.FACTORY = {
   "owner": "Mark",
   "policy": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "tests": {
-      "passed": 42,
-      "total": 42
+      "passed": 50,
+      "total": 50
     }
   },
   "stages": [
@@ -106,8 +106,8 @@ window.FACTORY = {
       "status": "built but off",
       "status_note": "The rules and their tests are in policy/. Nothing calls them yet, because the pipeline around them is not built.",
       "rec": "Answer, reason, risk tier, policy version.",
-      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\tinput.review.verdict in {\"approve\", \"changes_requested\"}\n\tnot review_is_for_this_commit\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
-      "codeCap": "From policy/gate.rego, version 0.1.0. 42 of 42 policy tests pass."
+      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\tinput.review.verdict in {\"approve\", \"changes_requested\"}\n\tnot review_is_for_this_commit\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
+      "codeCap": "From policy/gate.rego, version 0.2.0. 50 of 50 policy tests pass."
     }
   ],
   "outcomes": [
@@ -173,7 +173,7 @@ window.FACTORY = {
     ],
     "status": "not done",
     "status_note": "Nothing writes a record yet.",
-    "code": "{\n  \"run\": \"illustration, not a real run\",\n  \"task\": \"issue: forecast shows the wrong daily high\",\n  \"started_by\": \"owner\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"a1b2c3d\",\n    \"changed_files\": [\n      \"src/forecast.py\",\n      \"tests/test_forecast.py\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"a1b2c3d\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/**\",\n          \"tests/**\",\n          \"docs/**\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"policy_version\": \"0.1.0\",\n    \"reason\": \"low_risk_all_clear\",\n    \"result\": \"would_merge\",\n    \"tier\": \"low\"\n  }\n}",
+    "code": "{\n  \"run\": \"illustration, not a real run\",\n  \"task\": \"issue: forecast shows the wrong daily high\",\n  \"started_by\": \"owner\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"a1b2c3d\",\n    \"changed_files\": [\n      \"src/forecast.py\",\n      \"tests/test_forecast.py\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"a1b2c3d\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/**\",\n          \"tests/**\",\n          \"docs/**\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"policy_version\": \"0.2.0\",\n    \"reason\": \"low_risk_all_clear\",\n    \"result\": \"would_merge\",\n    \"tier\": \"low\"\n  }\n}",
     "codeCap": "The gate’s real answer to the \"Small bug fix\" example. Illustration only: no run has happened."
   },
   "powers": {
@@ -289,7 +289,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.1.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.2.0"
         },
         {
           "at": "merge",
@@ -340,7 +340,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · reviewer objection · policy 0.1.0"
+          "rec": "gate: try again · reviewer objection · policy 0.2.0"
         },
         {
           "at": "agent",
@@ -371,7 +371,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.1.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.2.0"
         },
         {
           "at": "merge",
@@ -420,7 +420,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · checks failed · policy 0.1.0"
+          "rec": "gate: try again · checks failed · policy 0.2.0"
         },
         {
           "at": "agent",
@@ -450,7 +450,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · two tries used · policy 0.1.0"
+          "rec": "gate: needs a person · two tries used · policy 0.2.0"
         },
         {
           "at": "person",
@@ -499,7 +499,7 @@ window.FACTORY = {
             "tier": "high",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · higher risk tier · policy 0.1.0"
+          "rec": "gate: needs a person · higher risk tier · policy 0.2.0"
         },
         {
           "at": "person",
@@ -543,7 +543,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "refused"
           },
-          "rec": "gate: refused · key in change · policy 0.1.0"
+          "rec": "gate: refused · key in change · policy 0.2.0"
         },
         {
           "at": "refused",

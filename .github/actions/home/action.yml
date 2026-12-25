@@ -1,0 +1,24 @@
+name: Factory home
+description: >-
+  Tells a job where the factory's own files are. A pipeline job runs in the target repo,
+  so it has no copy of the factory. GitHub fetches this action from the factory repo at
+  the commit of the workflow that is running, and the rest of the repo comes with it.
+outputs:
+  path:
+    description: The folder that holds the factory's files (policy/, pipeline/).
+    value: ${{ steps.find.outputs.path }}
+  ref:
+    description: The version of the factory that GitHub fetched, as it names it on the runner.
+    value: ${{ steps.find.outputs.ref }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      run: |
+        home="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        for needed in policy/gate.rego pipeline/bin/gate.mjs; do
+          [ -f "$home/$needed" ] || { echo "::error::The factory's files are not where they should be: $needed is missing."; exit 1; }
+        done
+        echo "path=$home" >> "$GITHUB_OUTPUT"
+        echo "ref=$(basename "$home")" >> "$GITHUB_OUTPUT"

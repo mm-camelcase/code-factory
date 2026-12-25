@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same pull request as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.1.0"
+policy_version := "0.2.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -23,6 +23,8 @@ decision := answer("refused", "key_in_change") if {
 	input.scan.key_found == true
 } else := answer("needs_person", "scan_result_missing") if {
 	not scan_is_clean
+} else := answer("needs_person", "no_change") if {
+	count(input.changed_files) == 0
 } else := answer("needs_person", "higher_risk_tier") if {
 	tier.of_change != "low"
 } else := answer("needs_person", "tries_not_valid") if {
