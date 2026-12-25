@@ -83,7 +83,10 @@ jobs:
   # The agent gets file tools only. It cannot run commands or reach the network through a tool.
   agent:
     name: Agent run
+    # Where the agent runs. PLACE names it, with an id from factory/places.json, and goes into the hand-over.
     runs-on: ubuntu-latest
+    env:
+      PLACE: github-hosted
     timeout-minutes: 20
     permissions:
       contents: read
@@ -93,6 +96,10 @@ jobs:
         with:
           ref: ${{ inputs.start_ref }}
           persist-credentials: false
+
+      - name: Note the commit the change will be made against
+        id: base
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Get the factory's own files
         id: factory
@@ -130,6 +137,7 @@ jobs:
           FACTORY: ${{ steps.factory.outputs.path }}
           REHEARSAL: ${{ inputs.rehearsal }}
           TRY: ${{ inputs.try }}
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
         run: |
           [[ "$REHEARSAL" =~ ^[a-z0-9-]+$ ]] || { echo "::error::A rehearsal name uses only a-z, 0-9 and dashes."; exit 1; }
           fixture=".code-factory/rehearsal/$REHEARSAL/try-$TRY.patch"
@@ -138,7 +146,8 @@ jobs:
             git apply --index "$fixture"
             found=true
           fi
-          node "$FACTORY/pipeline/bin/agent-result.mjs" --out "$RUNNER_TEMP/change/agent.json" --rehearsal "$REHEARSAL" --fixture "$found"
+          node "$FACTORY/pipeline/bin/agent-result.mjs" --out "$RUNNER_TEMP/change/agent.json" \
+            --place "$PLACE" --base "$BASE_COMMIT" --rehearsal "$REHEARSAL" --fixture "$found"
 
       - name: Install Claude Code
         if: ${{ inputs.rehearsal == '' }}
@@ -152,6 +161,7 @@ jobs:
           MODEL: ${{ inputs.agent_model }}
           MAX_TURNS: ${{ inputs.agent_max_turns }}
           BUDGET_USD: ${{ inputs.agent_budget_usd }}
+          BASE_COMMIT: ${{ steps.base.outputs.commit }}
           DISABLE_AUTOUPDATER: "1"
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
@@ -167,6 +177,7 @@ jobs:
           code=$?
           set -e
           node "$FACTORY/pipeline/bin/agent-result.mjs" --out "$RUNNER_TEMP/change/agent.json" \
+            --place "$PLACE" --base "$BASE_COMMIT" \
             --raw "$RUNNER_TEMP/agent-raw.json" --exit "$code" \
             --max-turns "$MAX_TURNS" --budget "$BUDGET_USD" --cli "$CLAUDE_CODE_VERSION"
 
@@ -177,6 +188,7 @@ jobs:
           git diff --cached --binary --full-index > "$RUNNER_TEMP/change/change.patch"
           git diff --cached --stat
 
+      # The hand-over: change.patch and agent.json. Its contract is docs/hand-over.md.
       - name: Hand the proposal to the apply job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -227,13 +239,23 @@ jobs:
           name: factory-change-${{ inputs.try }}
           path: ${{ runner.temp }}/change
 
+      - name: Check the hand-over against the contract
+        id: handover
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+        run: |
+          node "$FACTORY/pipeline/bin/handover.mjs" --result "$RUNNER_TEMP/change/agent.json" \
+            --base "$(git rev-parse HEAD)" --places "$FACTORY/factory/places.json" \
+            --out "$RUNNER_TEMP/apply/hand-over.json"
+
       - name: Apply it to this machine's copy only
         id: change
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
+          ACCEPTED: ${{ steps.handover.outputs.accepted }}
         run: |
           proposal="$RUNNER_TEMP/change/change.patch"
-          if [ -s "$proposal" ]; then
+          if [ "$ACCEPTED" = "true" ] && [ -s "$proposal" ]; then
             git apply --index "$proposal" || echo "::warning::The proposed change did not apply. Nothing will be written."
           fi
           node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply"

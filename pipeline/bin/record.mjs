@@ -17,10 +17,11 @@ const tries = [1, 2].map((number) => {
   const written = step("apply", "apply.json");
   const scan = step("apply", "scan.json");
   const decision = step("gate", "decision.json");
+  const handOver = step("apply", "hand-over.json");
   return {
     try: number,
     agent: step("change", "agent.json"),
-    apply: files || scan || written ? { files: files?.files, lines: files?.lines, scan, ...written } : null,
+    apply: files || scan || written || handOver ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, ...written } : null,
     checks: step("checks", "checks.json"),
     review: step("review", "review.json"),
     gate: decision ? { facts: step("gate", "facts.json"), decision } : null,

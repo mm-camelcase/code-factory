@@ -5,7 +5,7 @@ description: >-
   the commit of the workflow that is running, and the rest of the repo comes with it.
 outputs:
   path:
-    description: The folder that holds the factory's files (policy/, pipeline/).
+    description: The folder that holds the factory's files (policy/, pipeline/, factory/).
     value: ${{ steps.find.outputs.path }}
   ref:
     description: The version of the factory that GitHub fetched, as it names it on the runner.
@@ -17,7 +17,7 @@ runs:
       shell: bash
       run: |
         home="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
-        for needed in policy/gate.rego pipeline/bin/gate.mjs; do
+        for needed in policy/gate.rego pipeline/bin/gate.mjs factory/places.json; do
           [ -f "$home/$needed" ] || { echo "::error::The factory's files are not where they should be: $needed is missing."; exit 1; }
         done
         echo "path=$home" >> "$GITHUB_OUTPUT"

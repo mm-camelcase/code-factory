@@ -1,0 +1,64 @@
+{
+  "note": "Where the agent step can run. The pipeline treats the proposed change the same in every place. What differs is who stands behind each promise about the agent's surroundings.",
+  "who_words": {
+    "pipeline": "set by the pipeline",
+    "place": "set by the place",
+    "unchecked": "reported, not checked",
+    "no": "no"
+  },
+  "promises": [
+    { "id": "fresh_machine", "name": "A fresh machine for each run" },
+    { "id": "read_only", "name": "It cannot write to the repo" },
+    { "id": "file_tools_only", "name": "File tools only" },
+    { "id": "caps", "name": "Caps on spend, steps and time" },
+    { "id": "network_closed", "name": "The network is closed" },
+    { "id": "keys_outside", "name": "Keys are out of its reach" }
+  ],
+  "places": [
+    {
+      "id": "github-hosted",
+      "name": "A GitHub-hosted machine",
+      "status": "built but off",
+      "status_note": "The only place that is built. Rehearsed with fixtures. No model has been called there.",
+      "built_from": [".github/workflows/try.yml", "pipeline/lib/handover.mjs"],
+      "promises": {
+        "fresh_machine": "pipeline",
+        "read_only": "pipeline",
+        "file_tools_only": "pipeline",
+        "caps": "pipeline",
+        "network_closed": "no",
+        "keys_outside": "no"
+      }
+    },
+    {
+      "id": "sandbox",
+      "name": "A sandbox",
+      "status": "not done",
+      "status_note": "A plan for the second place. Nothing is built.",
+      "built_from": [],
+      "promises": {
+        "fresh_machine": "place",
+        "read_only": "place",
+        "file_tools_only": "place",
+        "caps": "place",
+        "network_closed": "place",
+        "keys_outside": "place"
+      }
+    },
+    {
+      "id": "local",
+      "name": "The owner's own machine",
+      "status": "not done",
+      "status_note": "A plan for a hand-in from a local machine. Nothing is built.",
+      "built_from": [],
+      "promises": {
+        "fresh_machine": "unchecked",
+        "read_only": "unchecked",
+        "file_tools_only": "unchecked",
+        "caps": "unchecked",
+        "network_closed": "unchecked",
+        "keys_outside": "unchecked"
+      }
+    }
+  ]
+}

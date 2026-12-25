@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Builds everything the diagram shows from the files the pipeline will read:
-//   factory/stages.json, factory/cases.json and policy/*.rego
+//   factory/stages.json, factory/places.json, factory/cases.json and policy/*.rego
 // It runs the real policy on every example case, so the diagram cannot show an
 // answer the policy does not give.
 //
-//   node scripts/build.mjs           write docs/data.js, docs/flow-*.svg and the README status table
+//   node scripts/build.mjs           write docs/data.js, docs/flow-*.svg and the two README tables
 //   node scripts/build.mjs --check   write nothing; fail if any of those files is out of date
 //
 // Needs the `opa` program on the PATH, or its location in the OPA environment variable.
@@ -29,6 +29,7 @@ function opa(args){
 
 /* ---------- read the source files ---------- */
 const stages = JSON.parse(read('factory/stages.json'));
+const placesFile = JSON.parse(read('factory/places.json'));
 const casesFile = JSON.parse(read('factory/cases.json'));
 const gateText = read('policy/gate.rego');
 const changelog = read('policy/CHANGELOG.md');
@@ -50,7 +51,7 @@ if (tests.total === 0) problem('No policy tests were found.');
 /* ---------- checks on the stage file: a status word has to be earned ---------- */
 const stageIds = stages.stages.map(s => s.id);
 const outcomeIds = stages.outcomes.map(o => o.id);
-const everything = [...stages.stages, ...stages.outcomes, stages.record];
+const everything = [...stages.stages, ...stages.outcomes, stages.record, ...placesFile.places];
 for (const x of everything){
   if (!stages.status_words.includes(x.status)) problem(`${x.id}: "${x.status}" is not one of the agreed status words.`);
   const files = x.built_from || [];
@@ -61,6 +62,16 @@ for (const x of everything){
 for (const row of stages.powers.rows){
   if (row.cells.length !== stages.powers.cols.length || /[^yln]/.test(row.cells)) problem(`powers: the row "${row.name}" does not fit the columns.`);
   for (const id of row.at) if (!stageIds.includes(id) && !outcomeIds.includes(id)) problem(`powers: "${row.name}" points at an unknown step "${id}".`);
+}
+
+/* ---------- checks on the places file: every place answers for every promise ---------- */
+const promiseIds = placesFile.promises.map(p => p.id);
+if (placesFile.places.filter(p => p.status !== 'not done').length === 0) problem('places: no place is built.');
+for (const place of placesFile.places){
+  for (const id of promiseIds){
+    if (!(place.promises[id] in placesFile.who_words)) problem(`places: "${place.id}" does not say who stands behind "${id}".`);
+  }
+  for (const id of Object.keys(place.promises)) if (!promiseIds.includes(id)) problem(`places: "${place.id}" names an unknown promise "${id}".`);
 }
 
 /* ---------- run the real policy on every example case ---------- */
@@ -269,13 +280,23 @@ function statusTable(){
   return ['| Step | Status | What that means today |', '| --- | --- | --- |',
     ...rows.map(([name, s]) => `| ${name} | ${s.status} | ${s.status_note} |`)].join('\n');
 }
+/* ---------- the places table in the README ---------- */
+function placesTable(){
+  const places = placesFile.places;
+  return [`| Promise about the agent's surroundings | ${places.map(p => `${p.name} (${p.status})`).join(' | ')} |`,
+    `| --- | ${places.map(() => '---').join(' | ')} |`,
+    ...placesFile.promises.map(pr => `| ${pr.name} | ${places.map(p => placesFile.who_words[p.promises[pr.id]]).join(' | ')} |`)].join('\n');
+}
 function readmeWithTable(){
   if (!existsSync(at('README.md'))) return null;
-  const text = read('README.md');
-  const a = '<!-- status:start -->', b = '<!-- status:end -->';
-  const i = text.indexOf(a), j = text.indexOf(b);
-  if (i < 0 || j < i){ problem('README.md has no status table markers.'); return null; }
-  return text.slice(0, i + a.length) + '\n' + statusTable() + '\n' + text.slice(j);
+  let text = read('README.md');
+  for (const [name, table] of [['status', statusTable()], ['places', placesTable()]]){
+    const a = `<!-- ${name}:start -->`, b = `<!-- ${name}:end -->`;
+    const i = text.indexOf(a), j = text.indexOf(b);
+    if (i < 0 || j < i){ problem(`README.md has no ${name} table markers.`); return null; }
+    text = text.slice(0, i + a.length) + '\n' + table + '\n' + text.slice(j);
+  }
+  return text;
 }
 
 /* ---------- write, or check ---------- */

@@ -6,6 +6,7 @@ import { agentResult, rehearsalResult } from "../lib/agent.mjs";
 import { addedLines, countLines, parseRawDiff } from "../lib/change.mjs";
 import { feedbackFor, LABELS, readDecision, RESULTS } from "../lib/decision.mjs";
 import { gateFacts } from "../lib/facts.mjs";
+import { checkHandOver, HAND_OVER_VERSION, stamp } from "../lib/handover.mjs";
 import { agentPrompt } from "../lib/prompt.mjs";
 import { buildRecord } from "../lib/record.mjs";
 import { closingComment, gateComment, prBody } from "../lib/render.mjs";
@@ -237,12 +238,58 @@ test("an agent run that failed, or left nothing, did not finish", () => {
   assert.equal(rehearsalResult({ name: "pass", fixtureFound: true }).mode, "rehearsal");
 });
 
+// --- the hand-over ---
+
+const baseCommit = "a".repeat(40);
+const places = [{ id: "github-hosted", status: "built but off" }, { id: "local", status: "not done" }];
+const handOver = (changes = {}) => ({ ...stamp({ mode: "model", finished: true }, { place: "github-hosted", baseCommit }), ...changes });
+
+test("a hand-over with every required field, from a place that is built, is accepted", () => {
+  const checked = checkHandOver(handOver(), { baseCommit, places });
+  assert.deepEqual(checked, { version: HAND_OVER_VERSION, place: "github-hosted", accepted: true, problems: [] });
+  assert.equal(checkHandOver(stamp(rehearsalResult({ name: "pass", fixtureFound: true }), { place: "github-hosted", baseCommit }), { baseCommit, places }).accepted, true);
+});
+
+test("what the agent reports cannot replace the hand-over's own fields", () => {
+  const reported = { mode: "model", finished: true, summary: "Done.", place: "local", base_commit: "b".repeat(40), hand_over_version: 9 };
+  const stamped = stamp(reported, { place: "github-hosted", baseCommit });
+  assert.deepEqual(Object.keys(stamped).slice(0, 3), ["hand_over_version", "place", "base_commit"]);
+  assert.deepEqual([stamped.hand_over_version, stamped.place, stamped.base_commit], [HAND_OVER_VERSION, "github-hosted", baseCommit]);
+  assert.equal(stamped.summary, "Done.");
+});
+
+test("a hand-over that breaks the contract is not accepted, and says why", () => {
+  const refused = (result, word) => {
+    const checked = checkHandOver(result, { baseCommit, places });
+    assert.equal(checked.accepted, false);
+    assert.match(checked.problems.join("; "), word);
+  };
+  refused(null, /no readable result file/);
+  refused([], /no readable result file/);
+  refused(handOver({ hand_over_version: 2 }), /version/);
+  refused(handOver({ hand_over_version: "1" }), /version/);
+  refused(handOver({ base_commit: "abc123" }), /full commit id/);
+  refused(handOver({ base_commit: "b".repeat(40) }), /different commit/);
+  refused(handOver({ place: "somewhere-else" }), /not one the factory knows/);
+  refused(handOver({ place: undefined }), /not one the factory knows/);
+  refused(handOver({ place: "local" }), /not built/);
+  refused(handOver({ mode: "by-hand" }), /mode/);
+  refused(handOver({ finished: "yes" }), /finished/);
+  assert.equal(checkHandOver(handOver(), { baseCommit, places: null }).accepted, false);
+});
+
+test("a refused hand-over never repeats the place it was given", () => {
+  const checked = checkHandOver(handOver({ place: "<script>" }), { baseCommit, places });
+  assert.equal(checked.place, null);
+  assert.doesNotMatch(JSON.stringify(checked), /script/);
+});
+
 // --- record and the words written on GitHub ---
 
 const decisionOne = { result: "try_again", reason: "checks_failed", tier: "low", policy_version: "0.2.0" };
 const decisionTwo = { result: "would_merge", reason: "low_risk_all_clear", tier: "low", policy_version: "0.2.0" };
 const tries = [
-  { try: 1, agent: { mode: "model", models: ["model-a"] }, apply: { files: ["src/a"], scan: { key_found: false }, head_commit: "c1", pull_request: 12 }, checks: { passed: false, exit_code: 1, log_tail: "boom" }, review: null, gate: { facts: { tries: 1 }, decision: decisionOne } },
+  { try: 1, agent: { mode: "model", models: ["model-a"], place: "github-hosted" }, apply: { files: ["src/a"], scan: { key_found: false }, hand_over: { version: 1, place: "github-hosted", accepted: true, problems: [] }, head_commit: "c1", pull_request: 12 }, checks: { passed: false, exit_code: 1, log_tail: "boom" }, review: null, gate: { facts: { tries: 1 }, decision: decisionOne } },
   { try: 2, agent: { mode: "model", models: ["model-a"] }, apply: { files: ["src/a"], scan: { key_found: false }, head_commit: "c2" }, checks: { passed: true, exit_code: 0 }, review: { verdict: "approve", commit: "c2", mode: "model", model: "model-r", summary: "Fine." }, gate: { facts: { tries: 2 }, decision: decisionTwo } },
 ];
 const run = { id: 1, attempt: 1, url: "https://example.test/run/1" };
@@ -256,6 +303,14 @@ test("the record keeps every gate answer and ends with the last one", () => {
   assert.equal(record.mode, "practice mode");
   assert.equal(record.rehearsal, false);
   assert.equal(record.tries[0].checks.log_tail, undefined);
+});
+
+test("the record says where the agent ran and whether its hand-over was accepted", () => {
+  const record = buildRecord({ run, repo: "o/r", startedBy: "owner", factoryCommit: "f00", task, tries });
+  assert.equal(record.record_version, 2);
+  assert.equal(record.tries[0].agent.place, "github-hosted");
+  assert.equal(record.tries[0].apply.hand_over.accepted, true);
+  assert.equal(record.tries[1].apply.hand_over, null);
 });
 
 test("a try that never started is left out, and a run with no answer says so", () => {

@@ -36,7 +36,9 @@ window.FACTORY = {
         "It can read the repo. It cannot write to it: its token is read-only.",
         "It gets file tools only. It cannot run commands, and it has no tool that reaches the network.",
         "A cap on spend, a cap on steps and a time limit, all set outside its reach.",
-        "On a second try it gets the same task, plus the reviewer's notes or the failing test output."
+        "On a second try it gets the same task, plus the reviewer's notes or the failing test output.",
+        "Where it runs is written in the record. Today that is a GitHub-hosted machine, the only place that is built.",
+        "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that."
       ],
       "status": "built but off",
       "status_note": "Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet.",
@@ -49,6 +51,7 @@ window.FACTORY = {
       "title": "3 · Scan and apply",
       "who": "Plain code, no model",
       "rules": [
+        "Checks the agent's hand-over against a written contract before it reads the change.",
         "Scans the lines the change adds for keys and passwords.",
         "Lists the files the change touches, for the gate.",
         "Only then writes one branch and opens a pull request.",
@@ -56,7 +59,7 @@ window.FACTORY = {
       ],
       "status": "built but off",
       "status_note": "Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written.",
-      "rec": "Scan result and files touched."
+      "rec": "Whether the hand-over was accepted, the scan result and the files touched."
     },
     {
       "name": "Checks",

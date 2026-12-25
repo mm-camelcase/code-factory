@@ -59,6 +59,27 @@ The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`]
 
 "Would merge" is all the gate will say at first. In practice mode it labels the pull request and a person merges by hand. Automatic merge is not built.
 
+## Where the agent runs
+
+The pipeline does not depend on where the agent ran. The agent step hands over two files: a patch, and a small result file. Everything after that reads only the hand-over, and trusts none of it. The contract is in [`docs/hand-over.md`](docs/hand-over.md).
+
+So the gate is the same wherever the agent runs. What differs is who stands behind each promise about the agent's surroundings. The record names the place, so a reader can tell.
+
+<!-- places:start -->
+| Promise about the agent's surroundings | A GitHub-hosted machine (built but off) | A sandbox (not done) | The owner's own machine (not done) |
+| --- | --- | --- | --- |
+| A fresh machine for each run | set by the pipeline | set by the place | reported, not checked |
+| It cannot write to the repo | set by the pipeline | set by the place | reported, not checked |
+| File tools only | set by the pipeline | set by the place | reported, not checked |
+| Caps on spend, steps and time | set by the pipeline | set by the place | reported, not checked |
+| The network is closed | no | set by the place | reported, not checked |
+| Keys are out of its reach | no | set by the place | reported, not checked |
+<!-- places:end -->
+
+One place is built. The other two columns are plans, and nothing in them has been built or run. "Set by the place" means the pipeline would take the place's word. "Reported, not checked" means the pipeline could not check it at all.
+
+The table is written from `factory/places.json` by the build.
+
 ## Rehearsals
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
@@ -80,6 +101,8 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 
 - No real run has happened. No model has been called. Every dot in the diagram is an illustration.
 - The owner check has only been seen to let the owner in. Seeing it refuse someone else needs a second account.
+- The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
+- A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change.
@@ -143,9 +166,10 @@ pipeline/bin/                   thin entry points the workflow steps call
 pipeline/test/                  tests for both
 policy/                         the gate, the risk tiers, their tests, and a change log
 factory/stages.json             the steps, what each may do, and each one's status
+factory/places.json             where the agent can run, and who stands behind each promise there
 factory/cases.json              five example runs, with the facts the gate would see
 scripts/build.mjs               runs the policy on the examples and writes the diagram's data
-docs/                           the diagram, and where each design choice came from
+docs/                           the diagram, the hand-over contract, and where each design choice came from
 ```
 
 The diagram is drawn from the same files the pipeline reads. The build runs the real policy on every example case. If an example claims an answer the policy does not give, the build fails, and so does CI.

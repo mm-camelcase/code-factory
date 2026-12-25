@@ -1,7 +1,8 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
-export const RECORD_VERSION = 1;
+// Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
+export const RECORD_VERSION = 2;
 
 // `tries` holds one entry per try, each with whatever that try's steps left behind.
 export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }) {
@@ -29,6 +30,7 @@ function shapeTry(entry) {
     agent: entry.agent ?? null,
     apply: entry.apply
       ? {
+          hand_over: entry.apply.hand_over ?? null,
           changed_files: entry.apply.files ?? [],
           lines: entry.apply.lines ?? null,
           scan: entry.apply.scan ?? null,

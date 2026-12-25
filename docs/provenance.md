@@ -123,6 +123,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - So the factory runs the target repo's check command itself, in a job with a read-only token and no keys.
 - Installing needs one setting, because "when you create a new repository in your personal account, workflows are not allowed to create or approve pull requests." ([GitHub, Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository))
 
+## The pipeline does not depend on where the agent ran
+
+- The hand-over is a patch, and the judge applies it for itself: "SWE-bench evaluates models by applying their generated patches to real-world repositories and running the repository's tests". ([SWE-bench, evaluation guide](https://swebench.com/SWE-bench/guides/evaluation/))
+- One agent, several places to run it: "A sandbox is the environment where OpenHands runs commands, edits files, and starts servers while working on your task." The same page lists a Docker sandbox, a remote sandbox, and a process sandbox it calls "(unsafe, but fast)". ([OpenHands, sandboxes](https://docs.openhands.dev/openhands/usage/sandboxes/overview))
+- The promises belong to the place: "Self-hosted runners for GitHub do not have guarantees around running in ephemeral clean virtual machines". ([GitHub, secure use reference](https://docs.github.com/en/actions/reference/security/secure-use))
+- A warning for a later place: "self-hosted runners should almost never be used for public repositories on GitHub". (same page)
+- Partial support: these sources show the parts. None describes this repo's contract, and only one place is built here.
+
 ## Rehearsals
 
 - A rehearsal runs the pipeline with fixture files in place of the two models. It is a test of the pipeline, not a design choice taken from a source, and no source is claimed for it.
@@ -136,6 +144,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - The first reading was for the design. The lines about how the pipeline does each thing were added the same day, while it was built.
 - The workflow syntax page, the Actions settings page and the OpenAI reference were read for exact wording, not in full.
+- The SWE-bench, OpenHands and GitHub secure use pages were read for exact wording, not in full. The OpenHands page carried a banner saying it is older documentation.
 - Two addresses redirected when read: the GitHub blog post, and the Codex page, which now sits at `learn.chatgpt.com/docs/agent-approvals-security`.
 - The threat detection reference was read in full only for its first part.
 - The Google source is an abstract. The paper behind it was not read.
