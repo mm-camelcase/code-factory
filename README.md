@@ -156,7 +156,7 @@ opa test policy/ -v
 ```
 
 ```bash
-node --test pipeline/test/
+node --test pipeline/test/*.test.mjs
 ```
 
 ```bash

@@ -49,7 +49,12 @@ jobs:
         run: opa test policy/ --coverage --threshold 100 > /dev/null
 
       - name: The pipeline's own tests pass
-        run: node --test pipeline/test/
+        # A skipped test fails this step: the gate tests need OPA, and here it is installed.
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test pipeline/test/*.test.mjs | tee "$RUNNER_TEMP/test-report.txt"
+          grep --quiet ' skipped 0$' "$RUNNER_TEMP/test-report.txt"
 
       - name: The diagram matches the policy and the data files
         run: node scripts/build.mjs --check

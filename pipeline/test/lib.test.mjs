@@ -1,4 +1,4 @@
-// Tests for the plain functions in lib/. Run with: node --test pipeline/test/
+// Tests for the plain functions in lib/. Run with: node --test pipeline/test/*.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
