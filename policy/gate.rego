@@ -1,0 +1,72 @@
+# METADATA
+# title: The policy gate
+# description: >-
+#   Decides what happens to one change made by a coding agent. It reads facts about
+#   the run and gives one of four answers. Code decides here, not a model.
+package factory.gate
+
+import data.factory.tier
+
+# Recorded with every decision. It changes in the same pull request as any rule change,
+# with a line in policy/CHANGELOG.md.
+policy_version := "0.1.0"
+
+# Two tries in total, whatever the cause.
+max_tries := 2
+
+# METADATA
+# title: The decision
+# description: >-
+#   Read from top to bottom. The first rule that matches gives the answer,
+#   so the order is part of the policy. When nothing matches, the answer is a person.
+decision := answer("refused", "key_in_change") if {
+	input.scan.key_found == true
+} else := answer("needs_person", "scan_result_missing") if {
+	not scan_is_clean
+} else := answer("needs_person", "higher_risk_tier") if {
+	tier.of_change != "low"
+} else := answer("needs_person", "tries_not_valid") if {
+	not tries_are_valid
+} else := answer("would_merge", "low_risk_all_clear") if {
+	checks_passed
+	input.review.verdict == "approve"
+	review_is_for_this_commit
+} else := answer("needs_person", "review_for_older_commit") if {
+	checks_passed
+	input.review.verdict in {"approve", "changes_requested"}
+	not review_is_for_this_commit
+} else := answer("try_again", reason) if {
+	input.tries < max_tries
+	reason := retry_reason
+} else := answer("needs_person", "two_tries_used") if {
+	retry_reason
+} else := answer("needs_person", "no_rule_matched")
+
+# Each fact has to be present and exactly right. A missing fact is never read as good news.
+scan_is_clean if input.scan.key_found == false
+
+tries_are_valid if input.tries in {1, 2}
+
+checks_passed if input.checks.passed == true
+
+review_is_for_this_commit if {
+	is_string(input.head_commit)
+	input.head_commit != ""
+	input.review.commit == input.head_commit
+}
+
+# Why a run would go back to the agent. Failed checks come first: the review is skipped when nothing passed.
+retry_reason := "checks_failed" if input.checks.passed == false
+
+retry_reason := "reviewer_objection" if {
+	checks_passed
+	input.review.verdict == "changes_requested"
+	review_is_for_this_commit
+}
+
+answer(result, reason) := {
+	"result": result,
+	"reason": reason,
+	"tier": tier.of_change,
+	"policy_version": policy_version,
+}

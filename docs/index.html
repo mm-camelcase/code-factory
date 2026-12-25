@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code-factory: how a change gets through</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#f6f3ee; --panel:#fffdf9; --ink:#16130f; --muted:#6b645c; --line:#d8d0c4; --soft:#ece6dc;
+  --accent:#c9471f; --ok:#2f7d4f; --warn:#a8650c; --bad:#b3261e;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16130f; --panel:#201b16; --ink:#f3eee6; --muted:#a69c8f; --line:#3b332a; --soft:#2b251e;
+    --accent:#ee7a4c; --ok:#63c38b; --warn:#e3ad52; --bad:#f0736a; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans)}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 14px 40px}
+.eyebrow{font:600 .78rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0 0 4px}
+h1{font-size:1.5rem;line-height:1.2;margin:0 0 6px}
+h2{font-size:1.2rem;line-height:1.25;margin:34px 0 4px}
+h3{font-size:1rem;margin:0 0 6px}
+.lede{color:var(--muted);margin:0 0 12px}
+.note{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--panel);padding:9px 12px;border-radius:8px;font-size:.92rem;margin:0 0 14px}
+.modes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.tab,.btn,.chip{font:600 .92rem var(--sans);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 14px;min-height:42px;cursor:pointer}
+.tab[aria-pressed="true"],.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn{border-radius:10px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.tab:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{color:var(--muted);margin:0 0 10px;font-size:.95rem}
+.stagebox{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 8px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.small{font-size:.85rem;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{padding:7px 12px;min-height:38px;font-weight:550;font-size:.88rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
+
+/* The step card stays at the bottom of the screen while the drawing scrolls behind it. */
+#dock{display:contents}
+#panel{position:sticky;bottom:8px;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+@media (min-width:760px){
+  #dock{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;align-items:start;position:sticky;bottom:8px;z-index:5}
+  #panel{position:static}
+  #dock .card{box-shadow:0 8px 30px rgba(0,0,0,.22)}
+}
+.stepno{font:600 .78rem var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--accent);margin:0 0 2px}
+.steptext{margin:0;min-height:4.5em}
+.dec{margin:6px 0 0;font:600 12.5px/1.4 var(--mono);color:var(--accent)}
+.status.s-built{color:var(--ok);border-color:var(--ok)}
+.status-note{color:var(--muted);font-size:.9rem;margin:0 0 8px}
+@media (min-width:760px){ .steptext{min-height:3em} }
+.rec-list{margin:0;padding-left:30px;font:13px/1.6 var(--mono)}
+.rec-list li:last-child{color:var(--accent);font-weight:600}
+@media (min-width:760px){ #dock .rec-list{height:134px;overflow-y:auto} }
+
+.sheet{display:none;position:sticky;bottom:8px;z-index:6;max-height:48vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+.sheet.open{display:block}
+.sheet .x{float:right;margin:-4px -6px 0 8px;padding:4px 10px;min-height:34px}
+.status{display:inline-block;font:600 .74rem var(--mono);letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--muted)}
+.who-line{color:var(--muted);margin:2px 0 8px;font-size:.92rem}
+.card ul{margin:0 0 8px;padding-left:20px}
+.card li{margin:3px 0}
+.kv{font-size:.9rem;margin:6px 0 0}
+.kv b{font-weight:650}
+pre{font:12.5px/1.45 var(--mono);background:var(--soft);border-radius:10px;padding:10px;overflow:auto;margin:8px 0 2px;white-space:pre;tab-size:2}
+.pre-cap{font-size:.8rem;color:var(--muted);margin:0}
+
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{padding:9px 4px;text-align:center;border-bottom:1px solid var(--line);font-size:.86rem}
+thead th{font-weight:650;color:var(--muted);font-size:.74rem;vertical-align:bottom;line-height:1.2}
+th.rowh{text-align:left;width:36%;font-weight:650;padding-left:10px}
+th.rowh span{display:block;font-weight:400;color:var(--muted);font-size:.76rem}
+tbody tr{cursor:pointer;transition:background .25s}
+tbody tr.cur{background:var(--soft)}
+tbody tr.cur th.rowh{box-shadow:inset 4px 0 0 var(--accent)}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+@media (max-width:520px){ thead th{font-size:.66rem} th,td{padding:9px 2px} th.rowh{width:31%;padding-left:8px} }
+.ic{display:inline-block;width:20px;height:20px;vertical-align:middle}
+.ic circle,.ic line{stroke:var(--ink);stroke-width:2;fill:none}
+.ic .f{fill:var(--ink);stroke:none}
+.ic.n line{stroke:var(--muted)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.84rem;color:var(--muted);margin:8px 6px 2px}
+.punch{font-weight:600;margin:12px 2px 0}
+footer{color:var(--muted);font-size:.82rem;margin-top:22px}
+#err{display:none;position:fixed;left:8px;right:8px;top:8px;z-index:9;background:#b3261e;color:#fff;font:12px var(--mono);padding:8px;border-radius:8px;white-space:pre-wrap}
+
+svg{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.rail{fill:none;stroke:var(--line);stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+.rail.thin{stroke-width:4}
+.flowline{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1 16;opacity:.8;animation:flow 1.1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-17}}
+.rec{stroke:var(--muted);stroke-width:2;stroke-dasharray:2 7;stroke-linecap:round;opacity:.75}
+.tick{fill:var(--muted);transform-box:fill-box;transform-origin:center}
+.tick.p{animation:tick .7s ease-out}
+@keyframes tick{0%{transform:scale(1);fill:var(--accent)}40%{transform:scale(2.6);fill:var(--accent)}100%{transform:scale(1)}}
+.arr{fill:var(--muted)}
+.node .disc{fill:var(--panel);stroke:var(--ink);stroke-width:2.5}
+.node .num{font:700 15px var(--sans);fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.node .ring{fill:none;stroke:transparent;stroke-width:3;transform-box:fill-box;transform-origin:center}
+.node.f-ok .ring{stroke:var(--ok);animation:ring .75s ease-out}
+.node.f-fail .ring{stroke:var(--bad);animation:ring .75s ease-out}
+.node.f-warn .ring{stroke:var(--warn);animation:ring .75s ease-out}
+.node.f-skip .ring{stroke:var(--muted);stroke-dasharray:3 4;animation:ring .75s ease-out}
+@keyframes ring{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.75)}}
+.node.on .disc{fill:var(--accent);stroke:var(--accent)}
+.node.on .num{fill:var(--bg)}
+.node.on .glyph{stroke:var(--bg)}
+.node.sel .disc{stroke-width:4.5}
+.name{font:650 15px var(--sans);fill:var(--ink)}
+.who{font:400 12.5px var(--sans);fill:var(--muted)}
+.count{font:600 13px var(--mono);fill:var(--muted)}
+svg.following .count{display:none}
+.glyph{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.o-merge .disc{stroke:var(--ok)} .o-merge .glyph{stroke:var(--ok)}
+.o-person .disc{stroke:var(--warn)} .o-person .glyph{stroke:var(--warn)}
+.o-refused .disc{stroke:var(--bad)} .o-refused .glyph{stroke:var(--bad)}
+.o-merge.on .disc{fill:var(--ok);stroke:var(--ok)}
+.o-person.on .disc{fill:var(--warn);stroke:var(--warn)}
+.o-refused.on .disc{fill:var(--bad);stroke:var(--bad)}
+.dot{fill:var(--ink);stroke:var(--panel);stroke-width:2;transition:fill .25s,opacity .4s}
+.dot.d-merge{fill:var(--ok)} .dot.d-person{fill:var(--warn)} .dot.d-refused{fill:var(--bad)}
+.dot.big{stroke-width:3;transition:fill .25s}
+.dot.rest{opacity:0}
+.dot.fade{opacity:0}
+.hit{fill:transparent;cursor:pointer;outline:none}
+.hit:focus-visible{stroke:var(--accent);stroke-width:2;stroke-dasharray:4 4}
+@media (prefers-reduced-motion: reduce){ .flowline{animation:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">code-factory</p>
+    <h1>How a change gets through</h1>
+    <p class="lede">One task goes in. Written rules, not a model, decide what happens to the change.</p>
+    <p class="note"><strong>No run has happened yet.</strong> Every dot is an illustration. The policy gate is real: its rules and tests are in this repo, and the gate answers shown here come from running them. Each step shows its status when you tap it.</p>
+  </header>
+
+  <div class="modes" role="group" aria-label="What the drawing shows">
+    <button class="tab" data-m="all" aria-pressed="true">All runs</button>
+    <button class="tab" data-m="follow" aria-pressed="false">Follow one run</button>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="chips" id="chips" hidden></div>
+
+  <div id="flowwrap">
+    <div class="stagebox">
+      <div id="host"></div>
+      <div class="bar" id="all-bar"><button class="btn" id="pause">Pause</button><span class="small">A dot takes its colour when the gate gives its final answer. Counts are illustrations.</span></div>
+    </div>
+    <div id="dock" hidden>
+      <div class="card" id="panel">
+        <p class="stepno" id="run-no"></p>
+        <p class="steptext" id="run-text"></p>
+        <p class="dec" id="run-dec" hidden></p>
+        <div class="bar">
+          <button class="btn" id="back">Back</button>
+          <button class="btn primary" id="next">Next</button>
+          <button class="btn" id="play">Play</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>The record so far</h3>
+        <ol class="rec-list" id="run-rec"></ol>
+      </div>
+    </div>
+  </div>
+  <div class="card sheet" id="info"></div>
+
+  <section aria-label="Who can do what">
+    <h2>Who can do what</h2>
+    <p class="hint">Each step runs on its own machine and gets only what it needs. Tap a row for the detail.</p>
+    <div class="stagebox">
+      <table id="who-table"></table>
+      <div class="legend">
+        <span><svg class="ic" viewBox="0 0 20 20"><circle class="f" cx="10" cy="10" r="7"/></svg> yes</span>
+        <span><svg class="ic" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path class="f" d="M10,3 A7,7 0 0 0 10,17 Z"/></svg> limited</span>
+        <span><svg class="ic n" viewBox="0 0 20 20"><line x1="5" y1="10" x2="15" y2="10"/></svg> no</span>
+      </div>
+    </div>
+    <div class="card" id="who-info"></div>
+    <p class="punch" id="punch"></p>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<div id="err"></div>
+
+<script src="data.js"></script>
+<script>
+(() => {
+'use strict';
+window.addEventListener('error', e => {
+  const b = document.getElementById('err');
+  b.style.display = 'block';
+  b.textContent += (e.message || 'error') + ' @' + (e.lineno || '?') + '\n';
+});
+
+const NS = 'http://www.w3.org/2000/svg';
+const $ = (s, r) => (r || document).querySelector(s);
+const qs = new URLSearchParams(location.search);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ?clock=timer swaps the animation clock for a timer, so a headless browser can test the page
+const testClock = qs.get('clock') === 'timer';
+
+function svg(name, attrs, parent, text){
+  const e = document.createElementNS(NS, name);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function h(tag, attrs, parent, text){
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+/* ---------- the flow, as data ----------
+   Everything below comes from data.js, which scripts/build.mjs writes from
+   factory/stages.json, factory/cases.json and the policy in policy/. */
+const F = window.FACTORY;
+const ORDER = F.stages.map(s => s.id);
+const OUT_IDS = F.outcomes.map(o => o.id);
+const LAB = {}, OUT = {}, OUT_LINES = {}, INFO = {};
+F.stages.forEach(s => { LAB[s.id] = [s.name, s.who_short]; INFO[s.id] = s; });
+F.outcomes.forEach(o => { OUT[o.id] = o.name; OUT_LINES[o.id] = o.lines; INFO[o.id] = o; });
+INFO.record = F.record;
+const SCN = F.cases;
+
+function legsOf(scn){
+  const legs = [];
+  let prev = scn.steps[0].at;
+  for (let i = 1; i < scn.steps.length; i++){
+    const st = scn.steps[i], next = scn.steps[i + 1];
+    for (const v of (st.skip || [])){ legs.push({ from: prev, to: v, flash: 'skip', skip: true, step: i }); prev = v; }
+    // the gate's final answer is the one followed by an outcome; a "try again" is followed by the agent
+    const decide = st.at === 'gate' && !!next && !!OUT[next.at];
+    const def = decide ? { merge: 'ok', person: 'warn', refused: 'fail' }[next.at]
+      : st.at === 'person' ? 'warn' : st.at === 'refused' ? 'fail' : 'ok';
+    legs.push({ from: prev, to: st.at, flash: st.flash || def, step: i, decide });
+    prev = st.at;
+  }
+  return legs;
+}
+
+/* ---------- layout: wide runs left to right, narrow runs top to bottom ---------- */
+function layoutFor(wide){
+  const p = {};
+  if (wide){
+    const xs = [70, 230, 390, 550, 710, 870], y = 170;
+    ORDER.forEach((id, i) => { p[id] = { x: xs[i], y }; });
+    p.merge = { x: 1040, y: 64 }; p.person = { x: 1040, y: 170 }; p.refused = { x: 1040, y: 276 };
+    return { wide, w: 1120, h: 410, p,
+      retry: 'M870,170 C870,20 230,20 230,170',
+      retryLabel: { x: 550, y: 40, rot: 0 },
+      out: id => 'M870,170 C960,170 950,' + p[id].y + ' 1040,' + p[id].y,
+      rec: { x1: 70, y1: 362, x2: 1040, y2: 362 },
+      tick: id => ({ x: p[id].x, y: 362 }),
+      recLabel: { x: 70, y: 394, anchor: 'start', text: 'The record: one entry per run, with the policy version that decided it.' },
+      recHit: { x: 56, y: 346, width: 1000, height: 56 } };
+  }
+  const x = 132, ys = [56, 148, 240, 332, 424, 516];
+  ORDER.forEach((id, i) => { p[id] = { x, y: ys[i] }; });
+  p.merge = { x: 62, y: 648 }; p.person = { x: 175, y: 648 }; p.refused = { x: 288, y: 648 };
+  return { wide, w: 350, h: 768, p,
+    retry: 'M132,516 C28,516 28,148 132,148',
+    retryLabel: { x: 42, y: 332, rot: -90 },
+    out: id => 'M132,516 C132,596 ' + p[id].x + ',560 ' + p[id].x + ',648',
+    rec: { x1: 16, y1: 56, x2: 16, y2: 648 },
+    tick: id => ({ x: 16, y: p[id].y }),
+    recLabel: { x: 175, y: 754, anchor: 'middle', text: 'Left rail: the record. One entry per run.' },
+    recHit: { x: 0, y: 40, width: 32, height: 590 } };
+}
+
+class Flow {
+  constructor(host, opts){
+    this.host = host; this.opts = opts || {};
+    this.dots = []; this.counts = { merge: 0, person: 0, refused: 0 };
+    this.build();
+  }
+  build(){
+    const wide = this.host.clientWidth >= 760;
+    const L = this.L = layoutFor(wide);
+    this.speed = wide ? 190 : 120; this.dwell = 0.18;
+    this.paths = {}; this.nodes = {}; this.ticks = {}; this.countEl = {}; this.dots = [];
+    this.host.textContent = '';
+    const s = this.svg = svg('svg', { viewBox: '0 0 ' + L.w + ' ' + L.h, role: 'group',
+      'aria-label': 'Flow of one run: task, agent run, scan and apply, checks, review, policy gate, then one of three outcomes. The gate can send a run back to the agent once. A record runs alongside.' }, this.host);
+
+    svg('line', { x1: L.rec.x1, y1: L.rec.y1, x2: L.rec.x2, y2: L.rec.y2, class: 'rec' }, s);
+    let d = '';
+    ORDER.forEach((id, i) => { d += (i ? 'L' : 'M') + L.p[id].x + ',' + L.p[id].y + ' '; });
+    svg('path', { d: L.retry, class: 'rail thin' }, s);
+    OUT_IDS.forEach(id => svg('path', { d: L.out(id), class: 'rail thin' }, s));
+    svg('path', { d, class: 'rail' }, s);
+    svg('path', { d, class: 'flowline' }, s);
+
+    // arrowhead half way along the loop from the gate back to the agent
+    const rp = this.path('gate', 'agent');
+    const a = rp.el.getPointAtLength(rp.len * 0.5), b = rp.el.getPointAtLength(rp.len * 0.5 + 2);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    svg('path', { d: 'M-7,-6 L7,0 L-7,6 Z', class: 'arr', transform: 'translate(' + a.x + ',' + a.y + ') rotate(' + ang + ')' }, s);
+    const rl = L.retryLabel;
+    svg('text', { x: rl.x, y: rl.y, class: 'who', 'text-anchor': 'middle',
+      transform: rl.rot ? 'rotate(' + rl.rot + ' ' + rl.x + ' ' + rl.y + ')' : '' }, s, 'try again');
+
+    ORDER.concat(OUT_IDS).forEach(id => {
+      const t = L.tick(id);
+      this.ticks[id] = svg('circle', { cx: t.x, cy: t.y, r: 4, class: 'tick' }, s);
+    });
+    svg('text', { x: L.recLabel.x, y: L.recLabel.y, class: 'who', 'text-anchor': L.recLabel.anchor }, s, L.recLabel.text);
+
+    // dots are drawn under the stage circles, so the numbers stay readable
+    this.dotsG = svg('g', {}, s);
+
+    ORDER.forEach((id, i) => {
+      const q = L.p[id];
+      const g = this.nodes[id] = svg('g', { class: 'node' }, s);
+      svg('circle', { cx: q.x, cy: q.y, r: 22, class: 'ring' }, g);
+      svg('circle', { cx: q.x, cy: q.y, r: 22, class: 'disc' }, g);
+      svg('text', { x: q.x, y: q.y, class: 'num' }, g, String(i + 1));
+      if (wide){
+        svg('text', { x: q.x, y: q.y + 50, class: 'name', 'text-anchor': 'middle' }, g, LAB[id][0]);
+        svg('text', { x: q.x, y: q.y + 69, class: 'who', 'text-anchor': 'middle' }, g, LAB[id][1]);
+      } else {
+        svg('text', { x: q.x + 38, y: q.y - 2, class: 'name' }, g, LAB[id][0]);
+        svg('text', { x: q.x + 38, y: q.y + 17, class: 'who' }, g, LAB[id][1]);
+      }
+    });
+    OUT_IDS.forEach(id => {
+      const q = L.p[id];
+      const g = this.nodes[id] = svg('g', { class: 'node o-' + id }, s);
+      svg('circle', { cx: q.x, cy: q.y, r: 19, class: 'ring' }, g);
+      if (id === 'refused') svg('rect', { x: q.x - 18, y: q.y - 18, width: 36, height: 36, rx: 8, class: 'disc' }, g);
+      else svg('circle', { cx: q.x, cy: q.y, r: 19, class: 'disc' }, g);
+      const gl = svg('g', { class: 'glyph', transform: 'translate(' + q.x + ',' + q.y + ')' }, g);
+      if (id === 'merge') svg('path', { d: 'M-7,0 L-2,5 L7,-5' }, gl);
+      if (id === 'refused') svg('path', { d: 'M-6,-6 L6,6 M6,-6 L-6,6' }, gl);
+      if (id === 'person'){ svg('circle', { cx: 0, cy: -4, r: 3.6 }, gl); svg('path', { d: 'M-7,9 C-7,2 7,2 7,9' }, gl); }
+      const lines = wide ? [OUT[id]] : OUT_LINES[id];
+      lines.forEach((t, k) => svg('text', { x: q.x, y: q.y + 40 + k * 18, class: 'name', 'text-anchor': 'middle' }, g, t));
+      this.countEl[id] = svg('text', { x: q.x, y: q.y + (wide ? 58 : 80), class: 'count', 'text-anchor': 'middle' }, g, '0');
+    });
+
+    const hit = (id, box, label) => {
+      const r = svg('rect', Object.assign({ class: 'hit', tabindex: '0', role: 'button', 'aria-label': label }, box), s);
+      const go = () => this.opts.onTap && this.opts.onTap(id);
+      r.addEventListener('click', go);
+      r.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } });
+    };
+    hit('record', L.recHit, 'The record. Show details.');
+    ORDER.forEach(id => {
+      const q = L.p[id];
+      hit(id, wide ? { x: q.x - 76, y: q.y - 32, width: 152, height: 112 } : { x: q.x - 32, y: q.y - 34, width: 250, height: 68 },
+        LAB[id][0] + '. Show its rule.');
+    });
+    OUT_IDS.forEach(id => {
+      const q = L.p[id];
+      hit(id, { x: q.x - 56, y: q.y - 28, width: 112, height: wide ? 94 : 116 }, OUT[id] + '. Show details.');
+    });
+    this.renderCounts();
+  }
+  path(a, b){
+    const k = a + '>' + b;
+    if (this.paths[k]) return this.paths[k];
+    const L = this.L, p = L.p;
+    let d;
+    if (a === 'gate' && b === 'agent') d = L.retry;
+    else if (a === 'gate' && OUT[b]) d = L.out(b);
+    else d = 'M' + p[a].x + ',' + p[a].y + ' L' + p[b].x + ',' + p[b].y;
+    const el = svg('path', { d, fill: 'none', stroke: 'none' }, this.svg);
+    return (this.paths[k] = { el, len: el.getTotalLength() });
+  }
+  renderCounts(){
+    for (const id in this.countEl) this.countEl[id].textContent = String(this.counts[id]);
+  }
+  clearDots(){
+    for (const dot of this.dots) dot.el.remove();
+    this.dots = [];
+  }
+  flash(id, kind){
+    const g = this.nodes[id];
+    if (!g) return;
+    g.classList.remove('f-ok', 'f-fail', 'f-warn', 'f-skip');
+    void g.getBoundingClientRect();
+    g.classList.add('f-' + kind);
+    clearTimeout(g._t);
+    g._t = setTimeout(() => g.classList.remove('f-' + kind), 800);
+    const t = this.ticks[id];
+    if (t && kind !== 'skip'){
+      t.classList.remove('p'); void t.getBoundingClientRect(); t.classList.add('p');
+      clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('p'), 800);
+    }
+  }
+  moveTo(dot, id){
+    const q = this.L.p[id];
+    dot.el.setAttribute('cx', q.x); dot.el.setAttribute('cy', q.y);
+  }
+  spawnAt(id, big){
+    const el = svg('circle', { r: big ? 9 : (this.L.wide ? 7 : 6.5), class: 'dot' + (big ? ' big' : '') }, this.dotsG);
+    const dot = { el, legs: [], i: 0, dist: 0, wait: 0, done: true, keep: true };
+    this.moveTo(dot, id);
+    this.dots.push(dot);
+    return dot;
+  }
+  spawn(scn){
+    const dot = this.spawnAt(scn.steps[0].at, false);
+    dot.keep = false; dot.scn = scn; dot.legs = legsOf(scn); dot.done = false;
+    this.flash(scn.steps[0].at, 'ok');
+    return dot;
+  }
+  send(dot, legs, cb){
+    dot.legs = legs; dot.i = 0; dot.dist = 0; dot.wait = 0; dot.done = false; dot.onDone = cb;
+  }
+  place(dot){
+    const leg = dot.legs[dot.i];
+    const P = this.path(leg.from, leg.to);
+    const pt = P.el.getPointAtLength(Math.max(0, Math.min(dot.dist, P.len)));
+    dot.el.setAttribute('cx', pt.x); dot.el.setAttribute('cy', pt.y);
+  }
+  step(dt){
+    for (const dot of this.dots){
+      if (dot.done) continue;
+      if (dot.wait > 0){ dot.wait -= dt; continue; }
+      dot.dist += this.speed * (dot.v || 1) * dt;
+      let guard = 0;
+      while (!dot.done && guard++ < 20){
+        const leg = dot.legs[dot.i];
+        const P = this.path(leg.from, leg.to);
+        if (dot.dist < P.len) break;
+        dot.dist -= P.len;
+        this.flash(leg.to, leg.flash);
+        if (leg.decide && dot.scn) dot.el.classList.add('d-' + dot.scn.outcome);
+        dot.i++;
+        if (dot.i >= dot.legs.length){ dot.done = true; break; }
+        if (!leg.skip && this.dwell > 0){ dot.wait = this.dwell; dot.dist = 0; break; }
+      }
+      if (!dot.done){ this.place(dot); continue; }
+      const last = dot.legs[dot.legs.length - 1];
+      this.moveTo(dot, last.to);
+      if (dot.keep){ const cb = dot.onDone; dot.onDone = null; if (cb) cb(); }
+      else {
+        if (OUT[last.to]){ this.counts[last.to]++; this.renderCounts(); }
+        dot.gone = true;
+        const el = dot.el;
+        el.classList.add('fade');
+        setTimeout(() => el.remove(), 450);
+      }
+    }
+    this.dots = this.dots.filter(x => !x.gone);
+  }
+}
+
+/* ---------- the rule sheet ---------- */
+function markSel(sel){ if (flow) for (const k in flow.nodes) flow.nodes[k].classList.toggle('sel', k === sel); }
+function showInfo(id){
+  const box = $('#info');
+  const I = INFO[id];
+  if (!I) return;
+  box.textContent = '';
+  const x = h('button', { class: 'btn x', 'aria-label': 'Close' }, box, 'Close');
+  x.addEventListener('click', () => { box.classList.remove('open'); markSel(null); });
+  h('h3', null, box, I.title);
+  const w = h('p', { class: 'who-line' }, box, I.who + ' · ');
+  h('span', { class: 'status' + (I.status === 'not done' ? '' : ' s-built') }, w, I.status);
+  h('p', { class: 'status-note' }, box, I.status_note);
+  const ul = h('ul', null, box);
+  I.rules.forEach(r => h('li', null, ul, r));
+  if (I.code){ h('pre', null, box, I.code); h('p', { class: 'pre-cap' }, box, I.codeCap); }
+  if (I.rec){ const k = h('p', { class: 'kv' }, box); h('b', null, k, 'Goes in the record: '); k.appendChild(document.createTextNode(I.rec)); }
+  box.classList.add('open');
+  markSel(id);
+}
+
+/* ---------- who can do what ---------- */
+const COLS = F.powers.cols;
+const WHO = F.powers.rows;
+const WHO_AT = {};
+WHO.forEach((w, i) => w.at.forEach(id => { WHO_AT[id] = i; }));
+const ICON = {
+  y: '<svg class="ic" viewBox="0 0 20 20" role="img" aria-label="yes"><circle class="f" cx="10" cy="10" r="7"/></svg>',
+  l: '<svg class="ic" viewBox="0 0 20 20" role="img" aria-label="limited"><circle cx="10" cy="10" r="7"/><path class="f" d="M10,3 A7,7 0 0 0 10,17 Z"/></svg>',
+  n: '<svg class="ic n" viewBox="0 0 20 20" role="img" aria-label="no"><line x1="5" y1="10" x2="15" y2="10"/></svg>'
+};
+function whoShow(i){
+  document.querySelectorAll('#who-table tbody tr').forEach((tr, k) => tr.classList.toggle('cur', k === i));
+  const box = $('#who-info'); box.textContent = '';
+  h('h3', null, box, WHO[i].name + ' · ' + WHO[i].sub);
+  h('p', { style: 'margin:0' }, box, WHO[i].note);
+}
+function buildWho(){
+  const t = $('#who-table');
+  const tr0 = h('tr', null, h('thead', null, t));
+  h('th', { class: 'rowh', scope: 'col' }, tr0, 'Step');
+  COLS.forEach(c => h('th', { scope: 'col' }, tr0, c));
+  const tb = h('tbody', null, t);
+  WHO.forEach((w, i) => {
+    const tr = h('tr', { tabindex: '0' }, tb);
+    const th = h('th', { class: 'rowh', scope: 'row' }, tr, w.name);
+    h('span', null, th, w.sub);
+    w.cells.split('').forEach(c => { h('td', null, tr).innerHTML = ICON[c]; });
+    const go = () => whoShow(i);
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } });
+  });
+  const start = parseInt(qs.get('row') || '0', 10);
+  whoShow(isNaN(start) ? 0 : Math.max(0, Math.min(WHO.length - 1, start)));
+}
+
+/* ---------- one drawing, two modes ---------- */
+let flow = null, mode = qs.get('mode') === 'follow' ? 'follow' : 'all';
+let paused = reduce, spawnAcc = 1, nextGap = 0;
+const run = { scn: SCN[0], idx: 0, moving: false, playing: false, timer: null };
+let runDot = null;
+
+let seed = 7;
+function rnd(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function pick(){
+  const total = SCN.reduce((n, s) => n + s.weight, 0);
+  let r = rnd() * total;
+  for (const s of SCN){ r -= s.weight; if (r <= 0) return s; }
+  return SCN[0];
+}
+function crowd(dt){
+  spawnAcc += dt;
+  if (spawnAcc >= nextGap && flow.dots.length < 14){
+    spawnAcc = 0; nextGap = 0.5 + rnd() * 1.0;
+    flow.spawn(pick()).v = 0.8 + rnd() * 0.45;
+  }
+  flow.step(dt);
+}
+
+function setPlaying(on){
+  run.playing = on; clearTimeout(run.timer);
+  $('#play').textContent = on ? 'Stop' : 'Play';
+}
+function drawRun(){
+  const st = run.scn.steps, s = st[run.idx];
+  document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === run.scn.id)));
+  $('#run-no').textContent = 'Step ' + (run.idx + 1) + ' of ' + st.length + ' · ' + INFO[s.at].title.replace(/^\d+ · /, '');
+  $('#run-text').textContent = s.t;
+  const dec = $('#run-dec');
+  dec.hidden = !s.decision;
+  if (s.decision) dec.textContent = 'policy ' + F.policy.version + ' answered: ' + s.decision.words + ' (' + s.decision.reason.replace(/_/g, ' ') + ')';
+  const ol = $('#run-rec'); ol.textContent = '';
+  st.slice(0, run.idx + 1).forEach(x => h('li', null, ol, x.rec));
+  ol.scrollTop = ol.scrollHeight;
+  $('#back').disabled = run.idx === 0;
+  $('#next').textContent = run.idx >= st.length - 1 ? 'Start again' : 'Next';
+  if (flow && mode === 'follow'){
+    for (const k in flow.nodes) flow.nodes[k].classList.toggle('on', k === s.at);
+    if (runDot){
+      const di = st.findIndex((x, i) => x.at === 'gate' && st[i + 1] && OUT[st[i + 1].at]);
+      const decided = di >= 0 && run.idx >= di;
+      runDot.el.classList.remove('d-merge', 'd-person', 'd-refused');
+      if (decided) runDot.el.classList.add('d-' + run.scn.outcome);
+    }
+    if (WHO_AT[s.at] != null) whoShow(WHO_AT[s.at]);
+  }
+}
+function keepVisible(){
+  if (!flow || mode !== 'follow') return;
+  const g = flow.nodes[run.scn.steps[run.idx].at];
+  if (!g) return;
+  const how = (reduce || testClock) ? 'auto' : 'smooth';
+  // where the step card sits when it is stuck to the bottom of the screen
+  const dock = (flow.L.wide ? $('#dock') : $('#panel')).getBoundingClientRect();
+  const limit = innerHeight - 8 - dock.height - 12, top = 8;
+  // if the whole drawing fits above the card, show all of it; otherwise follow the current step
+  const box = $('#flowwrap .stagebox').getBoundingClientRect();
+  const r = box.height <= limit - top ? box : g.getBoundingClientRect();
+  let dy = 0;
+  if (r.bottom > limit) dy = r.bottom - limit;
+  else if (r.top < top) dy = r.top - top;
+  if (Math.abs(dy) > 1) scrollBy({ top: dy, behavior: how });
+  if (qs.get('diag')) diag(g);
+}
+// ?diag=1 writes the positions after each step into the page, for a headless check
+function diag(g){
+  const el = $('#diag') || h('pre', { id: 'diag', hidden: '' }, document.body);
+  const n = g.getBoundingClientRect(), pn = $('#panel').getBoundingClientRect();
+  el.textContent += 'DIAG step=' + (run.idx + 1) + ' at=' + run.scn.steps[run.idx].at +
+    ' scrollY=' + Math.round(scrollY) + ' nodeTop=' + Math.round(n.top) + ' nodeBottom=' + Math.round(n.bottom) +
+    ' panelTop=' + Math.round(pn.top) + ' panelBottom=' + Math.round(pn.bottom) + ' screen=' + innerHeight +
+    ' boxTop=' + Math.round($('#flowwrap .stagebox').getBoundingClientRect().top) +
+    ' boxBottom=' + Math.round($('#flowwrap .stagebox').getBoundingClientRect().bottom) +
+    ' dockTop=' + Math.round($('#dock').getBoundingClientRect().top) + '\n';
+}
+function setScn(s){
+  setPlaying(false);
+  run.scn = s; run.idx = 0; run.moving = false;
+  if (runDot){ runDot.done = true; runDot.onDone = null; runDot.scn = s; runDot.el.classList.add('rest'); flow.moveTo(runDot, s.steps[0].at); }
+  drawRun();
+}
+function runNext(){
+  if (run.moving || !runDot) return;
+  const st = run.scn.steps;
+  if (run.idx >= st.length - 1){ setScn(run.scn); keepVisible(); return; }
+  const legs = legsOf(run.scn).filter(l => l.step === run.idx + 1);
+  run.moving = true;
+  for (const k in flow.nodes) flow.nodes[k].classList.remove('on');
+  runDot.el.classList.remove('rest');
+  flow.send(runDot, legs, () => {
+    run.moving = false; run.idx++;
+    runDot.el.classList.add('rest');
+    drawRun(); keepVisible();
+    if (run.playing){
+      if (run.idx < st.length - 1) run.timer = setTimeout(runNext, 2300);
+      else setPlaying(false);
+    }
+  });
+}
+function runBack(){
+  if (run.moving || run.idx === 0 || !runDot) return;
+  setPlaying(false);
+  run.idx--;
+  flow.moveTo(runDot, run.scn.steps[run.idx].at);
+  drawRun(); keepVisible();
+}
+
+function applyMode(){
+  const f = mode === 'follow';
+  document.querySelectorAll('.modes .tab').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.m === mode)));
+  $('#chips').hidden = !f; $('#dock').hidden = !f; $('#all-bar').hidden = f;
+  $('#hint').textContent = f
+    ? 'One run, one step at a time. Pick a case, then press Next.'
+    : 'Many runs at once. Watch where they end up. Tap a stage for its rule.';
+  flow.svg.classList.toggle('following', f);
+  flow.clearDots();
+  runDot = null; run.moving = false; setPlaying(false);
+  for (const k in flow.nodes) flow.nodes[k].classList.remove('on');
+  if (f){
+    flow.speed = flow.L.wide ? 430 : 270; flow.dwell = 0;
+    runDot = flow.spawnAt(run.scn.steps[run.idx].at, true);
+    runDot.scn = run.scn; runDot.el.classList.add('rest');
+    drawRun();
+  } else {
+    flow.speed = flow.L.wide ? 190 : 120; flow.dwell = 0.18;
+    spawnAcc = 1; nextGap = 0;
+  }
+}
+function mount(){
+  const host = $('#host');
+  const wide = host.clientWidth >= 760;
+  if (flow && flow.L.wide === wide) return;
+  const counts = flow ? flow.counts : null;
+  flow = new Flow(host, { onTap: showInfo });
+  if (counts){ flow.counts = counts; flow.renderCounts(); }
+  applyMode();
+}
+
+SCN.forEach(s => {
+  const c = h('button', { class: 'chip', 'aria-pressed': 'false', 'data-id': s.id }, $('#chips'), s.name);
+  c.addEventListener('click', () => { setScn(s); keepVisible(); });
+});
+document.querySelectorAll('.modes .tab').forEach(t => t.addEventListener('click', () => {
+  if (mode === t.dataset.m) return;
+  mode = t.dataset.m; applyMode(); keepVisible();
+}));
+$('#pause').textContent = paused ? 'Play' : 'Pause';
+$('#pause').addEventListener('click', e => { paused = !paused; e.target.textContent = paused ? 'Play' : 'Pause'; });
+$('#next').addEventListener('click', () => { setPlaying(false); runNext(); });
+$('#back').addEventListener('click', runBack);
+$('#play').addEventListener('click', () => {
+  if (run.playing){ setPlaying(false); return; }
+  if (run.idx >= run.scn.steps.length - 1) setScn(run.scn);
+  setPlaying(true); runNext();
+});
+
+// test and deep-link parameters: ?mode=follow&scn=fail&step=3, ?warm=9, ?info=gate, ?play=1
+(() => {
+  const s = SCN.find(x => x.id === qs.get('scn'));
+  if (s) run.scn = s;
+  const n = parseInt(qs.get('step') || '0', 10);
+  run.idx = Math.max(0, Math.min(run.scn.steps.length - 1, isNaN(n) ? 0 : n));
+})();
+$('#punch').textContent = 'No step holds every power. The agent that writes the change cannot merge it. The code that decides cannot write code. Only ' + F.owner + ' can do both.';
+$('#foot').textContent = 'Drawn from factory/stages.json, factory/cases.json and policy/gate.rego. Policy ' + F.policy.version + ': ' + F.policy.tests.passed + ' of ' + F.policy.tests.total + ' tests pass. No run has happened yet.';
+buildWho();
+mount();
+if (mode === 'all'){
+  const w = parseFloat(qs.get('warm') || '0');
+  for (let t = 0; t < w; t += 1 / 30) crowd(1 / 30);
+}
+if (qs.get('info')) showInfo(qs.get('info'));
+if (mode === 'follow') keepVisible();
+if (qs.get('play') && mode === 'follow') setTimeout(() => $('#play').click(), 60);
+
+let rz = null;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(mount, 150); });
+
+const raf = testClock ? (f => setTimeout(() => f(performance.now()), 16)) : (f => requestAnimationFrame(f));
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (flow){
+    if (mode === 'all'){ if (!paused) crowd(dt); }
+    else flow.step(dt);
+  }
+  raf(frame);
+}
+raf(frame);
+})();
+</script>
+</body>
+</html>

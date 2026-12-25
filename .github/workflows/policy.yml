@@ -1,0 +1,52 @@
+name: policy
+
+# Runs the policy's tests, and checks that the diagram still matches the policy
+# and the data files it is drawn from.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: Policy tests and diagram check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+        with:
+          version: 1.20.2
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: The policy is well formed
+        run: opa check --strict policy/
+
+      - name: The policy is formatted
+        run: opa fmt --fail --list policy/
+
+      - name: The policy tests pass
+        run: opa test policy/ -v
+
+      - name: The tests reach every line of the policy
+        run: opa test policy/ --coverage --threshold 100 > /dev/null
+
+      - name: The diagram matches the policy and the data files
+        run: node scripts/build.mjs --check

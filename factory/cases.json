@@ -1,0 +1,171 @@
+{
+  "about": "Five example runs. They are illustrations: no run has happened. The facts at each gate step are real inputs, and the build runs the policy on them. If the policy's answer differs from 'expect', the build fails.",
+  "settings": {"tiers": {"low": ["src/**", "tests/**", "docs/**"]}},
+  "cases": [
+    {
+      "id": "fix",
+      "name": "Small bug fix",
+      "outcome": "merge",
+      "weight": 5,
+      "steps": [
+        {"at": "task", "t": "Mark labels one issue: \"forecast shows the wrong daily high\". Only the owner can start a run.", "rec": "task: issue labelled by owner"},
+        {"at": "agent", "t": "A coding agent works on a fresh machine with a spending cap and a time limit. It can read the repo. It cannot write to it.", "rec": "agent: finished inside its cap"},
+        {"at": "apply", "t": "Plain code scans the proposed change for keys and lists the files it touches. Then it writes one branch and opens a pull request.", "rec": "scan: clean · 2 files"},
+        {"at": "checks", "t": "The repo's own build, tests and lint run. They pass.", "rec": "checks: passed (try 1)"},
+        {"at": "review", "t": "A model from a different vendor reads the change and approves it. The verdict counts only for this exact commit.", "rec": "review: approve · commit a1b2c3d"},
+        {
+          "at": "gate",
+          "t": "Code, not a model, decides. Low-risk files, checks passed, reviewer approved this commit, first try.",
+          "facts": {
+            "tries": 1,
+            "head_commit": "a1b2c3d",
+            "changed_files": ["src/forecast.py", "tests/test_forecast.py"],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "approve", "commit": "a1b2c3d"}
+          },
+          "expect": {"result": "would_merge", "reason": "low_risk_all_clear"}
+        },
+        {"at": "merge", "t": "Practice mode: the gate only says \"would merge\". Mark reads it and merges by hand.", "rec": "outcome: merged by hand"}
+      ]
+    },
+    {
+      "id": "objects",
+      "name": "Reviewer objects",
+      "outcome": "merge",
+      "weight": 2,
+      "steps": [
+        {"at": "task", "t": "Mark labels one issue: \"handle city names with spaces\".", "rec": "task: issue labelled by owner"},
+        {"at": "agent", "t": "The agent proposes a change inside its cap.", "rec": "agent: finished inside its cap"},
+        {"at": "apply", "t": "The scan is clean. One branch, one pull request.", "rec": "scan: clean · 2 files"},
+        {"at": "checks", "t": "Build, tests and lint pass.", "rec": "checks: passed (try 1)"},
+        {"at": "review", "flash": "warn", "t": "The second model finds a case the tests miss and asks for changes. It advises. It does not decide.", "rec": "review: changes requested · commit d4e5f6a"},
+        {
+          "at": "gate",
+          "flash": "warn",
+          "t": "The gate decides. Low-risk files and one try left, so the answer is \"try again\".",
+          "facts": {
+            "tries": 1,
+            "head_commit": "d4e5f6a",
+            "changed_files": ["src/cities.py", "tests/test_cities.py"],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "changes_requested", "commit": "d4e5f6a"}
+          },
+          "expect": {"result": "try_again", "reason": "reviewer_objection"}
+        },
+        {"at": "agent", "t": "Second try. The agent gets the same task plus the reviewer's notes. Same machine rules, same cap.", "rec": "agent: second try"},
+        {"at": "apply", "t": "Scanned again, then the branch is updated. That makes a new commit.", "rec": "scan: clean · 2 files"},
+        {"at": "checks", "t": "Build, tests and lint pass again, now with a test for the missed case.", "rec": "checks: passed (try 2)"},
+        {"at": "review", "t": "A new commit needs a new review. This time the second model approves.", "rec": "review: approve · commit 7a8b9c0"},
+        {
+          "at": "gate",
+          "t": "Low-risk files, checks passed, reviewer approved this commit, second try. That is inside the limit of two.",
+          "facts": {
+            "tries": 2,
+            "head_commit": "7a8b9c0",
+            "changed_files": ["src/cities.py", "tests/test_cities.py"],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "approve", "commit": "7a8b9c0"}
+          },
+          "expect": {"result": "would_merge", "reason": "low_risk_all_clear"}
+        },
+        {"at": "merge", "t": "Practice mode: the gate only says \"would merge\". Mark reads it and merges by hand.", "rec": "outcome: merged by hand"}
+      ]
+    },
+    {
+      "id": "fail",
+      "name": "Tests fail twice",
+      "outcome": "person",
+      "weight": 2,
+      "steps": [
+        {"at": "task", "t": "Mark labels one issue: \"add a timeout to the weather call\".", "rec": "task: issue labelled by owner"},
+        {"at": "agent", "t": "The agent proposes a change inside its cap.", "rec": "agent: finished inside its cap"},
+        {"at": "apply", "t": "The scan is clean. One branch, one pull request.", "rec": "scan: clean · 3 files"},
+        {"at": "checks", "flash": "fail", "t": "A test fails.", "rec": "checks: failed (try 1)"},
+        {
+          "at": "gate",
+          "skip": ["review"],
+          "flash": "warn",
+          "t": "Review is skipped, because nothing passed. The gate decides: low-risk files and one try left, so \"try again\".",
+          "facts": {
+            "tries": 1,
+            "head_commit": "c0ffee1",
+            "changed_files": ["src/client.py", "src/config.py", "tests/test_client.py"],
+            "scan": {"key_found": false},
+            "checks": {"passed": false}
+          },
+          "expect": {"result": "try_again", "reason": "checks_failed"}
+        },
+        {"at": "agent", "t": "Second try. The agent gets the same task plus the failing test output.", "rec": "agent: second try"},
+        {"at": "apply", "t": "Scanned again, then the branch is updated.", "rec": "scan: clean · 3 files"},
+        {"at": "checks", "flash": "fail", "t": "The test fails again.", "rec": "checks: failed (try 2)"},
+        {
+          "at": "gate",
+          "skip": ["review"],
+          "t": "No tries left. The rule: two tries, then a person.",
+          "facts": {
+            "tries": 2,
+            "head_commit": "c0ffee2",
+            "changed_files": ["src/client.py", "src/config.py", "tests/test_client.py"],
+            "scan": {"key_found": false},
+            "checks": {"passed": false}
+          },
+          "expect": {"result": "needs_person", "reason": "two_tries_used"}
+        },
+        {"at": "person", "t": "Mark picks it up with both attempts in front of him.", "rec": "outcome: with Mark"}
+      ]
+    },
+    {
+      "id": "policy",
+      "name": "Touches the rules",
+      "outcome": "person",
+      "weight": 1,
+      "steps": [
+        {"at": "task", "t": "Mark labels one issue: \"let docs-only changes skip a check\".", "rec": "task: issue labelled by owner"},
+        {"at": "agent", "t": "The agent proposes a change to the policy folder.", "rec": "agent: finished inside its cap"},
+        {"at": "apply", "t": "The scan is clean. The file list shows that the policy folder is touched.", "rec": "scan: clean · 1 file in policy/"},
+        {"at": "checks", "t": "The policy tests pass.", "rec": "checks: passed (try 1)"},
+        {"at": "review", "t": "The second model approves.", "rec": "review: approve · commit 9f8e7d6"},
+        {
+          "at": "gate",
+          "t": "Everything passed, and it still goes to a person. The policy folder is always high risk.",
+          "facts": {
+            "tries": 1,
+            "head_commit": "9f8e7d6",
+            "changed_files": ["policy/gate.rego"],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "approve", "commit": "9f8e7d6"}
+          },
+          "expect": {"result": "needs_person", "reason": "higher_risk_tier"}
+        },
+        {"at": "person", "t": "Only Mark approves changes to the rules.", "rec": "outcome: with Mark"}
+      ]
+    },
+    {
+      "id": "key",
+      "name": "A key in the change",
+      "outcome": "refused",
+      "weight": 1,
+      "steps": [
+        {"at": "task", "t": "Mark labels one issue: \"add an example config file\".", "rec": "task: issue labelled by owner"},
+        {"at": "agent", "t": "The agent proposes a change. It includes something that looks like a real key.", "rec": "agent: finished inside its cap"},
+        {"at": "apply", "flash": "fail", "t": "The scan finds the key. Nothing is written: no branch and no pull request.", "rec": "scan: key found · nothing written"},
+        {
+          "at": "gate",
+          "skip": ["checks", "review"],
+          "t": "Checks and review are skipped. The gate refuses, and a refusal is never retried.",
+          "facts": {
+            "tries": 1,
+            "changed_files": ["docs/example-config.md"],
+            "scan": {"key_found": true}
+          },
+          "expect": {"result": "refused", "reason": "key_in_change"}
+        },
+        {"at": "refused", "t": "The run ends. The reason is on the issue, where Mark can see it.", "rec": "outcome: refused"}
+      ]
+    }
+  ]
+}
