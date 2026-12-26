@@ -1,18 +1,29 @@
-# code-factory
+<h1 align="center">code-factory</h1>
 
-A small pipeline that lets a coding agent fix one issue at a time in my own repos, with written rules, not a model, deciding what happens to each change. It is deliberately small: one task per run, started by hand, and a gate you can read in one sitting.
+<p align="center">
+  <strong>Written rules, not a model, decide what happens to each change.</strong><br>
+  A small pipeline that lets a coding agent fix one issue at a time in my own repos. It is deliberately small: one task per run, started by hand, and a gate you can read in one sitting.
+</p>
 
-| | |
-| --- | --- |
-| **Status** | Practice mode. Two runs with real models have happened, both in a private practice repo. Nobody outside can open them yet. See [Limits](#limits). |
-| **Stack** | GitHub Actions, Node.js, Rego for Open Policy Agent, a Claude model as author and an OpenAI model as reviewer |
-| **Run it** | Ask the gate a question with `opa eval`: see [Run it](#run-it) |
-| **Check it** | `opa test policy/ -v`, and the rest under [Work on it](#work-on-it) [![policy](https://github.com/mm-camelcase/code-factory/actions/workflows/policy.yml/badge.svg)](https://github.com/mm-camelcase/code-factory/actions/workflows/policy.yml) |
-| **For agents** | [`AGENTS.md`](AGENTS.md) |
-| **Licence** | [MIT](LICENSE) |
+<p align="center">
+  <a href="https://github.com/mm-camelcase/code-factory/actions/workflows/policy.yml"><img alt="policy" src="https://github.com/mm-camelcase/code-factory/actions/workflows/policy.yml/badge.svg"></a>
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white">
+  <img alt="Open Policy Agent" src="https://img.shields.io/badge/Open_Policy_Agent-7D9199">
+</p>
 
-> [!NOTE]
-> The dots in the diagram are illustrations, not a replay of the two runs. The [status table](#status) says exactly what exists.
+<p align="center">
+  <a href="#run-it">Run it</a> ·
+  <a href="#safety-rules">Safety rules</a> ·
+  <a href="#what-the-gate-answers">What the gate answers</a> ·
+  <a href="#status">Status</a> ·
+  <a href="#limits">Limits</a> ·
+  <a href="AGENTS.md">For agents</a>
+</p>
+
+**Status:** practice mode. Two runs with real models have happened, both in a private practice repo. Nobody outside can open them yet. See [Limits](#limits).
+
+**Stack:** GitHub Actions, Node.js, Rego for Open Policy Agent, a Claude model as author and an OpenAI model as reviewer.
 
 <p align="center">
   <picture>
@@ -20,6 +31,8 @@ A small pipeline that lets a coding agent fix one issue at a time in my own repo
     <img src="docs/flow-light.svg" alt="Six steps in a line: task, agent run, scan and apply, checks, review, policy gate. The gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The dots are illustrations.">
   </picture>
 </p>
+
+The dots in the diagram are illustrations, not a replay of the two runs. The [status table](#status) says exactly what exists.
 
 The interactive version is at [camelcase.club/code-factory](https://camelcase.club/code-factory/). It follows one run step by step. The same page is `docs/index.html` in this repo.
 
