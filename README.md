@@ -225,7 +225,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
-- There is no size limit on a change.
+- There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are not checked.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
