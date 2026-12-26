@@ -105,7 +105,7 @@ window.FACTORY = {
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
         "\"Try again\" sends the run back to the agent once. Two tries in total, whatever the cause.",
         "A missing fact is never read as good news. When no rule matches, the answer is a person.",
-        "The rules live in this repo and change only by a pull request that Mark approves."
+        "The rules live in this repo. Every change to them gets a new version, a test and a line in the change log."
       ],
       "status": "practice mode",
       "status_note": "Has answered two real runs, in a private practice repo: \"needs a person\" when there was no review, and \"would merge\" when the checks passed and the reviewer approved. It labels and comments, and does nothing else.",

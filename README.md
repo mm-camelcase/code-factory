@@ -24,7 +24,7 @@ The interactive version is `docs/index.html`. Open it in a browser to follow one
 - **Code decides, not a model.** The gate reads facts about the run and gives one of four answers.
 - **Two tries, then a person.** The gate can send a run back to the agent once.
 - **A missing fact is never read as good news.** When no rule matches, the answer is a person.
-- **The rules change only by pull request.** Changes to the policy, the pipeline or the files that steer the agent always go to a person.
+- **The agent cannot change its own rules.** A change to the policy, the pipeline or the files that steer the agent always goes to a person.
 
 ## Status
 
@@ -126,6 +126,9 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule.
+- This repo's own `main` branch has no rule that forces a pull request. So far the owner's changes, rule changes included, have gone straight to `main`.
+- The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
+- Whether the agent can read files outside the repo folder on its machine has not been tested.
 - It is designed to be installed in other repos. It has been installed in one private practice repo.
 - Nobody outside has tested the security.
 - No licence is chosen yet.

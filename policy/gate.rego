@@ -7,7 +7,7 @@ package factory.gate
 
 import data.factory.tier
 
-# Recorded with every decision. It changes in the same pull request as any rule change,
+# Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
 policy_version := "0.3.0"
 
