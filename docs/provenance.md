@@ -105,6 +105,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - "When the agent struggles, we treat it as a signal: identify what is missing." ([OpenAI, harness engineering](https://openai.com/index/harness-engineering/))
 - "Every production regression must produce a test case:" ([Shipwright code factory guide](https://sethdford.github.io/shipwright/guides/code-factory))
+- The first case here is policy 0.3.0. The first run with real models got no review, and the gate's reason said nothing about why. The rule `no_review` and its tests came from that run.
 
 ## A short map file for agents
 

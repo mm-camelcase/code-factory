@@ -4,6 +4,12 @@ Every rule change gets a new version and a line here. The version is recorded wi
 
 Each entry says what changed and what caused it. Once real runs exist, the cause is a link to the run.
 
+## 0.3.0
+
+- A change that passed its checks but got no review now gets "needs a person" with the reason `no_review`. Before, it got the same answer with the reason `no_rule_matched`, which said nothing about the cause.
+- It is not sent back to the agent. A reviewer that does not answer is not the author's fault, and a second try would spend more without fixing it.
+- Cause: the first run with real models, on 26 December 2026 in a private practice repo. The reviewer's API refused the call, so there was no verdict. The run is not public.
+
 ## 0.2.0
 
 - A run that proposes no change now gets "needs a person" with the reason `no_change`. Before, it got the same answer with the reason `higher_risk_tier`, which was misleading.

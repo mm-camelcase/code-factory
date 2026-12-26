@@ -52,6 +52,7 @@ The table is written from `factory/stages.json` by the build. A step cannot show
 | Low risk, first try, checks fail or the reviewer objects | try again |
 | The same on the second try | needs a person |
 | The review is for an older commit | needs a person |
+| Checks pass, but the reviewer gave no verdict | needs a person |
 | A higher risk tier, whatever else is true | needs a person |
 | A fact is missing, or nothing matches | needs a person |
 
@@ -89,7 +90,7 @@ Two, both on 26 December 2026, in a private practice repo. Nobody outside can op
 | First | The agent's change passed the repo's checks. The reviewer's API refused the call, so there was no review. | needs a person |
 | Second | The agent's change passed the repo's checks. The reviewer approved that exact commit. | would merge |
 
-The first run showed two gaps. The record did not say why the reviewer's API refused the call, and now it does. The gate's reason for a run with no review still reads "no rule matched".
+The first run showed two gaps, and both are closed. The record did not say why the reviewer's API refused the call, and now it does. The gate's reason read "no rule matched", and policy 0.3.0 gives a run with no review a reason of its own. The first run's record keeps the old reason, with the policy version that gave it.
 
 Neither change has been merged.
 
@@ -114,7 +115,6 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 
 - No run is public. The two runs with real models are in a private practice repo. Every dot in the diagram is an illustration.
 - The second try, the refusal and the higher risk tier have only run in rehearsals. No real run has reached them.
-- A run with no review has no gate reason of its own. The gate answers "needs a person" and the reason reads "no rule matched".
 - The owner check has only been seen to let the owner in. Seeing it refuse someone else needs a second account.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".

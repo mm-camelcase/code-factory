@@ -80,5 +80,5 @@ test("no scan result is never read as a clean scan", { skip: !hasOpa }, () => {
 test("a review with no verdict: a person", { skip: !hasOpa }, () => {
   const { decision } = run({ review: { verdict: null, note: "the reviewer's API answered 500", commit } });
   assert.equal(decision.result, "needs_person");
-  assert.equal(decision.reason, "no_rule_matched");
+  assert.equal(decision.reason, "no_review");
 });

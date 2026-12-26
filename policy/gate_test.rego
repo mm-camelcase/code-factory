@@ -122,12 +122,13 @@ test_missing_checks_needs_person if {
 test_missing_review_needs_person if {
 	facts := object.remove(base, ["review"])
 	result_of(facts) == "needs_person"
-	reason_of(facts) == "no_rule_matched"
+	reason_of(facts) == "no_review"
 }
 
 test_unknown_verdict_needs_person if {
 	facts := with_changes({"review": {"verdict": "looks fine to me", "commit": "a1b2c3d"}})
 	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_review"
 }
 
 test_missing_head_commit_needs_person if {
@@ -206,4 +207,41 @@ test_missing_file_list_is_not_called_no_change if {
 	facts := object.remove(base, ["changed_files"])
 	result_of(facts) == "needs_person"
 	reason_of(facts) == "higher_risk_tier"
+}
+
+# --- the reviewer did not answer ---
+
+test_no_verdict_needs_person if {
+	facts := with_changes({"review": {"verdict": null, "commit": "a1b2c3d"}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_review"
+}
+
+test_no_review_is_never_retried if {
+	facts := object.remove(base, ["review"])
+	result_of(facts) != "try_again"
+}
+
+test_no_review_on_the_second_try_needs_person if {
+	facts := object.remove(with_changes({"tries": 2}), ["review"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_review"
+}
+
+test_failed_checks_with_no_review_is_still_try_again if {
+	facts := object.remove(with_changes({"checks": {"passed": false}}), ["review"])
+	result_of(facts) == "try_again"
+	reason_of(facts) == "checks_failed"
+}
+
+test_higher_tier_with_no_review_is_still_the_higher_tier if {
+	facts := object.remove(with_changes({"changed_files": ["deploy/prod.yaml"]}), ["review"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}
+
+test_missing_checks_with_no_review_is_not_called_no_review if {
+	facts := object.remove(base, ["checks", "review"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_rule_matched"
 }

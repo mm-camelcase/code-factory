@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same pull request as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.2.0"
+policy_version := "0.3.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -35,8 +35,11 @@ decision := answer("refused", "key_in_change") if {
 	review_is_for_this_commit
 } else := answer("needs_person", "review_for_older_commit") if {
 	checks_passed
-	input.review.verdict in {"approve", "changes_requested"}
+	review_gave_a_verdict
 	not review_is_for_this_commit
+} else := answer("needs_person", "no_review") if {
+	checks_passed
+	not review_gave_a_verdict
 } else := answer("try_again", reason) if {
 	input.tries < max_tries
 	reason := retry_reason
@@ -50,6 +53,10 @@ scan_is_clean if input.scan.key_found == false
 tries_are_valid if input.tries in {1, 2}
 
 checks_passed if input.checks.passed == true
+
+# The reviewer can fail to answer: its API refuses the call, or the answer does not fit the form.
+# That is not the author's fault, so the run is not sent back to the agent.
+review_gave_a_verdict if input.review.verdict in {"approve", "changes_requested"}
 
 review_is_for_this_commit if {
 	is_string(input.head_commit)
