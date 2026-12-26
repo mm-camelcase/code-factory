@@ -179,7 +179,7 @@ window.FACTORY = {
     "status": "practice mode",
     "status_note": "Written at the end of each run, as a file and as a comment on the issue. Two real runs have a record, in a private practice repo. Nobody outside can open them yet.",
     "code": "{\n  \"run\": \"illustration, not a real run\",\n  \"task\": \"issue: forecast shows the wrong daily high\",\n  \"started_by\": \"owner\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"a1b2c3d\",\n    \"changed_files\": [\n      \"src/forecast.py\",\n      \"tests/test_forecast.py\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"a1b2c3d\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/**\",\n          \"tests/**\",\n          \"docs/**\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"policy_version\": \"0.3.0\",\n    \"reason\": \"low_risk_all_clear\",\n    \"result\": \"would_merge\",\n    \"tier\": \"low\"\n  }\n}",
-    "codeCap": "The gate’s real answer to the \"Small bug fix\" example. Illustration only: no run has happened."
+    "codeCap": "The gate’s real answer to the \"Small bug fix\" example. Illustration only: it does not replay a real run."
   },
   "powers": {
     "cols": [
