@@ -98,7 +98,7 @@ Neither change has been merged.
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
 
-Six cases were rehearsed in a private practice repo on 25 December 2026. Each gave the expected answer.
+Seven cases have been rehearsed in a private practice repo: six on 25 December 2026, and the last a day later, after policy 0.3.0. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -108,6 +108,7 @@ Six cases were rehearsed in a private practice repo on 25 December 2026. Each ga
 | A change to a workflow file | needs a person, and nothing was written |
 | A made-up key in the change | refused, and nothing was written |
 | No change at all | needs a person |
+| A change that passes its checks, and no review at all | needs a person, and no second try |
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
