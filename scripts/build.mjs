@@ -158,7 +158,7 @@ const data = {
   outcomes: stages.outcomes.map(o => Object.assign({ name: o.name, lines: o.lines }, sheet(o, o.name))),
   record: Object.assign(sheet(stages.record, stages.record.name), {
     code: JSON.stringify(recordExample, null, 2),
-    codeCap: 'The gate\u2019s real answer to the "Small bug fix" example. Illustration only: no run has happened.'
+    codeCap: 'The gate\u2019s real answer to the "Small bug fix" example. Illustration only: it does not replay a real run.'
   }),
   powers: stages.powers,
   cases
@@ -224,7 +224,7 @@ function flowSvg(theme){
   const o = [];
   o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">`);
   o.push(`<title id="t">How a change gets through code-factory</title>`);
-  o.push(`<desc id="d">Six steps in a line: ${stages.stages.map(s => s.name).join(', ')}. The policy gate sends each change to one of three outcomes: ${stages.outcomes.map(x => x.name.toLowerCase()).join(', ')}. The gate can send a run back to the agent once. The moving dots are illustrations. No run has happened yet.</desc>`);
+  o.push(`<desc id="d">Six steps in a line: ${stages.stages.map(s => s.name).join(', ')}. The policy gate sends each change to one of three outcomes: ${stages.outcomes.map(x => x.name.toLowerCase()).join(', ')}. The gate can send a run back to the agent once. The moving dots are illustrations. They do not replay a real run.</desc>`);
   o.push(`<style>@media (prefers-reduced-motion: reduce){ .dots{ display:none } }</style>`);
   o.push(`<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="14" fill="${c.bg}" stroke="${c.line}" stroke-width="2"/>`);
   // the record, under the line

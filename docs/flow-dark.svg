@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 334" width="760" height="334" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
 <title id="t">How a change gets through code-factory</title>
-<desc id="d">Six steps in a line: Task, Agent run, Scan and apply, Checks, Review, Policy gate. The policy gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The moving dots are illustrations. No run has happened yet.</desc>
+<desc id="d">Six steps in a line: Task, Agent run, Scan and apply, Checks, Review, Policy gate. The policy gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The moving dots are illustrations. They do not replay a real run.</desc>
 <style>@media (prefers-reduced-motion: reduce){ .dots{ display:none } }</style>
 <rect x="1" y="1" width="758" height="332" rx="14" fill="#201b16" stroke="#3b332a" stroke-width="2"/>
 <line x1="52" y1="264" x2="692" y2="264" stroke="#a69c8f" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".75"/>

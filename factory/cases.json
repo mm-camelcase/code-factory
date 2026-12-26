@@ -1,5 +1,5 @@
 {
-  "about": "Five example runs. They are illustrations: no run has happened. The facts at each gate step are real inputs, and the build runs the policy on them. If the policy's answer differs from 'expect', the build fails.",
+  "about": "Five example runs. They are illustrations, not replays of real runs. The facts at each gate step are real inputs, and the build runs the policy on them. If the policy's answer differs from 'expect', the build fails.",
   "settings": {"tiers": {"low": ["src/**", "tests/**", "docs/**"]}},
   "cases": [
     {
