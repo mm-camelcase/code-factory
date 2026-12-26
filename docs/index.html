@@ -139,7 +139,7 @@ svg.following .count{display:none}
     <p class="eyebrow">code-factory</p>
     <h1>How a change gets through</h1>
     <p class="lede">One task goes in. Written rules, not a model, decide what happens to the change.</p>
-    <p class="note"><strong>No real run has happened yet.</strong> Every dot is an illustration. The pipeline is built, and it has been rehearsed with fixtures in place of the models. The gate answers shown here come from running the real policy. Each step shows its status when you tap it.</p>
+    <p class="note"><strong>The dots are illustrations.</strong> They do not replay a real run. Two runs with real models have happened, in a private practice repo that nobody outside can open. The gate answers shown here come from running the real policy. Each step shows its status when you tap it.</p>
   </header>
 
   <div class="modes" role="group" aria-label="What the drawing shows">
@@ -684,7 +684,7 @@ $('#play').addEventListener('click', () => {
   run.idx = Math.max(0, Math.min(run.scn.steps.length - 1, isNaN(n) ? 0 : n));
 })();
 $('#punch').textContent = 'No step holds every power. The agent that writes the change cannot merge it. The code that decides cannot write code. Only ' + F.owner + ' can do both.';
-$('#foot').textContent = 'Drawn from factory/stages.json, factory/cases.json and policy/gate.rego. Policy ' + F.policy.version + ': ' + F.policy.tests.passed + ' of ' + F.policy.tests.total + ' tests pass. No real run has happened yet.';
+$('#foot').textContent = 'Drawn from factory/stages.json, factory/cases.json and policy/gate.rego. Policy ' + F.policy.version + ': ' + F.policy.tests.passed + ' of ' + F.policy.tests.total + ' tests pass. The dots are illustrations, not a replay of a real run.';
 buildWho();
 mount();
 if (mode === 'all'){

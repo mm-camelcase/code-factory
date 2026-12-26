@@ -4,7 +4,7 @@ A small pipeline that lets a coding agent fix one issue at a time in my own repo
 
 "Code factory" is a common name for this kind of system. This one is deliberately small: one task per run, started by hand, and a gate you can read in one sitting.
 
-**No real run has happened yet.** The pipeline is built. It has been rehearsed end to end in a private practice repo, with fixture files in place of the two models. No model has been called. The status table below says exactly what exists.
+**Two runs with real models have happened, both in a private practice repo.** Nobody outside can open them yet. The dots in the diagram are illustrations, not a replay of those runs. The status table below says exactly what exists.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.svg">
@@ -31,13 +31,13 @@ The interactive version is `docs/index.html`. Open it in a browser to follow one
 <!-- status:start -->
 | Step | Status | What that means today |
 | --- | --- | --- |
-| 1. Task | built but off | Built. The label trigger and the owner check have run in a private practice repo. No real run: no model has been called. |
-| 2. Agent run | built but off | Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet. |
-| 3. Scan and apply | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written. |
-| 4. Checks | built but off | Built. Rehearsed in a private practice repo with fixtures in place of the models. The checks that ran were the practice repo's real build and tests. |
-| 5. Review | built but off | Built. The reviewer's model has never been called. Rehearsals put a fixture in its place. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | built but off | Wired into the pipeline. It has answered in rehearsals only: six cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run. |
-| The record | built but off | Built. Written at the end of each run, as a file and as a comment on the issue. Rehearsals only so far. |
+| 1. Task | practice mode | The owner's label has started two runs with real models, in a private practice repo. The owner check has only been seen to let the owner in. |
+| 2. Agent run | practice mode | Has run twice with a real model, in a private practice repo. Each time it wrote one test file, and no tool call was refused. The machine's network is not restricted yet. |
+| 3. Scan and apply | practice mode | Has handled two real changes, in a private practice repo: the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. |
+| 4. Checks | practice mode | Has run on two real changes, in a private practice repo. The practice repo's real build and tests passed both times. |
+| 5. Review | practice mode | The reviewer has answered once, in a private practice repo, and approved. On the run before, its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
+| 6. Policy gate | practice mode | Has answered two real runs, in a private practice repo: "needs a person" when there was no review, and "would merge" when the checks passed and the reviewer approved. It labels and comments, and does nothing else. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Two real runs have a record, in a private practice repo. Nobody outside can open them yet. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -66,7 +66,7 @@ The pipeline does not depend on where the agent ran. The agent step hands over t
 So the gate is the same wherever the agent runs. What differs is who stands behind each promise about the agent's surroundings. The record names the place, so a reader can tell.
 
 <!-- places:start -->
-| Promise about the agent's surroundings | A GitHub-hosted machine (built but off) | A sandbox (not done) | The owner's own machine (not done) |
+| Promise about the agent's surroundings | A GitHub-hosted machine (practice mode) | A sandbox (not done) | The owner's own machine (not done) |
 | --- | --- | --- | --- |
 | A fresh machine for each run | set by the pipeline | set by the place | reported, not checked |
 | It cannot write to the repo | set by the pipeline | set by the place | reported, not checked |
@@ -79,6 +79,19 @@ So the gate is the same wherever the agent runs. What differs is who stands behi
 One place is built. The other two columns are plans, and nothing in them has been built or run. "Set by the place" means the pipeline would take the place's word. "Reported, not checked" means the pipeline could not check it at all.
 
 The table is written from `factory/places.json` by the build.
+
+## Runs with real models
+
+Two, both on 26 December 2026, in a private practice repo. Nobody outside can open them yet. Both were given the same small task: add unit tests for one class.
+
+| Run | What happened | The gate answered |
+| --- | --- | --- |
+| First | The agent's change passed the repo's checks. The reviewer's API refused the call, so there was no review. | needs a person |
+| Second | The agent's change passed the repo's checks. The reviewer approved that exact commit. | would merge |
+
+The first run showed two gaps. The record did not say why the reviewer's API refused the call, and now it does. The gate's reason for a run with no review still reads "no rule matched".
+
+Neither change has been merged.
 
 ## Rehearsals
 
@@ -99,7 +112,9 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 
 ## What is not done
 
-- No real run has happened. No model has been called. Every dot in the diagram is an illustration.
+- No run is public. The two runs with real models are in a private practice repo. Every dot in the diagram is an illustration.
+- The second try, the refusal and the higher risk tier have only run in rehearsals. No real run has reached them.
+- A run with no review has no gate reason of its own. The gate answers "needs a person" and the reason reads "no rule matched".
 - The owner check has only been seen to let the owner in. Seeing it refuse someone else needs a second account.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".

@@ -18,8 +18,8 @@
     {
       "id": "github-hosted",
       "name": "A GitHub-hosted machine",
-      "status": "built but off",
-      "status_note": "The only place that is built. Rehearsed with fixtures. No model has been called there.",
+      "status": "practice mode",
+      "status_note": "The only place that is built. Two runs with real models have happened there, in a private practice repo.",
       "built_from": [".github/workflows/try.yml", "pipeline/lib/handover.mjs"],
       "promises": {
         "fresh_machine": "pipeline",

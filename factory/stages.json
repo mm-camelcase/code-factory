@@ -23,8 +23,8 @@
         "Nothing starts by itself. No timer and no outside trigger."
       ],
       "record": "Which issue, who started it, when.",
-      "status": "built but off",
-      "status_note": "Built. The label trigger and the owner check have run in a private practice repo. No real run: no model has been called.",
+      "status": "practice mode",
+      "status_note": "The owner's label has started two runs with real models, in a private practice repo. The owner check has only been seen to let the owner in.",
       "built_from": [
         ".github/workflows/factory.yml",
         "pipeline/lib/task.mjs",
@@ -47,8 +47,8 @@
         "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that."
       ],
       "record": "Model used, steps taken, spend against the cap.",
-      "status": "built but off",
-      "status_note": "Built. The agent has never run: no model has been called. Rehearsals put a fixture in its place. The machine's network is not restricted yet.",
+      "status": "practice mode",
+      "status_note": "Has run twice with a real model, in a private practice repo. Each time it wrote one test file, and no tool call was refused. The machine's network is not restricted yet.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/prompt.mjs",
@@ -70,8 +70,8 @@
         "If the scan finds a key, or gives no result, nothing is written."
       ],
       "record": "Whether the hand-over was accepted, the scan result and the files touched.",
-      "status": "built but off",
-      "status_note": "Built. Rehearsed in a private practice repo with fixtures in place of the models. A made-up key in a fixture was caught, and nothing was written.",
+      "status": "practice mode",
+      "status_note": "Has handled two real changes, in a private practice repo: the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/change.mjs",
@@ -91,8 +91,8 @@
         "A failure goes to the policy gate, which decides whether there is a second try."
       ],
       "record": "Each check, pass or fail, and which try.",
-      "status": "built but off",
-      "status_note": "Built. Rehearsed in a private practice repo with fixtures in place of the models. The checks that ran were the practice repo's real build and tests.",
+      "status": "practice mode",
+      "status_note": "Has run on two real changes, in a private practice repo. The practice repo's real build and tests passed both times.",
       "built_from": [
         ".github/workflows/try.yml"
       ]
@@ -110,8 +110,8 @@
         "It advises. It does not decide. An objection goes to the policy gate."
       ],
       "record": "Reviewer model, verdict, commit.",
-      "status": "built but off",
-      "status_note": "Built. The reviewer's model has never been called. Rehearsals put a fixture in its place. The author is a Claude model and the reviewer is an OpenAI model.",
+      "status": "practice mode",
+      "status_note": "The reviewer has answered once, in a private practice repo, and approved. On the run before, its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/review.mjs",
@@ -134,8 +134,8 @@
         "The rules live in this repo and change only by a pull request that Mark approves."
       ],
       "record": "Answer, reason, risk tier, policy version.",
-      "status": "built but off",
-      "status_note": "Wired into the pipeline. It has answered in rehearsals only: six cases, each with the expected answer. In practice mode it labels and comments, and does nothing else. No real run.",
+      "status": "practice mode",
+      "status_note": "Has answered two real runs, in a private practice repo: \"needs a person\" when there was no review, and \"would merge\" when the checks passed and the reviewer approved. It labels and comments, and does nothing else.",
       "built_from": [
         "policy/gate.rego",
         "policy/tier.rego",
@@ -161,9 +161,12 @@
         "Automatic merge for the lowest risk tier comes later, after the practice record is published."
       ],
       "record": "How it was merged, and by whom.",
-      "status": "not done",
-      "status_note": "No real run has reached this point. Rehearsals have.",
-      "built_from": []
+      "status": "practice mode",
+      "status_note": "One real run got this answer, in a private practice repo. The gate labelled the pull request. Nothing has been merged yet.",
+      "built_from": [
+        "policy/gate.rego",
+        "pipeline/bin/gate.mjs"
+      ]
     },
     {
       "id": "person",
@@ -178,9 +181,12 @@
         "Changes to the policy or to the pipeline always land here."
       ],
       "record": "Why it came to a person.",
-      "status": "not done",
-      "status_note": "No real run has reached this point. Rehearsals have.",
-      "built_from": []
+      "status": "practice mode",
+      "status_note": "One real run got this answer, in a private practice repo: the reviewer's API refused the call, so there was no review.",
+      "built_from": [
+        "policy/gate.rego",
+        "pipeline/bin/gate.mjs"
+      ]
     },
     {
       "id": "refused",
@@ -195,7 +201,7 @@
       ],
       "record": "Why it was refused.",
       "status": "not done",
-      "status_note": "No real run has reached this point. Rehearsals have.",
+      "status_note": "No real run has reached this point. A rehearsal has.",
       "built_from": []
     }
   ],
@@ -209,8 +215,8 @@
       "It names the exact commit of the factory that ran.",
       "A plain record first. A record that shows tampering comes later."
     ],
-    "status": "built but off",
-    "status_note": "Built. Written at the end of each run, as a file and as a comment on the issue. Rehearsals only so far.",
+    "status": "practice mode",
+    "status_note": "Written at the end of each run, as a file and as a comment on the issue. Two real runs have a record, in a private practice repo. Nobody outside can open them yet.",
     "built_from": [
       "pipeline/lib/record.mjs",
       "pipeline/bin/record.mjs"
