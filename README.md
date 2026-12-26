@@ -131,7 +131,6 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
 - It is designed to be installed in other repos. It has been installed in one private practice repo.
 - Nobody outside has tested the security.
-- No licence is chosen yet.
 
 ## Installing it in a repo
 
@@ -222,3 +221,7 @@ Every design choice is listed with its public source in [`docs/provenance.md`](d
 ## Changing the rules
 
 Every rule change gets a new policy version and a line in [`policy/CHANGELOG.md`](policy/CHANGELOG.md). The version is recorded with every answer the gate gives, so a later change can be replayed against past runs.
+
+## Licence
+
+[MIT](LICENSE).
