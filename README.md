@@ -11,7 +11,7 @@ A small pipeline that lets a coding agent fix one issue at a time in my own repo
   <img src="docs/flow-light.svg" alt="Six steps in a line: task, agent run, scan and apply, checks, review, policy gate. The gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The dots are illustrations.">
 </picture>
 
-The interactive version is `docs/index.html`. Open it in a browser to follow one run step by step. It will be published as a page when this repo goes public.
+The interactive version is at [camelcase.club/code-factory](https://camelcase.club/code-factory/). It follows one run step by step. The same page is `docs/index.html` in this repo.
 
 ## The safety rules, in plain words
 
@@ -126,7 +126,7 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule.
-- This repo's own `main` branch has no rule that forces a pull request. So far the owner's changes, rule changes included, have gone straight to `main`.
+- The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
 - It is designed to be installed in other repos. It has been installed in one private practice repo.
@@ -221,6 +221,8 @@ Every design choice is listed with its public source in [`docs/provenance.md`](d
 ## Changing the rules
 
 Every rule change gets a new policy version and a line in [`policy/CHANGELOG.md`](policy/CHANGELOG.md). The version is recorded with every answer the gate gives, so a later change can be replayed against past runs.
+
+This repo went public on 26 December 2026. Since then a rule on `main` sends every change through a pull request. The commits before that were pushed straight to `main` by the owner.
 
 ## Licence
 
