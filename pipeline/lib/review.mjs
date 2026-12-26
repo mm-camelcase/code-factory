@@ -101,3 +101,12 @@ export function checkAnswer(answer) {
 export function noVerdict(note) {
   return { verdict: null, summary: "", problems: [], note };
 }
+
+// What to write down when the reviewer's API refuses the call. A 429 can mean "slow down" or
+// "no credit left", and only the API's short code tells them apart. Its message is never kept.
+export function refusalNote(status, body) {
+  const code = [body?.error?.code, body?.error?.type].find(
+    (value) => typeof value === "string" && /^[a-z0-9_]{1,60}$/.test(value),
+  );
+  return `the reviewer's API answered ${status}${code ? ` (${code})` : ""}`;
+}

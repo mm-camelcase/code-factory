@@ -2,7 +2,7 @@
 // Asks the reviewer for a verdict on one commit and writes it down with that commit.
 // Usage: review.mjs --task <task.json> --diff <file> --commit <sha> --out <review.json> (--model <name> | --fixture <file>)
 // With --fixture no model is called: the verdict comes from a rehearsal file.
-import { checkAnswer, noVerdict, parseReview, reviewRequest, tooLarge } from "../lib/review.mjs";
+import { checkAnswer, noVerdict, parseReview, refusalNote, reviewRequest, tooLarge } from "../lib/review.mjs";
 import { fail, options, readJson, readText, setOutput, warn, writeJson } from "../lib/io.mjs";
 
 const given = options(process.argv.slice(2));
@@ -38,8 +38,9 @@ async function askModel() {
       signal: AbortSignal.timeout(240000),
     });
     if (!response.ok) {
-      warn(`The reviewer's API answered ${response.status}.`);
-      return noVerdict(`the reviewer's API answered ${response.status}`);
+      const note = refusalNote(response.status, await response.json().catch(() => null));
+      warn(`No review: ${note}.`);
+      return noVerdict(note);
     }
     const body = await response.json();
     const answer = parseReview(body);

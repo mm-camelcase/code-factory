@@ -10,7 +10,7 @@ import { checkHandOver, HAND_OVER_VERSION, stamp } from "../lib/handover.mjs";
 import { agentPrompt } from "../lib/prompt.mjs";
 import { buildRecord } from "../lib/record.mjs";
 import { closingComment, gateComment, prBody } from "../lib/render.mjs";
-import { checkAnswer, DIFF_MAX, parseReview, reviewRequest, tooLarge } from "../lib/review.mjs";
+import { checkAnswer, DIFF_MAX, parseReview, refusalNote, reviewRequest, tooLarge } from "../lib/review.mjs";
 import { scanResult } from "../lib/scan.mjs";
 import { parseSettings } from "../lib/settings.mjs";
 import { shapeTask } from "../lib/task.mjs";
@@ -164,6 +164,14 @@ test("anything else gives no verdict", () => {
   assert.equal(parseReview(apiAnswer(JSON.stringify({ verdict: "merge it" }))).verdict, null);
   assert.equal(parseReview({}).verdict, null);
   assert.equal(checkAnswer({ verdict: "APPROVE" }).verdict, null);
+});
+
+test("a refused review call keeps the API's short code and never its message", () => {
+  const body = { error: { message: "Add credits to org-123 to go on.", type: "insufficient_quota", code: "credit_balance_exhausted" } };
+  assert.equal(refusalNote(429, body), "the reviewer's API answered 429 (credit_balance_exhausted)");
+  assert.equal(refusalNote(429, { error: { type: "rate_limit_error", code: null } }), "the reviewer's API answered 429 (rate_limit_error)");
+  assert.equal(refusalNote(429, { error: { code: "Add credits to org-123" } }), "the reviewer's API answered 429");
+  assert.equal(refusalNote(503, null), "the reviewer's API answered 503");
 });
 
 test("a change too large to send whole is not reviewed", () => {

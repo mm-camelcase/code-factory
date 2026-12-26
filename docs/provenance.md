@@ -99,6 +99,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - With a strict schema "the model will always follow the exact schema defined in the `schema` field." ([OpenAI API reference, Responses](https://developers.openai.com/api/reference/resources/responses/methods/retrieve))
 - The reviewer is one API call with no tools. An answer that does not fit the form counts as no verdict, and no verdict goes to a person.
+- When the reviewer's API refuses the call, the record keeps the status and the API's short code, never its message. "Check `error.code` even if the SDK raises a rate limit exception. The API also returns `429` for billing errors." ([OpenAI, rate limits guide](https://developers.openai.com/api/docs/guides/rate-limits))
 
 ## A failure becomes a rule
 
