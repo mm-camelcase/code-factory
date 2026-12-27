@@ -1,5 +1,5 @@
 # One try: the agent proposes a change, a separate job scans and applies it,
-# the repo's own checks run, a model from another vendor reviews, and the policy gate answers.
+# the factory's check command runs, a model from another vendor reviews, and the policy gate answers.
 # factory.yml calls this once, and a second time only when the gate says "try again".
 name: factory try
 
