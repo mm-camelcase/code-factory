@@ -303,15 +303,19 @@ jobs:
           tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
 
       # This job's own scan runs on every hand-over. What the early screen answered can only make its result stricter.
+      # The scanner starts in an empty folder with an empty environment, and it ignores allow comments.
+      # So nothing a change brings with it can switch the scan off: not a settings file, not an ignore file,
+      # and not a comment on the line.
       - name: Scan the added lines for keys
         id: scan
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           EARLY_SCREEN: ${{ steps.handover.outputs.early_screen }}
         run: |
-          "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --exit-code 0 \
-            --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json" \
-            < "$RUNNER_TEMP/added-lines.txt"
+          empty="$(mktemp --directory)"
+          ( cd "$empty" && env --ignore-environment "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
+              --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json" \
+              < "$RUNNER_TEMP/added-lines.txt" )
           node "$FACTORY/pipeline/bin/scan.mjs" "$RUNNER_TEMP/gitleaks-report.json" "$RUNNER_TEMP/apply/scan.json" "$EARLY_SCREEN"
           rm --force "$RUNNER_TEMP/added-lines.txt"
 

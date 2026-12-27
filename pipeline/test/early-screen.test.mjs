@@ -424,7 +424,56 @@ test("both jobs fetch the scanner at the one pinned version and checksum, and th
   for (const name of ["Check the hand-over against the contract", "Install the secret scanner", "Scan the added lines for keys"]) {
     assert.doesNotMatch(apply[named(apply, name)], /^ {8}(if|continue-on-error):/m);
   }
-  assert.match(apply[named(apply, "Scan the added lines for keys")], /gitleaks" stdin --no-banner --redact --exit-code 0/);
+  assert.match(apply[named(apply, "Scan the added lines for keys")], /gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0/);
   // The raw added lines and the scanner's report stay out of the folder the apply job uploads.
   assert.doesNotMatch(workflow, /RUNNER_TEMP\/apply\/(added-lines|gitleaks)/);
+});
+
+// The lines of the apply job's scan step, run here as the workflow would run them, with the stand-in scanner.
+// The folder they start in stands for the target repo after the change was applied. The change brought a
+// scanner settings file and an ignore file with it, and the line it adds excuses itself with a comment.
+const gnuShell = spawnSync("bash", ["-c", 'env --ignore-environment true && rmdir "$(mktemp --directory)"']).status === 0;
+
+test("the apply job's own scan cannot be switched off by the change it scans", { skip: !gnuShell }, () => {
+  const apply = stepsOf("apply");
+  const commands = apply[named(apply, "Scan the added lines for keys")].split("run: |\n")[1];
+  const dir = mkdtempSync(join(tmpdir(), "factory-apply-scan-"));
+  const repo = join(dir, "repo");
+  mkdirSync(repo);
+  writeFileSync(join(repo, ".gitleaks.toml"), 'title = "no rules"\n');
+  writeFileSync(join(repo, ".gitleaksignore"), ":stand-in-rule:1\n");
+  // The workflow calls "$RUNNER_TEMP/gitleaks": the stand-in's own folder plays the part of RUNNER_TEMP.
+  const scanner = standIn(dir, "works");
+  const temp = dirname(scanner.path);
+  mkdirSync(join(temp, "apply"));
+  writeFileSync(join(temp, "added-lines.txt"), `value = ${MARKER} // gitleaks:allow\n`);
+  const ran = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", commands], {
+    cwd: repo,
+    encoding: "utf8",
+    env: {
+      PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+      RUNNER_TEMP: temp,
+      FACTORY: root,
+      EARLY_SCREEN: "",
+      GITHUB_OUTPUT: "",
+      // Two things the scanner must not be handed: a stand-in for a key, and a settings file named by a variable.
+      FACTORY_TEST_MODEL_KEY: "made-up",
+      GITLEAKS_CONFIG: join(repo, ".gitleaks.toml"),
+    },
+  });
+  assert.equal(ran.status, 0, ran.stderr);
+  const calls = scanner.calls();
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  // The same options as the early screen gives the scanner.
+  assert.deepEqual(call.args.slice(0, -1), ["stdin", "--no-banner", "--redact", "--ignore-gitleaks-allow", "--exit-code", "0", "--report-format", "json", "--report-path"]);
+  // It did not start in the repo folder, the folder it started in was empty, and no variable reached it.
+  assert.notEqual(call.folder, repo);
+  assert.deepEqual(call.inFolder, []);
+  assert.deepEqual(call.env, []);
+  // The finding stands, and the raw added lines are gone afterwards.
+  assert.deepEqual(JSON.parse(readFileSync(join(temp, "apply", "scan.json"), "utf8")), { key_found: true, findings: 1, rules: ["stand-in-rule"] });
+  assert.match(ran.stdout, /^key_found=true$/m);
+  assert.equal(existsSync(join(temp, "added-lines.txt")), false);
+  assert.ok(!`${ran.stdout}${ran.stderr}`.includes(MARKER), "the marker must not be printed");
 });

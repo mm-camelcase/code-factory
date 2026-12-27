@@ -101,6 +101,7 @@ The early screen's lines in the job log say which outcome it was, whether a key 
 ## What the pipeline does with it
 
 - **It trusts none of it.** The change is applied to a clean copy of the base commit, scanned for keys, built, tested, reviewed and put to the gate. That is the same whatever the place.
+- **A change cannot switch the scan off.** The apply job starts the scanner in an empty folder with an empty environment, and the scanner ignores allow comments. A settings file, an ignore file or an allow comment that a change brings with it has no effect. Before this, the scanner started in the repo folder after the change was applied. Tried with the pinned scanner, each of the three hid a made-up key from it.
 - **It checks the result file first.** The apply job checks the required fields before it reads the change. It compares `base_commit` with the commit it checked out for itself. It accepts only a place that is built.
 - **A hand-over that fails the check is not applied.** The check's result is kept in the record, under `apply.hand_over`.
 - **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing.
@@ -118,6 +119,8 @@ The early screen's lines in the job log say which outcome it was, whether a key 
 - An agent job that ends before the early screen uploads nothing. The apply job then finds no hand-over, and the gate answers "needs a person" with the reason "no change", as it did before.
 - The apply job does not scan the result file. Only the early screen reads the agent's summary.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
+- Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
+- Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.
 - The gate treats every place the same. Whether a place that cannot be checked should count as higher risk is not decided.
 

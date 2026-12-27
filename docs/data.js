@@ -54,12 +54,13 @@ window.FACTORY = {
       "rules": [
         "Checks the agent's hand-over against a written contract before it reads the change.",
         "Scans the lines the change adds for keys and passwords. It does this for every change it is handed, whatever the agent's machine said about its own scan. That answer can only make the result stricter.",
+        "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
         "Lists the files the change touches, for the gate.",
         "Only then writes one branch and opens a pull request.",
         "If the scan finds a key, or gives no result, nothing is written."
       ],
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal.",
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has not run yet, in a run or in a rehearsal.",
       "rec": "Whether the hand-over was accepted, the scan result and the files touched."
     },
     {
