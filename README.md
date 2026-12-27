@@ -241,6 +241,8 @@ It also needs one repo setting: allow GitHub Actions to create pull requests.
 
 A rule change in the factory never changes a target repo by itself. The target moves to a new commit when its owner changes the pin.
 
+Optional: a repo can also tell contributors where a change belongs. [`docs/architecture-section.md`](docs/architecture-section.md) has a short section to copy into the repo's own guide, with two filled-in examples. The factory does not read it, run it or enforce it, and a repo works the same without it.
+
 ## How it fits together
 
 The diagram is drawn from the same files the pipeline reads. The build runs the real policy on the recorded facts of every real run and on every example case. If a real run no longer gets its recorded answer from the policy version it recorded, or an example claims an answer the policy does not give, the build fails, and so does CI.
