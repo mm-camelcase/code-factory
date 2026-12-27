@@ -3,23 +3,27 @@
 // With --base it also says what happened to each file since that commit, the one the run
 // started from. On a second try that is not HEAD: HEAD is the first try's commit, and this
 // copy may not hold the starting commit, so it is fetched from origin first.
-// Run inside the working copy. Usage: change.mjs --out <dir> [--base <full commit id>]
+// Run inside the working copy. Usage: change.mjs --out <dir> [--lines <file>] [--base <full commit id>]
+// The added lines are raw text from the change. --lines says where they go, so the workflow
+// can keep them out of the folder it uploads. Without it they go into <dir>.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { addedLines, blobsHoldingNul, changesFromBase, countLines, newBlobIds, parseRawDiff } from "../lib/change.mjs";
 import { options, setOutput, warn, writeJson, writeText } from "../lib/io.mjs";
 
-const { out, base } = options(process.argv.slice(2));
+const { out, base, lines: linesFile } = options(process.argv.slice(2));
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const quietly = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 
 const files = parseRawDiff(git("diff", "--cached", "--raw", "-z", "--no-renames")).map((file) => file.path);
 const lines = countLines(git("diff", "--cached", "--numstat", "--no-renames"));
-const added = addedLines(git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames"));
+// "--text": a change can carry a .gitattributes line that tells git to treat a file as binary.
+// Git would then leave that file's lines out, and the scan would never see them.
+const added = addedLines(git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", "--text"));
 const fromBase = sinceTheStart(base);
 
 writeJson(join(out, "changed-files.json"), fromBase ? { files, lines, from_base: fromBase } : { files, lines });
-writeText(join(out, "added-lines.txt"), `${added}\n`);
+writeText(linesFile || join(out, "added-lines.txt"), `${added}\n`);
 setOutput("applied", files.length > 0 ? "true" : "false");
 console.log(`The change touches ${files.length} file(s): +${lines.added} -${lines.removed} lines.`);
 if (fromBase) console.log(`Since the commit the run started from, ${fromBase.length} file(s) differ.`);

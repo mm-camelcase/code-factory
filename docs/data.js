@@ -38,10 +38,11 @@ window.FACTORY = {
         "A cap on spend, a cap on steps and a time limit, all set outside its reach.",
         "On a second try it gets the same task, plus the reviewer's notes or the failing test output.",
         "Where it runs is written in the record. Today that is a GitHub-hosted machine, the only place that is built.",
-        "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that."
+        "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that.",
+        "Before the hand-over is uploaded, a scanner looks through it for keys, the agent's own summary included. If it finds one, or gives no result, the patch and the summary are not uploaded. A short result file goes in their place."
       ],
       "status": "practice mode",
-      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet.",
+      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has not run yet, in a run or in a rehearsal.",
       "rec": "Model used, steps taken, spend against the cap."
     },
     {
@@ -52,13 +53,14 @@ window.FACTORY = {
       "who": "Plain code, no model",
       "rules": [
         "Checks the agent's hand-over against a written contract before it reads the change.",
-        "Scans the lines the change adds for keys and passwords.",
+        "Scans the lines the change adds for keys and passwords. It does this for every change it is handed, whatever the agent's machine said about its own scan. That answer can only make the result stricter.",
+        "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
         "Lists the files the change touches, and what happened to each one since the run began, for the gate.",
         "Only then writes one branch and opens a pull request.",
         "If the scan finds a key, or gives no result, nothing is written."
       ],
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal.",
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has not run yet, in a run or in a rehearsal.",
       "rec": "Whether the hand-over was accepted, the scan result and the files touched."
     },
     {
@@ -158,7 +160,7 @@ window.FACTORY = {
       "title": "Refused",
       "who": "Nobody. The run ends.",
       "rules": [
-        "A key found in the proposed change. A refusal is never retried.",
+        "A key found in the proposed change, or in the agent's own summary of it. A refusal is never retried.",
         "Nothing is written. The reason is put on the issue and in the record."
       ],
       "status": "not done",

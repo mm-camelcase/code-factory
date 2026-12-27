@@ -1,0 +1,101 @@
+{
+  "record_version": 2,
+  "run": {
+    "id": 2001,
+    "attempt": 1,
+    "url": "https://example.test/example/service/actions/runs/2001"
+  },
+  "repo": "example/service",
+  "mode": "practice mode",
+  "rehearsal": true,
+  "factory_commit": "fcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfc",
+  "task": {
+    "issue": 50,
+    "url": "https://example.test/example/service/issues/50"
+  },
+  "tries": [
+    {
+      "try": 1,
+      "agent": {
+        "hand_over_version": 1,
+        "place": "github-hosted",
+        "base_commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+        "mode": "rehearsal",
+        "finished": true,
+        "note": "no model was called: the change is a fixture"
+      },
+      "apply": {
+        "hand_over": {
+          "version": 1,
+          "place": "github-hosted",
+          "accepted": true,
+          "problems": []
+        },
+        "changed_files": [
+          "src/app.py"
+        ],
+        "lines": {
+          "added": 12,
+          "removed": 0
+        },
+        "scan": {
+          "key_found": false,
+          "findings": 0,
+          "rules": []
+        },
+        "head_commit": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+        "pull_request": 150
+      },
+      "checks": {
+        "passed": true,
+        "exit_code": 0
+      },
+      "review": {
+        "verdict": "approve",
+        "commit": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+        "mode": "rehearsal",
+        "model": null
+      },
+      "gate": {
+        "facts": {
+          "tries": 1,
+          "head_commit": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+          "changed_files": [
+            "src/app.py"
+          ],
+          "scan": {
+            "key_found": false
+          },
+          "checks": {
+            "passed": true
+          },
+          "review": {
+            "verdict": "approve",
+            "commit": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+          },
+          "settings": {
+            "tiers": {
+              "low": [
+                "src/**",
+                "README.md"
+              ]
+            }
+          }
+        },
+        "decision": {
+          "result": "would_merge",
+          "reason": "low_risk_all_clear",
+          "tier": "low",
+          "policy_version": "0.3.0"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "result": "would_merge",
+    "reason": "low_risk_all_clear",
+    "tier": "low",
+    "policy_version": "0.3.0"
+  },
+  "pull_request": 150
+}

@@ -13,7 +13,11 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## The agent's output is scanned before anything is written
 
 - "analyze agent output and code changes for potential security issues before they are applied." ([threat detection reference](https://github.github.com/gh-aw/reference/threat-detection/))
-- The scanner is [gitleaks](https://github.com/gitleaks/gitleaks), fetched at a fixed version and checked against a fixed checksum. It reads only the lines the change adds.
+- The scanner is [gitleaks](https://github.com/gitleaks/gitleaks), fetched at a fixed version and checked against a fixed checksum. The apply job's scan reads the lines the change adds.
+- The agent job scans too, before it uploads anything, because other people can read an upload. "People who are signed into GitHub and have read access to a repository can download workflow artifacts." ([GitHub Docs, downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts))
+- The uploaded hand-over is kept for one day, the shortest the upload step allows. "Minimum 1 day." ([actions/upload-artifact, README](https://github.com/actions/upload-artifact/blob/v7.0.2/README.md))
+- A change cannot configure the scanner that scans it. The scanner's own help says where it looks: for settings in "(target path)/.gitleaks.toml", and for an ignore file at a "path to .gitleaksignore file or folder containing one", which is the folder it starts in unless told otherwise. One option makes it "ignore gitleaks:allow comments". ([gitleaks 8.30.1, README](https://github.com/gitleaks/gitleaks/blob/v8.30.1/README.md)) So both scans start the scanner in an empty folder with an empty environment and with that option. Tried with the pinned scanner on 27 December 2026: a settings file, an ignore file and an allow comment each hid a made-up key from a scan started in the repo folder. None did from an empty folder. A change can also tell Git to treat one of its files as binary, and Git then leaves that file's lines out of a diff. So the lines for the scan are collected with the option that makes Git "Treat all files as text." ([git-diff documentation](https://git-scm.com/docs/git-diff))
+- This project's own choices, with no public source: no result from the scanner is never read as a clean result; when a key is found, only fields with a fixed form are uploaded; a patch that holds a binary file is not handed over; and the result file's text is scanned with its line breaks restored, because the pinned scanner missed a made-up key that followed a line break written as `\n`.
 
 ## The agent gets file tools only, and no tool that reaches the network
 
@@ -148,6 +152,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - A rehearsal runs the pipeline with fixture files in place of the two models. It is a test of the pipeline, not a design choice taken from a source, and no source is claimed for it.
 - It exists so the scan, the checks, the gate and the record can be shown to work before a model is called.
+
+## Measuring the runs
+
+- A try and its outcome are counted apart. "Each attempt at a task is a trial." ([Anthropic, demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents))
+- Speed is never shown without what went wrong. Delivery measures come as "metrics that show the throughput of software changes, and metrics that show instability of software changes." ([DORA, software delivery performance metrics](https://dora.dev/guides/dora-metrics/))
+- A mutation score keeps three kinds apart: killed, survived and not covered. "Killed means a test caught the mutation successfully." ([Pitest, basic concepts](https://pitest.org/quickstart/basic_concepts/))
+- This project's own choices, with no public source: a missing input makes a row unavailable, and nothing is estimated; the cutoff is a required argument, so the same inputs always give the same scorecard; a recorded answer is replayed only under its own policy version; silence after a merge is not a clean follow-up; a total cost needs every part, and a zero has to be stated; the follow-up window is 30 days, as a starting point.
+- How it is done here: an offline reader, `pipeline/lib/metrics.mjs`, described in [`metrics.md`](metrics.md). It reads record files and writes a scorecard. It never feeds the gate.
 
 ## Later: keys out of the agent's reach
 

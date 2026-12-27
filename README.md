@@ -97,8 +97,8 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | Step | Status | What that means today |
 | --- | --- | --- |
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
-| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. |
-| 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. |
+| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has not run yet, in a run or in a rehearsal. |
+| 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has not run yet, in a run or in a rehearsal. |
 | 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
 | 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. |
@@ -161,7 +161,7 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 
 ## Where the agent runs
 
-The pipeline does not depend on where the agent ran. The agent step hands over two files: a patch, and a small result file. Everything after that reads only the hand-over, and trusts none of it. The contract is in [`docs/hand-over.md`](docs/hand-over.md).
+The pipeline does not depend on where the agent ran. The agent step hands over two files, a patch and a small result file, or a short result file alone when a first scan for keys on its own machine finds one or gives no result. Everything after that reads only the hand-over, and trusts none of it. The contract is in [`docs/hand-over.md`](docs/hand-over.md).
 
 So the gate is the same wherever the agent runs. What differs is who stands behind each promise about the agent's surroundings. The record names the place, so a reader can tell.
 
@@ -257,7 +257,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, and where each design choice came from |
 
 </details>
 
@@ -269,10 +269,15 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The owner check has only been seen to let the owner's account in. Seeing it refuse someone else needs a second account. It reads the account, not who was at the keyboard.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
+- Both scans for keys use the scanner's built-in rules. A repo's own scanner settings and allow comments are ignored, so a false alarm ends the run.
+- The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has not run yet, in a run or in a rehearsal. Nor has the second scan in its new form, started outside the repo folder.
+- A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
+- The reviewer's diff and the list of files still follow what a change tells Git. A `.gitattributes` line can make the reviewer see a file as binary, and a submodule setting can leave a submodule out of the list. The scans for keys do not follow either.
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are checked only on add-only paths. There, a file counts as text when Git does not treat it as binary and it holds no NUL byte. Nothing else about its content is checked.
+- The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
@@ -299,6 +304,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
+- [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 
 ## Licence
