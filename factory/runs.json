@@ -1,0 +1,88 @@
+{
+  "about": "Real runs that anyone can open. The facts at each gate step are copied from the run's public record, which is a comment on its issue. The build puts those facts through the policy in this repo. If the policy still has the version the run recorded, the answers must match, or the build fails.",
+  "runs": [
+    {
+      "id": "tests",
+      "name": "Tests for one class",
+      "outcome": "merge",
+      "date": "27 December 2026",
+      "repo": "mm-camelcase/weather-bridge-mcp",
+      "task": "Add unit tests for GlobalExceptionHandler",
+      "started_by": "mm-camelcase",
+      "links": {
+        "issue": "https://github.com/mm-camelcase/weather-bridge-mcp/issues/13",
+        "pull_request": "https://github.com/mm-camelcase/weather-bridge-mcp/pull/14",
+        "run": "https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52102999997"
+      },
+      "steps": [
+        {"at": "task", "t": "Mark labelled one issue: \"add unit tests for GlobalExceptionHandler\". The pipeline checked that the label came from the owner's account.", "rec": "task: issue 13 · started from the owner's account"},
+        {"at": "agent", "t": "A Claude model worked on a fresh GitHub-hosted machine, with file tools only and a read-only token. It finished in 7 steps. No tool call was refused.", "rec": "agent: finished · 7 steps · no tool call refused"},
+        {"at": "apply", "t": "The hand-over was accepted and the scan found no key. The change is one new test file, 39 lines. One branch, one pull request.", "rec": "scan: clean · 1 file"},
+        {"at": "checks", "t": "The repo's own check command ran its build and every test. They passed.", "rec": "checks: passed (try 1)"},
+        {"at": "review", "t": "An OpenAI model read the change and approved it. The verdict counts only for this exact commit.", "rec": "review: approve · commit e08ff87"},
+        {
+          "at": "gate",
+          "t": "Code, not a model, decided. Only a test file changed, the checks passed and the reviewer approved this commit, on the first try.",
+          "facts": {
+            "tries": 1,
+            "head_commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9",
+            "changed_files": [
+              "src/test/java/com/example/weatherbridgemcp/exception/GlobalExceptionHandlerTest.java"
+            ],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "approve", "commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9"},
+            "settings": {"tiers": {"low": ["src/test/**", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"]}}
+          },
+          "recorded": {"result": "would_merge", "reason": "low_risk_all_clear", "tier": "low", "policy_version": "0.3.0"}
+        },
+        {"at": "merge", "t": "Practice mode: the gate only labelled the pull request \"would merge\". Mark read it and merged it by hand, after the repo's own CI passed on it.", "rec": "outcome: merged by hand"}
+      ]
+    },
+    {
+      "id": "origin",
+      "name": "A security check",
+      "outcome": "person",
+      "date": "27 December 2026",
+      "repo": "mm-camelcase/weather-bridge-mcp",
+      "task": "Check the Origin header on incoming requests",
+      "started_by": "mm-camelcase",
+      "links": {
+        "issue": "https://github.com/mm-camelcase/weather-bridge-mcp/issues/15",
+        "pull_request": "https://github.com/mm-camelcase/weather-bridge-mcp/pull/16",
+        "run": "https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52105359392"
+      },
+      "steps": [
+        {"at": "task", "t": "One issue was labelled from the owner's account: \"check the Origin header on incoming requests\". A coding assistant added the label, at Mark's instruction during set-up. The owner check reads the account.", "rec": "task: issue 15 · started from the owner's account"},
+        {"at": "agent", "t": "A Claude model worked on a fresh GitHub-hosted machine, with file tools only. It finished in 29 steps. Its hand-over said plainly that it could not compile or test anything.", "rec": "agent: finished · 29 steps · no tool call refused"},
+        {"at": "apply", "t": "The hand-over was accepted and the scan found no key. The change touches eight files, among them a new filter in the security code. One branch, one pull request.", "rec": "scan: clean · 8 files"},
+        {"at": "checks", "t": "The repo's own check command ran its build and every test, the new ones included. They passed.", "rec": "checks: passed (try 1)"},
+        {"at": "review", "flash": "warn", "t": "An OpenAI model read the change and asked for changes: two points about how the filter reads an origin. It advises. It does not decide.", "rec": "review: changes requested · commit 70c274b"},
+        {
+          "at": "gate",
+          "t": "The change reaches outside the repo's low-risk paths, so it is higher risk. That rule comes before the review rule. No second try: straight to a person.",
+          "facts": {
+            "tries": 1,
+            "head_commit": "70c274be1a75bf59d97d9ca21deb3e46d21adfc1",
+            "changed_files": [
+              ".env.example",
+              "CHANGELOG.md",
+              "README.md",
+              "docs/SECURITY.md",
+              "src/main/java/com/example/weatherbridgemcp/security/OriginCheckFilter.java",
+              "src/main/resources/application.properties",
+              "src/test/java/com/example/weatherbridgemcp/McpEndpointIntegrationTest.java",
+              "src/test/java/com/example/weatherbridgemcp/security/OriginCheckFilterTest.java"
+            ],
+            "scan": {"key_found": false},
+            "checks": {"passed": true},
+            "review": {"verdict": "changes_requested", "commit": "70c274be1a75bf59d97d9ca21deb3e46d21adfc1"},
+            "settings": {"tiers": {"low": ["src/test/**", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"]}}
+          },
+          "recorded": {"result": "needs_person", "reason": "higher_risk_tier", "tier": "high", "policy_version": "0.3.0"}
+        },
+        {"at": "person", "t": "The gate labelled the pull request \"needs a person\". It waits for Mark, with the reviewer's notes on it. On 27 December 2026 it was open and not merged.", "rec": "outcome: with Mark"}
+      ]
+    }
+  ]
+}

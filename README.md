@@ -21,27 +21,27 @@
   <a href="AGENTS.md">For agents</a>
 </p>
 
-**Status:** practice mode. Two runs with real models have happened, both in a private practice repo. Nobody outside can open them yet. See [Limits](#limits).
+**Status:** practice mode. Four runs with real models have happened. Two are public, and anyone can open them: see [Runs with real models](#runs-with-real-models). See [Limits](#limits).
 
 **Stack:** GitHub Actions, Node.js, Rego for Open Policy Agent, a Claude model as author and an OpenAI model as reviewer.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/flow-dark.svg">
-    <img src="docs/flow-light.svg" alt="Six steps in a line: task, agent run, scan and apply, checks, review, policy gate. The gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The dots are illustrations.">
+    <img src="docs/flow-light.svg" alt="Six steps in a line: task, agent run, scan and apply, checks, review, policy gate. The gate sends each change to one of three outcomes: would merge, needs a person, refused. The gate can send a run back to the agent once. The dots replay two real runs.">
   </picture>
 </p>
 
-The dots in the diagram are illustrations, not a replay of the two runs. The [status table](#status) says exactly what exists.
+The dots in the diagram replay the two public runs. One got "would merge" and one got "needs a person". A path with no dot is one that no real run has taken. The [status table](#status) says exactly what exists.
 
-The interactive version is at [camelcase.club/code-factory](https://camelcase.club/code-factory/). It follows one run step by step. The same page is `docs/index.html` in this repo.
+The interactive version is at [camelcase.club/code-factory](https://camelcase.club/code-factory/). It replays the same two runs and follows either one step by step, with links to its issue, its pull request and its record. It also keeps five example paths, marked as illustrations. The same page is `docs/index.html` in this repo.
 
 ## What it shows
 
 - **Code decides, not a model.** The gate is written in Rego: [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego). Its tests reach every line of the policy, and [CI](.github/workflows/policy.yml) fails if they stop doing so.
 - **The agent cannot write to the repo.** Its job has a read-only token and file tools only. A separate job with no model in it scans the proposed change and then writes it. See [`.github/workflows/try.yml`](.github/workflows/try.yml).
 - **The author never marks its own work.** A model from a different vendor reviews the change, and its verdict is tied to the exact commit it saw. See [`pipeline/lib/review.mjs`](pipeline/lib/review.mjs).
-- **The diagram cannot show an answer the policy does not give.** [`scripts/build.mjs`](scripts/build.mjs) runs the real policy on every example in [`factory/cases.json`](factory/cases.json), and fails if they disagree.
+- **The diagram cannot show an answer the policy does not give.** [`scripts/build.mjs`](scripts/build.mjs) runs the real policy on the recorded facts of every real run in [`factory/runs.json`](factory/runs.json) and on every example in [`factory/cases.json`](factory/cases.json), and fails if they disagree.
 - **Every design choice has a public source.** They are listed in [`docs/provenance.md`](docs/provenance.md).
 
 ## Run it
@@ -58,7 +58,7 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 
 ## Safety rules
 
-- **A person starts every run.** Only the repo owner can start one, by labelling an issue. Nothing starts by itself.
+- **The owner starts every run.** A run starts only when the repo owner's account labels an issue. Nothing starts by itself.
 - **The agent cannot write to the repo.** Its token is read-only. It proposes a change. A separate small job, with no model in it, scans that change and then writes it.
 - **The agent gets file tools only.** It cannot run commands, and it has no tool that reaches the network.
 - **A key in the change ends the run.** Nothing is written, and the run is not retried.
@@ -96,20 +96,41 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 <!-- status:start -->
 | Step | Status | What that means today |
 | --- | --- | --- |
-| 1. Task | practice mode | The owner's label has started two runs with real models, in a private practice repo. The owner check has only been seen to let the owner in. |
-| 2. Agent run | practice mode | Has run twice with a real model, in a private practice repo. Each time it wrote one test file, and no tool call was refused. The machine's network is not restricted yet. |
-| 3. Scan and apply | practice mode | Has handled two real changes, in a private practice repo: the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. |
-| 4. Checks | practice mode | Has run on two real changes, in a private practice repo. The practice repo's real build and tests passed both times. |
-| 5. Review | practice mode | The reviewer has answered once, in a private practice repo, and approved. On the run before, its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | practice mode | Has answered two real runs, in a private practice repo: "needs a person" when there was no review, and "would merge" when the checks passed and the reviewer approved. It labels and comments, and does nothing else. |
-| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Two real runs have a record, in a private practice repo. Nobody outside can open them yet. |
+| 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
+| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. |
+| 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. |
+| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
+| 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
+| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
 
 ## Runs with real models
 
-Two, both on 26 December 2026, in a private practice repo. Nobody outside can open them yet. Both were given the same small task: add unit tests for one class.
+Four. Two are public, and anyone can open them.
+
+### Public runs
+
+Both ran on 27 December 2026 in [`weather-bridge-mcp`](https://github.com/mm-camelcase/weather-bridge-mcp), a small public Java service. It calls the factory at one pinned commit and holds its own keys.
+
+| Run | Task | What happened | The gate answered | What a person did |
+| --- | --- | --- | --- | --- |
+| [First](https://github.com/mm-camelcase/weather-bridge-mcp/issues/13) | Add unit tests for one class | One new test file. The repo's checks passed and the reviewer approved that exact commit. | would merge | The owner read [the pull request](https://github.com/mm-camelcase/weather-bridge-mcp/pull/14) and merged it by hand. |
+| [Second](https://github.com/mm-camelcase/weather-bridge-mcp/issues/15) | Check the `Origin` header on incoming requests | Eight files, among them a new filter in the security code. The repo's checks passed. The reviewer asked for changes. | needs a person | Nothing yet. On 27 December 2026 [the pull request](https://github.com/mm-camelcase/weather-bridge-mcp/pull/16) was open and not merged. |
+
+Each issue carries the run's record as a comment: the facts the gate read, its answer and the policy version. The build in this repo puts the same facts through the policy again and fails if the answer differs.
+
+Three things the public runs showed:
+
+- **A higher risk tier is decided before the review is read.** On the second run the reviewer asked for changes on a first try, and the run still went straight to a person, with no second try. That is the policy as written. Whether such a change should get one more try first is an open question, and no rule has changed.
+- **The owner check reads the account.** The label that started the second run was added through the owner's account by a coding assistant, at the owner's instruction during set-up. The check cannot tell who was at the keyboard.
+- **The target repo's own CI did not run on the pipeline's pull requests by itself.** GitHub held it both times. On the first it ran, and passed, once someone with write access started it. The factory's own check step had already run the repo's build and tests.
+
+### Private runs
+
+Two, both on 26 December 2026, in a private practice repo. Nobody outside can open them. Both were given the same small task: add unit tests for one class.
 
 | Run | What happened | The gate answered |
 | --- | --- | --- |
@@ -118,7 +139,7 @@ Two, both on 26 December 2026, in a private practice repo. Nobody outside can op
 
 The first run showed two gaps, and both are closed. The record did not say why the reviewer's API refused the call, and now it does. The gate's reason read "no rule matched", and policy 0.3.0 gives a run with no review a reason of its own. The first run's record keeps the old reason, with the policy version that gave it.
 
-Neither change has been merged.
+The owner merged the second run's change by hand. The first run's pull request was closed without a merge.
 
 ## Rehearsals
 
@@ -207,7 +228,7 @@ A rule change in the factory never changes a target repo by itself. The target m
 
 ## How it fits together
 
-The diagram is drawn from the same files the pipeline reads. The build runs the real policy on every example case. If an example claims an answer the policy does not give, the build fails, and so does CI.
+The diagram is drawn from the same files the pipeline reads. The build runs the real policy on the recorded facts of every real run and on every example case. If a real run no longer gets its recorded answer from the policy version it recorded, or an example claims an answer the policy does not give, the build fails, and so does CI.
 
 <details>
 <summary><strong>Where each part lives</strong></summary>
@@ -223,17 +244,19 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `policy/` | The gate, the risk tiers, their tests, and a change log |
 | `factory/stages.json` | The steps, what each may do, and each one's status |
 | `factory/places.json` | Where the agent can run, and who stands behind each promise there |
+| `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
-| `scripts/build.mjs` | Runs the policy on the examples and writes the diagram's data |
+| `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
 | `docs/` | The diagram, the hand-over contract, and where each design choice came from |
 
 </details>
 
 ## Limits
 
-- No run is public. The two runs with real models are in a private practice repo. Every dot in the diagram is an illustration.
-- The second try, the refusal and the higher risk tier have only run in rehearsals. No real run has reached them.
-- The owner check has only been seen to let the owner in. Seeing it refuse someone else needs a second account.
+- Four runs are a small record. Two are public. The diagram's dots replay those two, and the five example paths are illustrations.
+- The second try and the refusal have only run in rehearsals. No real run has reached them. One real run has reached the higher risk tier.
+- A run's facts in `factory/runs.json` are copied by hand from its public record. The build checks that the policy gives the recorded answer. It does not fetch the record.
+- The owner check has only been seen to let the owner's account in. Seeing it refuse someone else needs a second account. It reads the account, not who was at the keyboard.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
@@ -242,11 +265,12 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - Symbolic links and file modes in a change are not checked.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
-- Installing does not set a branch protection rule.
+- Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
+- A pull request the pipeline opens did not get the target repo's own CI by itself. On both public runs GitHub held it, to be started by someone with write access.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
-- It is designed to be installed in other repos. It has been installed in one private practice repo.
+- It has been installed in two repos, one private and one public. Both belong to the owner. Nobody else has installed it.
 - Nobody outside has tested the security.
 
 ## Work on it

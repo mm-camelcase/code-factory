@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Builds everything the diagram shows from the files the pipeline will read:
-//   factory/stages.json, factory/places.json, factory/cases.json and policy/*.rego
-// It runs the real policy on every example case, so the diagram cannot show an
-// answer the policy does not give.
+//   factory/stages.json, factory/places.json, factory/runs.json, factory/cases.json and policy/*.rego
+// It runs the real policy on every example case, and on the recorded facts of every
+// real run, so the diagram cannot show an answer the policy does not give.
 //
 //   node scripts/build.mjs           write docs/data.js, docs/flow-*.svg and the two README tables
 //   node scripts/build.mjs --check   write nothing; fail if any of those files is out of date
@@ -31,6 +31,7 @@ function opa(args){
 const stages = JSON.parse(read('factory/stages.json'));
 const placesFile = JSON.parse(read('factory/places.json'));
 const casesFile = JSON.parse(read('factory/cases.json'));
+const runsFile = JSON.parse(read('factory/runs.json'));
 const gateText = read('policy/gate.rego');
 const changelog = read('policy/CHANGELOG.md');
 
@@ -74,7 +75,7 @@ for (const place of placesFile.places){
   for (const id of Object.keys(place.promises)) if (!promiseIds.includes(id)) problem(`places: "${place.id}" names an unknown promise "${id}".`);
 }
 
-/* ---------- run the real policy on every example case ---------- */
+/* ---------- run the real policy on every example case and on every real run ---------- */
 const RESULT_WORDS = { try_again: 'try again', would_merge: 'would merge', needs_person: 'needs a person', refused: 'refused' };
 const RESULT_LEADS_TO = { try_again: 'agent', would_merge: 'merge', needs_person: 'person', refused: 'refused' };
 const tmp = mkdtempSync(join(tmpdir(), 'code-factory-'));
@@ -84,45 +85,91 @@ function decide(facts){
   const out = JSON.parse(opa(['eval', '--format=json', '-d', 'policy/', '-i', file, 'data.factory.gate.decision']));
   return out.result[0].expressions[0].value;
 }
+const words = d => ({ result: d.result, reason: d.reason, tier: d.tier, words: RESULT_WORDS[d.result] });
+const sameAnswer = (a, b) => a.result === b.result && a.reason === b.reason && a.tier === b.tier;
 let policyVersion = null;
 let recordExample = null;
-const cases = [];
-try {
-  for (const c of casesFile.cases){
-    const steps = [];
-    c.steps.forEach((s, i) => {
-      const where = `case "${c.id}", step ${i + 1}`;
-      if (!stageIds.includes(s.at) && !outcomeIds.includes(s.at)) problem(`${where}: unknown step "${s.at}".`);
-      const step = { at: s.at, t: s.t };
-      if (s.flash) step.flash = s.flash;
-      if (s.skip) step.skip = s.skip;
-      if (s.at === 'gate'){
-        if (!s.facts || !s.expect){ problem(`${where}: a gate step needs "facts" and "expect".`); steps.push(step); return; }
-        const facts = { ...s.facts, settings: casesFile.settings };
-        const d = decide(facts);
-        policyVersion = d.policy_version;
-        if (d.result !== s.expect.result || d.reason !== s.expect.reason)
-          problem(`${where}: the case expects ${s.expect.result} (${s.expect.reason}) but the policy answers ${d.result} (${d.reason}).`);
-        const next = c.steps[i + 1];
-        if (!next || next.at !== RESULT_LEADS_TO[d.result])
-          problem(`${where}: the policy answers ${d.result}, so the next step must be "${RESULT_LEADS_TO[d.result]}".`);
-        step.decision = { result: d.result, reason: d.reason, tier: d.tier, words: RESULT_WORDS[d.result] };
-        step.rec = `gate: ${RESULT_WORDS[d.result]} · ${d.reason.replace(/_/g, ' ')} · policy ${d.policy_version}`;
-        if (!recordExample && c.id === 'fix')
-          recordExample = { run: 'illustration, not a real run', task: 'issue: forecast shows the wrong daily high', started_by: 'owner', facts, decision: d };
-      } else {
-        if (s.facts || s.expect) problem(`${where}: only a gate step may carry "facts" and "expect".`);
-        step.rec = s.rec;
-      }
+
+// One walk for both kinds. An example case says what it expects, and the policy has to agree.
+// A real run says what its record holds, and the same facts have to give that answer again.
+function walk(c, kind){
+  const real = kind === 'run';
+  const steps = [];
+  c.steps.forEach((s, i) => {
+    const where = `${kind} "${c.id}", step ${i + 1}`;
+    if (!stageIds.includes(s.at) && !outcomeIds.includes(s.at)) problem(`${where}: unknown step "${s.at}".`);
+    const step = { at: s.at, t: s.t };
+    if (s.flash) step.flash = s.flash;
+    if (s.skip) step.skip = s.skip;
+    if (s.at !== 'gate'){
+      if (s.facts || s.expect || s.recorded) problem(`${where}: only a gate step may carry facts and an answer.`);
+      step.rec = s.rec;
       steps.push(step);
-    });
-    const last = c.steps[c.steps.length - 1];
-    if (!last || last.at !== c.outcome) problem(`case "${c.id}": it says the outcome is "${c.outcome}" but its last step is "${last && last.at}".`);
-    cases.push({ id: c.id, name: c.name, outcome: c.outcome, weight: c.weight, steps });
+      return;
+    }
+    const answer = real ? s.recorded : s.expect;
+    if (!s.facts || !answer){ problem(`${where}: a gate step needs "facts" and ${real ? '"recorded"' : '"expect"'}.`); steps.push(step); return; }
+    if (real && !s.facts.settings) problem(`${where}: a real run's facts carry the settings the gate read. They are missing.`);
+    const facts = real ? s.facts : { ...s.facts, settings: casesFile.settings };
+    const d = decide(facts);
+    policyVersion = d.policy_version;
+    let shown = d;
+    if (!real){
+      if (d.result !== answer.result || d.reason !== answer.reason)
+        problem(`${where}: the case expects ${answer.result} (${answer.reason}) but the policy answers ${d.result} (${d.reason}).`);
+    } else {
+      shown = answer;
+      if (!RESULT_WORDS[answer.result] || !answer.policy_version) problem(`${where}: "recorded" needs result, reason, tier and policy_version.`);
+      else if (answer.policy_version === d.policy_version){
+        if (!sameAnswer(answer, d))
+          problem(`${where}: the record says ${answer.result} (${answer.reason}, ${answer.tier}) under policy ${answer.policy_version}, but that policy answers ${d.result} (${d.reason}, ${d.tier}). Either the copy of the record is wrong or a rule changed without a new version.`);
+      } else if (!sameAnswer(answer, d)){
+        // The rules have moved on since the run. Show what the run recorded, and what the rules say today.
+        step.today = Object.assign(words(d), { policy_version: d.policy_version });
+      }
+    }
+    const next = c.steps[i + 1];
+    if (!next || next.at !== RESULT_LEADS_TO[shown.result])
+      problem(`${where}: the answer is ${shown.result}, so the next step must be "${RESULT_LEADS_TO[shown.result]}".`);
+    step.decision = words(shown);
+    if (real) step.decision.policy_version = shown.policy_version;
+    step.rec = `gate: ${RESULT_WORDS[shown.result]} · ${String(shown.reason).replace(/_/g, ' ')} · policy ${shown.policy_version}`;
+    if (real && !recordExample)
+      recordExample = { run: c.links && c.links.run, task: `issue: ${c.task}`, started_by: c.started_by, facts, decision: answer };
+    steps.push(step);
+  });
+  const last = c.steps[c.steps.length - 1];
+  if (!last || last.at !== c.outcome) problem(`${kind} "${c.id}": it says the outcome is "${c.outcome}" but its last step is "${last && last.at}".`);
+  return steps;
+}
+
+const cases = [];
+const runs = [];
+try {
+  for (const c of casesFile.cases)
+    cases.push({ id: c.id, name: c.name, outcome: c.outcome, weight: c.weight, steps: walk(c, 'case') });
+  for (const r of runsFile.runs){
+    for (const key of ['name', 'date', 'repo', 'task', 'started_by'])
+      if (typeof r[key] !== 'string' || r[key] === '') problem(`run "${r.id}": "${key}" is missing.`);
+    const links = r.links || {};
+    for (const key of ['issue', 'pull_request', 'run'])
+      if (!String(links[key] || '').startsWith(`https://github.com/${r.repo}/`)) problem(`run "${r.id}": the "${key}" link has to point into ${r.repo} on GitHub.`);
+    if (!outcomeIds.includes(r.outcome)) problem(`run "${r.id}": unknown outcome "${r.outcome}".`);
+    runs.push({ id: r.id, name: r.name, outcome: r.outcome, date: r.date, repo: r.repo, links, steps: walk(r, 'run') });
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
+if (runs.length === 0) problem('factory/runs.json holds no run. The diagram replays real runs, so it needs at least one.');
+const seen = new Set();
+for (const x of [...runs, ...cases]){
+  if (seen.has(x.id)) problem(`"${x.id}" is used twice as an id across factory/runs.json and factory/cases.json.`);
+  seen.add(x.id);
+}
+const totals = Object.fromEntries(outcomeIds.map(id => [id, runs.filter(r => r.outcome === id).length]));
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const howMany = n => NUMBER_WORDS[n] || String(n);
+const runsPhrase = `${howMany(runs.length)} real run${runs.length === 1 ? '' : 's'}`;
 
 /* ---------- the policy version has to be written down in the change log ---------- */
 const logged = (changelog.match(/^## (\S+)/m) || [])[1];
@@ -158,13 +205,15 @@ const data = {
   outcomes: stages.outcomes.map(o => Object.assign({ name: o.name, lines: o.lines }, sheet(o, o.name))),
   record: Object.assign(sheet(stages.record, stages.record.name), {
     code: JSON.stringify(recordExample, null, 2),
-    codeCap: 'The gate\u2019s real answer to the "Small bug fix" example. Illustration only: it does not replay a real run.'
+    codeCap: 'From the public record of a real run: the facts the gate read, and its answer. The full record is a comment on the run\u2019s issue.'
   }),
   powers: stages.powers,
+  runs,
+  totals,
   cases
 };
 const dataJs =
-  '// Generated by scripts/build.mjs from factory/stages.json, factory/cases.json and policy/.\n' +
+  '// Generated by scripts/build.mjs from factory/stages.json, factory/runs.json, factory/cases.json and policy/.\n' +
   '// Do not edit by hand. Run: node scripts/build.mjs\n' +
   'window.FACTORY = ' + JSON.stringify(data, null, 2) + ';\n';
 
@@ -192,7 +241,7 @@ function bezierLength(p0, [c1, c2, p3]){
   }
   return len;
 }
-// The path one case travels: along the line, round the loop on "try again", then out to its outcome.
+// The path one run travels: along the line, round the loop on "try again", then out to its outcome.
 function route(c){
   const seq = [];
   c.steps.forEach(s => { (s.skip || []).forEach(id => seq.push({ id })); seq.push({ id: s.at, step: s }); });
@@ -215,23 +264,22 @@ function route(c){
 }
 function flowSvg(theme){
   const c = THEMES[theme];
-  const CYCLE = 22, SPEED = 105;
-  const pool = [];
-  cases.forEach(k => { for (let i = 0; i < k.weight; i++) pool.push(k); });
-  const order = pool.map((_, i) => pool[(i * 4) % pool.length]);
-  const routes = Object.fromEntries(cases.map(k => [k.id, route(k)]));
+  const CYCLE = 22, SPEED = 105, DOTS = 6;
+  // The dots replay the real runs in turn, over and over. Paths no real run has taken get no dot.
+  const order = Array.from({ length: DOTS }, (_, i) => runs[i % runs.length]);
+  const routes = Object.fromEntries(runs.map(k => [k.id, route(k)]));
   const names = Object.fromEntries(stages.stages.map(s => [s.id, s.short]));
   const o = [];
   o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">`);
   o.push(`<title id="t">How a change gets through code-factory</title>`);
-  o.push(`<desc id="d">Six steps in a line: ${stages.stages.map(s => s.name).join(', ')}. The policy gate sends each change to one of three outcomes: ${stages.outcomes.map(x => x.name.toLowerCase()).join(', ')}. The gate can send a run back to the agent once. The moving dots are illustrations. They do not replay a real run.</desc>`);
+  o.push(`<desc id="d">Six steps in a line: ${stages.stages.map(s => s.name).join(', ')}. The policy gate sends each change to one of three outcomes: ${stages.outcomes.map(x => x.name.toLowerCase()).join(', ')}. The gate can send a run back to the agent once. The moving dots replay ${runsPhrase}. A path that no real run has taken has no dot.</desc>`);
   o.push(`<style>@media (prefers-reduced-motion: reduce){ .dots{ display:none } }</style>`);
   o.push(`<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="14" fill="${c.bg}" stroke="${c.line}" stroke-width="2"/>`);
   // the record, under the line
   o.push(`<line x1="${POS.task[0]}" y1="${REC_Y}" x2="${OUT_X}" y2="${REC_Y}" stroke="${c.muted}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity=".75"/>`);
   [...stageIds, 'person'].forEach(id => o.push(`<circle cx="${POS[id][0]}" cy="${REC_Y}" r="3.5" fill="${c.muted}"/>`));
   o.push(`<text x="${POS.task[0]}" y="${REC_Y + 28}" font-size="14" fill="${c.muted}">The record: one entry per run, with the policy version.</text>`);
-  o.push(`<text x="${W - 22}" y="${REC_Y + 52}" font-size="14" font-weight="600" fill="${c.accent}" text-anchor="end">Illustration. The dots do not replay a real run.</text>`);
+  o.push(`<text x="${W - 22}" y="${REC_Y + 52}" font-size="14" font-weight="600" fill="${c.accent}" text-anchor="end">The dots replay ${runsPhrase}.</text>`);
   // rails
   o.push(`<path d="M${GATE.join(',')} C${curveBack.map(p => p.join(',')).join(' ')}" fill="none" stroke="${c.line}" stroke-width="4" stroke-linecap="round"/>`);
   outcomeIds.forEach(id => o.push(`<path d="M${GATE.join(',')} C${curveOut(id).map(p => p.join(',')).join(' ')}" fill="none" stroke="${c.line}" stroke-width="4" stroke-linecap="round"/>`));
@@ -321,4 +369,8 @@ for (const [file, text] of outputs){
   else { writeFileSync(at(file), text); console.log('wrote ' + file); }
 }
 if (stale) process.exit(1);
-console.log(`${checkOnly ? 'Up to date' : 'Built'}: policy ${policyVersion}, ${tests.passed} of ${tests.total} policy tests pass, ${cases.length} example cases match the policy.`);
+const moved = runs.filter(r => r.steps.some(s => s.today)).length;
+const replayed = moved === 0
+  ? `${runs.length} real runs replay to their recorded answer`
+  : `${runs.length} real runs replayed, and the rules have changed the answer for ${moved} of them since`;
+console.log(`${checkOnly ? 'Up to date' : 'Built'}: policy ${policyVersion}, ${tests.passed} of ${tests.total} policy tests pass, ${replayed}, ${cases.length} example cases match the policy.`);
