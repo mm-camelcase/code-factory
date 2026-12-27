@@ -145,7 +145,7 @@ The owner merged the second run's change by hand. The first run's pull request w
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
 
-Eight cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, and one on 27 December. On that day all eight went through the scan before the upload. Each gave the expected answer.
+Ten cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, and three on 27 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -157,8 +157,10 @@ Eight cases have been rehearsed in a private practice repo: six on 25 December 2
 | No change at all | needs a person |
 | A change that passes its checks, and no review at all | needs a person, and no second try |
 | A binary file in the change | needs a person, and nothing was written |
+| A new test file, on a path where only a new file is low risk | would merge |
+| An edit to a test file that was already there, on that path | needs a person |
 
-In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs.
+In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs. In the edit case the checks passed and the fixture review approved, so the edit alone sent it to a person. In the second-try case the second try edited the file the first try had added. It still counted as new, because a try is judged on the whole change since the run began.
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
@@ -280,6 +282,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are checked only on add-only paths. There, a file counts as text when Git does not treat it as binary and it holds no NUL byte. Nothing else about its content is checked.
+- The add-only rule has run in rehearsals only. No repo lists `tiers.add_only` yet, so no real run has gone through it.
 - The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
