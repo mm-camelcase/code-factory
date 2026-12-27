@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { writeJson } from "../lib/io.mjs";
-import { checkAnswer, NO_VERDICT, parseReview } from "../lib/review.mjs";
+import { checkAnswer, NO_VERDICT, parseReview, reviewRequest } from "../lib/review.mjs";
 
 // A made-up string planted in the bad answers below. It must never reach what is written down.
 const MARK = "made-up-marker-7f3a";
@@ -46,6 +46,12 @@ test("the reasons for no verdict are a fixed set of short phrases", () => {
 });
 
 // --- answers that stand ---
+
+test("the reviewer is told the rule its answer is held to", () => {
+  const sent = JSON.stringify(reviewRequest({ task: { title: "t", body: "b" }, diff: "+x", model: "reviewer-model" }));
+  assert.match(sent, /Empty when the verdict is approve\./);
+  assert.match(sent, /When it is changes_requested, at least one problem, each naming a file and what is wrong in it\./);
+});
 
 test("an approval with a summary and an empty list of problems stands", () => {
   assert.deepEqual(checkAnswer(approval), approval);

@@ -28,7 +28,8 @@ const SCHEMA = {
     summary: { type: "string", description: "Two or three plain sentences on why." },
     problems: {
       type: "array",
-      description: "Empty when the verdict is approve.",
+      description:
+        "Empty when the verdict is approve. When it is changes_requested, at least one problem, each naming a file and what is wrong in it.",
       items: {
         type: "object",
         properties: {
