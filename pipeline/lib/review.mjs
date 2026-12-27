@@ -28,7 +28,8 @@ const SCHEMA = {
     summary: { type: "string", description: "Two or three plain sentences on why." },
     problems: {
       type: "array",
-      description: "Empty when the verdict is approve.",
+      description:
+        "Empty when the verdict is approve. When it is changes_requested, at least one problem, each naming a file and what is wrong in it.",
       items: {
         type: "object",
         properties: {
@@ -67,11 +68,27 @@ export function reviewRequest({ task, diff, model }) {
   };
 }
 
+// Why an answer gives no verdict. The words are fixed here. Nothing the reviewer or its API
+// sent is ever copied into one.
+export const NO_VERDICT = Object.freeze({
+  not_json: "the reviewer's answer was not valid JSON",
+  refused: "the reviewer refused to answer",
+  cut_short: "the reviewer's answer was cut short",
+  no_verdict: "the reviewer gave no usable verdict",
+  no_summary: "the reviewer's answer had no summary",
+  no_problem_list: "the reviewer's answer had no list of problems",
+  approved_with_problems: "the reviewer approved and listed problems",
+  objected_without_problems: "the reviewer asked for changes and named no usable problem",
+});
+
 // Reads the model's answer out of the API response. Anything unexpected gives no verdict.
 export function parseReview(response) {
-  const text = (response?.output ?? [])
+  if (response?.status === "incomplete") return noVerdict(NO_VERDICT.cut_short);
+  const parts = list(response?.output)
     .filter((item) => item?.type === "message")
-    .flatMap((item) => item.content ?? [])
+    .flatMap((item) => list(item.content));
+  if (parts.some((part) => part?.type === "refusal")) return noVerdict(NO_VERDICT.refused);
+  const text = parts
     .filter((part) => part?.type === "output_text")
     .map((part) => part.text)
     .join("");
@@ -79,23 +96,47 @@ export function parseReview(response) {
   try {
     answer = JSON.parse(text);
   } catch {
-    return noVerdict("the reviewer's answer was not valid JSON");
+    return noVerdict(NO_VERDICT.not_json);
   }
   return checkAnswer(answer);
 }
 
-// Also used for rehearsal fixtures, so a fixture cannot say more than a model could.
+// The one place that says whether an answer is a usable verdict. Also used for rehearsal
+// fixtures, so a fixture cannot say more than a model could. The whole answer is checked
+// before any of it is clipped. A gap is never filled in: the answer gives no verdict.
 export function checkAnswer(answer) {
-  if (!VERDICTS.includes(answer?.verdict)) return noVerdict("the reviewer gave no usable verdict");
-  const problems = Array.isArray(answer.problems) ? answer.problems : [];
+  const reason = whyUnusable(answer);
+  if (reason) return noVerdict(reason);
   return {
     verdict: answer.verdict,
-    summary: clip(answer.summary ?? "", 1500),
-    problems: problems.slice(0, 20).map((problem) => ({
-      file: clip(problem?.file ?? "", 300),
-      note: clip(problem?.note ?? "", 600),
-    })),
+    summary: clip(answer.summary, 1500),
+    problems: answer.problems
+      .filter(usable)
+      .slice(0, 20)
+      .map((problem) => ({ file: clip(problem.file, 300), note: clip(problem.note, 600) })),
   };
+}
+
+// An approval has a summary and an empty list of problems. A change request has a summary
+// and at least one problem that names a file and says what is wrong.
+function whyUnusable(answer) {
+  if (!VERDICTS.includes(answer?.verdict)) return NO_VERDICT.no_verdict;
+  if (blank(answer.summary)) return NO_VERDICT.no_summary;
+  if (!Array.isArray(answer.problems)) return NO_VERDICT.no_problem_list;
+  if (answer.verdict === "approve") return answer.problems.length === 0 ? null : NO_VERDICT.approved_with_problems;
+  return answer.problems.some(usable) ? null : NO_VERDICT.objected_without_problems;
+}
+
+function usable(problem) {
+  return !blank(problem?.file) && !blank(problem?.note);
+}
+
+function blank(value) {
+  return typeof value !== "string" || value.trim() === "";
+}
+
+function list(value) {
+  return Array.isArray(value) ? value : [];
 }
 
 export function noVerdict(note) {
