@@ -10,7 +10,7 @@ import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { changesFromBase } from "../lib/change.mjs";
+import { blobsHoldingNul, changesFromBase, newBlobIds } from "../lib/change.mjs";
 import { gateFacts } from "../lib/facts.mjs";
 import { readJson, writeJson } from "../lib/io.mjs";
 import { buildRecord } from "../lib/record.mjs";
@@ -54,6 +54,16 @@ test("a malformed add-only list makes the settings unusable", () => {
   }
 });
 
+// Such a pattern is harmless in the low-risk list, where it makes nothing low risk. Here it would guard nothing.
+test("an add-only pattern that can match no file is refused", () => {
+  for (const pattern of ["./src/test/**", "src/test/", "src/test/**/", " src/test/**", "src/test/** "]) {
+    const { settings, problems } = parseSettings(settingsFile({ low: ["src/**"], add_only: [pattern] }));
+    assert.equal(settings, null, pattern);
+    assert.deepEqual(problems, [`pattern "${pattern}" in "tiers.add_only" can match no file`]);
+    assert.deepEqual(parseSettings(settingsFile({ low: ["src/**", pattern] })).problems, [], pattern);
+  }
+});
+
 test("the add-only list cannot stand in for the low-risk list", () => {
   const { settings, problems } = parseSettings(settingsFile({ add_only: ["src/test/**"] }));
   assert.equal(settings, null);
@@ -71,24 +81,33 @@ test("a key under tiers that the factory does not know is refused", () => {
 
 // --- reading git's output ---
 
-test("git's two outputs are read into one entry per path", () => {
+const id = (letter) => letter.repeat(40);
+const none = id("0");
+
+test("git's outputs are read into one entry per path", () => {
   const raw = [
-    ":000000 100644 0000000 aaaaaaa A", "src/test/New Test.java",
-    ":100644 100644 bbbbbbb ccccccc M", "src/main/App.java",
-    ":100644 000000 ddddddd 0000000 D", "src/test/OldTest.java",
-    ":100644 100755 eeeeeee eeeeeee R100", "src/main/Helper.java", "src/test/HelperTest.java",
-    ":100644 100644 fffffff fffffff C75", "src/main/App.java", "src/main/Copy.java",
-    ":100644 120000 1111111 2222222 T", "docs/link",
-    ":000000 100644 0000000 3333333 A", "img/logo.png",
-    ":000000 100644 0000000 4444444 A", "odd\tname.txt",
-    ":000000 100644 0000000 5555555 A", "notes/not-counted.txt",
+    `:000000 100644 ${none} ${id("a")} A`, "src/test/New Test.java",
+    `:100644 100644 ${id("b")} ${id("c")} M`, "src/main/App.java",
+    `:100644 000000 ${id("d")} ${none} D`, "src/test/OldTest.java",
+    `:100644 100755 ${id("e")} ${id("e")} R100`, "src/main/Helper.java", "src/test/HelperTest.java",
+    `:100644 100644 ${id("c")} ${id("c")} C75`, "src/main/App.java", "src/main/Copy.java",
+    `:100644 120000 ${id("f")} ${id("1")} T`, "docs/link",
+    `:000000 160000 ${none} ${id("2")} A`, "vendor/lib",
+    `:000000 100644 ${none} ${id("3")} A`, "img/logo.png",
+    `:000000 100644 ${none} ${id("4")} A`, "odd\tname.txt",
+    `:000000 100644 ${none} ${id("5")} A`, "data/late-nul.dat",
+    `:000000 100644 ${none} ${id("6")} A`, "notes/not-counted.txt",
+    `:000000 100644 ${none} ${id("7")} A`, "notes/not-read.txt",
     "",
   ].join("\0");
   const numstat = [
     "8\t0\tsrc/test/New Test.java", "1\t1\tsrc/main/App.java", "0\t8\tsrc/test/OldTest.java", "0\t8\tsrc/main/Helper.java",
-    "8\t0\tsrc/test/HelperTest.java", "8\t0\tsrc/main/Copy.java", "1\t1\tdocs/link", "-\t-\timg/logo.png", "1\t0\todd\tname.txt", "",
+    "8\t0\tsrc/test/HelperTest.java", "8\t0\tsrc/main/Copy.java", "1\t1\tdocs/link", "1\t0\tvendor/lib", "-\t-\timg/logo.png",
+    "1\t0\todd\tname.txt", "1\t0\tdata/late-nul.dat", "1\t0\tnotes/not-read.txt", "",
   ].join("\0");
-  assert.deepEqual(changesFromBase(raw, numstat), [
+  // Git calls data/late-nul.dat text. Its content says otherwise.
+  const contents = new Map([[id("a"), false], [id("c"), false], [id("e"), false], [id("3"), true], [id("4"), false], [id("5"), true], [id("6"), false]]);
+  assert.deepEqual(changesFromBase(raw, numstat, contents), [
     { path: "src/test/New Test.java", status: "A", old_mode: "000000", new_mode: "100644", binary: false },
     { path: "src/main/App.java", status: "M", old_mode: "100644", new_mode: "100644", binary: false },
     { path: "src/test/OldTest.java", status: "D", old_mode: "100644", new_mode: "000000", binary: false },
@@ -96,12 +115,34 @@ test("git's two outputs are read into one entry per path", () => {
     { path: "src/test/HelperTest.java", status: "R", old_mode: "000000", new_mode: "100755", binary: false },
     { path: "src/main/Copy.java", status: "C", old_mode: "000000", new_mode: "100644", binary: false },
     { path: "docs/link", status: "T", old_mode: "100644", new_mode: "120000", binary: false },
+    { path: "vendor/lib", status: "A", old_mode: "000000", new_mode: "160000", binary: false },
     { path: "img/logo.png", status: "A", old_mode: "000000", new_mode: "100644", binary: true },
     { path: "odd\tname.txt", status: "A", old_mode: "000000", new_mode: "100644", binary: false },
+    { path: "data/late-nul.dat", status: "A", old_mode: "000000", new_mode: "100644", binary: true },
     { path: "notes/not-counted.txt", status: "A", old_mode: "000000", new_mode: "100644" },
+    { path: "notes/not-read.txt", status: "A", old_mode: "000000", new_mode: "100644" },
   ]);
-  assert.deepEqual(changesFromBase("", ""), []);
+  assert.deepEqual(newBlobIds(raw), [id("a"), id("c"), id("e"), id("3"), id("4"), id("5"), id("6"), id("7")]);
+  assert.deepEqual(changesFromBase("", "", new Map()), []);
   assert.deepEqual(changesFromBase(null, null), []);
+  assert.deepEqual(newBlobIds(""), []);
+});
+
+test("a file's content says whether it holds a NUL byte, wherever the byte is", () => {
+  const object = (name, type, content) => Buffer.concat([Buffer.from(`${name} ${type} ${content.length}\n`), content, Buffer.from("\n")]);
+  const late = Buffer.concat([Buffer.alloc(9000, "a"), Buffer.from([0])]);
+  const printed = Buffer.concat([
+    object(id("a"), "blob", Buffer.from("plain text\nwith two lines\n")),
+    object(id("b"), "blob", late),
+    Buffer.from(`${id("c")} missing\n`),
+    object(id("d"), "blob", Buffer.alloc(0)),
+    object(id("e"), "commit", Buffer.from("tree 0\n")),
+    object(id("f"), "blob", Buffer.from([255, 254, 0, 65])),
+  ]);
+  assert.deepEqual([...blobsHoldingNul(printed)], [[id("a"), false], [id("b"), true], [id("d"), false], [id("f"), true]]);
+  assert.deepEqual([...blobsHoldingNul(Buffer.alloc(0))], []);
+  // Output that stops short says nothing about the blob it stops in.
+  assert.deepEqual([...blobsHoldingNul(printed.subarray(0, 60))], []);
 });
 
 // --- the facts ---
@@ -315,6 +356,67 @@ test("a new binary file on an add-only path: a person", { skip: !hasOpa }, (t) =
   const { entry, decision } = judge(repo);
   assert.deepEqual(entry("src/test/data/sample.bin"), { ...newFile("src/test/data/sample.bin"), binary: true });
   assertPerson(decision);
+});
+
+// Git reads only the start of a file to decide, and a .gitattributes file in the change can tell it what to say.
+test("a binary file that git would call text: still a person", { skip: !hasOpa }, (t) => {
+  const late = startRepo(t);
+  mkdirSync(join(late.dir, "src/test/data"), { recursive: true });
+  writeFileSync(join(late.dir, "src/test/data/late.dat"), Buffer.concat([Buffer.alloc(9000, "a"), Buffer.from([0, 1, 2, 255, 0])]));
+  git(late.dir, "add", "--all");
+  const first = judge(late);
+  assert.deepEqual(first.entry("src/test/data/late.dat"), { ...newFile("src/test/data/late.dat"), binary: true });
+  assertPerson(first.decision);
+
+  const told = startRepo(t);
+  writeFileSync(join(told.dir, "src/test/sample.bin"), Buffer.from([0, 1, 2, 255, 0, 69, 76, 70]));
+  write(told.dir, "src/test/.gitattributes", "*.bin diff\n");
+  git(told.dir, "add", "--all");
+  const second = judge(told);
+  assert.deepEqual(second.entry("src/test/sample.bin"), { ...newFile("src/test/sample.bin"), binary: true });
+  assertPerson(second.decision);
+});
+
+// A .gitmodules file can tell git to leave a submodule out of a diff. The whole-change list must still hold it.
+test("a submodule that git is told to pass over: still listed, and a person", { skip: !hasOpa }, (t) => {
+  const root = mkdtempSync(join(tmpdir(), "factory-add-only-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, "repo");
+  mkdirSync(dir);
+  git(dir, "init", "--quiet", "--initial-branch=main");
+  write(dir, "src/test/GuardTest.java", body("guard"));
+  write(dir, ".gitmodules", '[submodule "vendored"]\n\tpath = src/test/vendored\n\turl = https://example.test/vendored.git\n\tignore = all\n');
+  git(dir, "add", "--all");
+  git(dir, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},src/test/vendored`);
+  git(dir, "commit", "--quiet", "--message", "base");
+  const repo = { root, dir, base: git(dir, "rev-parse", "HEAD") };
+
+  git(dir, "update-index", "--cacheinfo", `160000,${"2".repeat(40)},src/test/vendored`);
+  write(dir, "src/test/NewTest.java", body("new"));
+  git(dir, "add", "src/test/NewTest.java");
+  const { entry, decision } = judge(repo);
+  assert.deepEqual(entry("src/test/NewTest.java"), newFile("src/test/NewTest.java"));
+  assert.deepEqual(entry("src/test/vendored"), { path: "src/test/vendored", status: "M", old_mode: "160000", new_mode: "160000", binary: false });
+  assertPerson(decision);
+
+  // The same when the change brings the submodule and the instruction to pass over it together.
+  const fresh = startRepo(t);
+  write(fresh.dir, ".gitmodules", '[submodule "vendored"]\n\tpath = src/test/vendored\n\turl = https://example.test/vendored.git\n\tignore = all\n');
+  git(fresh.dir, "add", "--all");
+  git(fresh.dir, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},src/test/vendored`);
+  const second = judge({ ...fresh, settings: { tiers: { low: ["**"], add_only: ["src/test/**"] } } });
+  assert.deepEqual(second.entry("src/test/vendored"), { path: "src/test/vendored", status: "A", old_mode: "000000", new_mode: "160000", binary: false });
+  assertPerson(second.decision);
+});
+
+test("a file named like the starting commit does not stop the comparison", { skip: !hasOpa }, (t) => {
+  const repo = startRepo(t);
+  write(repo.dir, repo.base, "a file with a commit's name\n");
+  write(repo.dir, "src/test/NewTest.java", body("new"));
+  git(repo.dir, "add", "--all");
+  const { facts, decision } = judge({ ...repo, settings: { tiers: { low: ["**"], add_only: ["src/test/**"] } } });
+  assert.deepEqual(facts.changes_from_base.map((entry) => `${entry.status} ${entry.path}`), [`A ${repo.base}`, "A src/test/NewTest.java"]);
+  assertWouldMerge(decision);
 });
 
 // --- mixed paths ---

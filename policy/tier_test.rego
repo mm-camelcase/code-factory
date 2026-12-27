@@ -199,6 +199,21 @@ test_two_entries_for_one_file_are_no_proof if {
 	add_only_tier(["src/test/NewTest.java"], changes) == "high"
 }
 
+# A list that is not sound proves nothing, for any file in it.
+test_two_entries_for_another_file_are_no_proof_either if {
+	changes := [new_file("src/test/NewTest.java"), new_file("src/main/App.java"), changed_file("src/main/App.java")]
+	add_only_tier(["src/test/NewTest.java", "src/main/App.java"], changes) == "high"
+}
+
+test_entry_with_no_path_spoils_the_list if {
+	changes := [new_file("src/test/NewTest.java"), {"status": "M", "old_mode": "100644", "new_mode": "100644", "binary": false}]
+	add_only_tier(["src/test/NewTest.java"], changes) == "high"
+}
+
+test_change_list_that_is_not_a_list_is_no_proof if {
+	add_only_tier(["src/test/NewTest.java"], "A src/test/NewTest.java") == "high"
+}
+
 test_file_off_the_add_only_paths_may_still_change if {
 	add_only_tier(["src/main/App.java", "README.md"], [changed_file("src/main/App.java"), changed_file("README.md")]) == "low"
 }
@@ -244,11 +259,7 @@ test_protected_paths_beat_the_add_only_list if {
 }
 
 # The second try's own list holds only what that try changed. The entries are measured
-# against the commit the run started from, so a file the first try added is still new.
-test_second_try_that_repairs_its_own_new_file_is_low if {
-	add_only_tier(["src/test/NewTest.java"], [new_file("src/test/NewTest.java")]) == "low"
-}
-
+# against the commit the run started from, and they cover the whole change so far.
 test_second_try_is_judged_on_the_whole_change if {
 	changes := [changed_file("src/main/App.java"), changed_file("src/test/GuardTest.java")]
 	add_only_tier(["src/main/App.java"], changes) == "high"

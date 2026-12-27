@@ -6,7 +6,7 @@
 // Run inside the working copy. Usage: change.mjs --out <dir> [--base <full commit id>]
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { addedLines, changesFromBase, countLines, parseRawDiff } from "../lib/change.mjs";
+import { addedLines, blobsHoldingNul, changesFromBase, countLines, newBlobIds, parseRawDiff } from "../lib/change.mjs";
 import { options, setOutput, warn, writeJson, writeText } from "../lib/io.mjs";
 
 const { out, base } = options(process.argv.slice(2));
@@ -34,14 +34,21 @@ function sinceTheStart(commit) {
   }
   try {
     if (!holds(commit)) quietly("fetch", "--quiet", "--depth=1", "origin", commit);
-    return changesFromBase(
-      git("diff", "--cached", "--raw", "-z", "--find-renames", commit),
-      git("diff", "--cached", "--numstat", "-z", "--no-renames", commit),
-    );
+    // "--ignore-submodules=none": a .gitmodules file can tell git to leave a submodule out of a diff.
+    // "--" after the commit: a file named like the commit must not confuse git.
+    const raw = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "--find-renames", "--ignore-submodules=none", commit, "--");
+    const numstat = git("diff", "--cached", "--numstat", "-z", "--no-renames", "--ignore-submodules=none", commit, "--");
+    return changesFromBase(raw, numstat, blobsHoldingNul(contentOf(newBlobIds(raw))));
   } catch {
     warn("The change could not be compared with the commit the run started from.");
     return null;
   }
+}
+
+// The content of each blob, as `git cat-file --batch` prints it: bytes, not text.
+function contentOf(ids) {
+  if (ids.length === 0) return Buffer.alloc(0);
+  return execFileSync("git", ["cat-file", "--batch"], { input: `${ids.join("\n")}\n`, maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"] });
 }
 
 function holds(commit) {

@@ -17,21 +17,66 @@ export function parseRawDiff(output) {
 }
 
 const NO_FILE = "000000";
+const ORDINARY_FILE = /^100[0-7]{3}$/;
 
 // What happened to each path since the commit the run started from. Takes two outputs of git:
-//   `git diff --cached --raw -z --find-renames <base>`     what happened, and the mode before and after
-//   `git diff --cached --numstat -z --no-renames <base>`   which paths git treats as binary
+//   `git diff --cached --raw -z --no-abbrev --find-renames <base>`   what happened, and the mode before and after
+//   `git diff --cached --numstat -z --no-renames <base>`             which paths git treats as binary
+// and `contents`, from blobsHoldingNul below: whether each new blob holds a NUL byte.
 // Gives one entry per path: { path, status, old_mode, new_mode, binary }. The status is git's own
 // letter. A rename ("R") is followed by two paths in the raw output, the old one and then the new
-// one, and gives two entries, both marked "R". `binary` is left out when git said nothing about the path.
-export function changesFromBase(raw, numstat) {
-  const binary = binaryPaths(numstat);
-  const entries = [];
-  const add = (path, status, oldMode, newMode) => {
-    if (typeof path !== "string" || path === "") return;
+// one, and gives two entries, both marked "R".
+// `binary` is true when git treats the path as binary, or when its new content holds a NUL byte
+// anywhere. Git looks at the start of a file only, and a .gitattributes file in the change can tell
+// it to call anything text, so its word alone is not enough. `binary` is false only when both say
+// so, and it is left out when either is not known.
+export function changesFromBase(raw, numstat, contents) {
+  const gitSays = binaryPaths(numstat);
+  return rawEntries(raw).map(({ path, status, oldMode, newMode, id }) => {
     const entry = { path, status, old_mode: oldMode, new_mode: newMode };
-    if (binary.has(path)) entry.binary = binary.get(path);
-    entries.push(entry);
+    const binary = ORDINARY_FILE.test(newMode) ? either(gitSays.get(path), contents?.get(id)) : gitSays.get(path);
+    if (typeof binary === "boolean") entry.binary = binary;
+    return entry;
+  });
+}
+
+// The ids of the new content of every ordinary file in the raw output, for `git cat-file --batch`.
+export function newBlobIds(raw) {
+  const ids = rawEntries(raw).filter((entry) => ORDINARY_FILE.test(entry.newMode)).map((entry) => entry.id);
+  return [...new Set(ids)];
+}
+
+// Reads what `git cat-file --batch` prints, as bytes. For each object that is "<id> <type> <size>",
+// a line break, the content, and a line break. An object git does not hold is "<id> missing".
+// Gives, for each blob, whether its content holds a NUL byte.
+export function blobsHoldingNul(output) {
+  const found = new Map();
+  let at = 0;
+  while (at < output.length) {
+    const lineEnd = output.indexOf(10, at);
+    if (lineEnd < 0) break;
+    const [id, type, size] = output.toString("latin1", at, lineEnd).split(" ");
+    at = lineEnd + 1;
+    if (size === undefined) continue;
+    const length = Number(size);
+    if (!Number.isInteger(length) || at + length > output.length) break;
+    if (type === "blob") found.set(id, output.subarray(at, at + length).includes(0));
+    at += length + 1;
+  }
+  return found;
+}
+
+function either(gitSays, holdsNul) {
+  if (gitSays === true || holdsNul === true) return true;
+  if (gitSays === false && holdsNul === false) return false;
+  return undefined;
+}
+
+// One entry per path, with the id of its new content.
+function rawEntries(raw) {
+  const entries = [];
+  const add = (path, status, oldMode, newMode, id) => {
+    if (typeof path === "string" && path !== "") entries.push({ path, status, oldMode, newMode, id });
   };
   const fields = String(raw ?? "").split("\0");
   let index = 0;
@@ -41,15 +86,15 @@ export function changesFromBase(raw, numstat) {
       index += 1;
       continue;
     }
-    const [oldMode, newMode, , , letters] = meta.slice(1).split(" ");
+    const [oldMode, newMode, , id, letters] = meta.slice(1).split(" ");
     const status = letters?.[0] ?? "?";
     if (status === "R" || status === "C") {
       // A copy ("C") leaves the old path as it was, so only the new path is listed.
-      if (status === "R") add(fields[index + 1], status, oldMode, NO_FILE);
-      add(fields[index + 2], status, NO_FILE, newMode);
+      if (status === "R") add(fields[index + 1], status, oldMode, NO_FILE, undefined);
+      add(fields[index + 2], status, NO_FILE, newMode, id);
       index += 3;
     } else {
-      add(fields[index + 1], status, oldMode, newMode);
+      add(fields[index + 1], status, oldMode, newMode, id);
       index += 2;
     }
   }

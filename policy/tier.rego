@@ -93,17 +93,26 @@ changes_on_add_only_paths := [entry |
 ]
 
 # METADATA
-# title: A plainly new file
+# title: Plainly new files
 # description: >-
-#   The proof is the file's one entry in the change as measured against the commit the
-#   run started from: added, an ordinary file that cannot be run, and text. A changed,
-#   deleted or renamed file, a link, a changed mode, a binary file, no entry and two
-#   entries are all no proof. What is not known is never low risk.
-is_plainly_new(file) if {
-	entries := [entry | some entry in input.changes_from_base; entry.path == file]
-	count(entries) == 1
-	entries[0].status == "A"
-	entries[0].old_mode == "000000"
-	entries[0].new_mode == "100644"
-	entries[0].binary == false
+#   The proof is the file's entry in the change as measured against the commit the run
+#   started from: added, an ordinary file that cannot be run, and text. A changed,
+#   deleted or renamed file, a link, a changed mode, a binary file and a file with no
+#   entry all lack that proof. What is not known is never low risk.
+plainly_new_files := {entry.path |
+	one_entry_for_each_path
+	some entry in input.changes_from_base
+	entry.status == "A"
+	entry.old_mode == "000000"
+	entry.new_mode == "100644"
+	entry.binary == false
 }
+
+# Two entries for one path would be two accounts of one file, and an entry with no path is
+# an account of nothing. Either way the list is not sound, and it proves nothing.
+one_entry_for_each_path if {
+	paths := {entry.path | some entry in input.changes_from_base}
+	count(paths) == count(input.changes_from_base)
+}
+
+is_plainly_new(file) if file in plainly_new_files

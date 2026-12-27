@@ -42,6 +42,13 @@ export function parseSettings(text) {
       problems.push('"tiers.add_only", when it is set, must be a list with at least one path pattern');
     } else {
       checkPatterns("tiers.add_only", addOnly, problems);
+      // Git's paths never start with "./", end with "/" or carry spaces around them. In this list
+      // a pattern that matches no file would guard nothing, so it is refused here.
+      for (const pattern of addOnly) {
+        if (typeof pattern === "string" && pattern.trim() !== "" && (pattern !== pattern.trim() || pattern.startsWith("./") || pattern.endsWith("/"))) {
+          problems.push(`pattern "${pattern}" in "tiers.add_only" can match no file`);
+        }
+      }
     }
   }
 

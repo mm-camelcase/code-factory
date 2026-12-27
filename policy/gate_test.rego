@@ -268,7 +268,7 @@ test_changed_file_on_an_add_only_path_needs_person if {
 
 test_changed_file_on_an_add_only_path_is_never_retried if {
 	changed := add_only_facts({"status": "M", "old_mode": "100644", "new_mode": "100644"})
-	facts := object.union(changed, {"checks": {"passed": false}, "review": {}})
+	facts := object.remove(object.union(changed, {"checks": {"passed": false}}), ["review"])
 	result_of(facts) == "needs_person"
 	reason_of(facts) == "higher_risk_tier"
 }

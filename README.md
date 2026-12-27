@@ -272,7 +272,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
-- Symbolic links and file modes in a change are checked only on add-only paths.
+- Symbolic links and file modes in a change are checked only on add-only paths. There, a file counts as text when Git does not treat it as binary and it holds no NUL byte. Nothing else about its content is checked.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
