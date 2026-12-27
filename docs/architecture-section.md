@@ -115,7 +115,7 @@ What a contributor can now answer:
 - **A forbidden dependency.** `WeatherService` with a field of type `WeatherController`: `service` -> `controller`.
 - **Which command?** `mvn test -Dtest=ArchitectureTest`, or `make check`.
 
-What a failure prints. This is real output too. On 27 December 2026, in a scratch copy of that commit, one import line and one field, `private WeatherController caller;`, were added to `WeatherService.java`, and the test was run with Java 21. Nine rules ran and two failed. This is the rule for `service`. The stack trace after these lines is cut.
+What a failure prints. This is real output too. On 27 December 2026, in a scratch copy of that commit, one import line and one field, `private WeatherController caller;`, were added to `WeatherService.java`, and the test was run with Java 21. The test's nine checks ran and two failed. This is the rule for `service`. The stack trace after these lines is cut.
 
 ```text
 [ERROR] ArchitectureTest.service_uses_only_audit_model_and_exception -- Time elapsed: 0.009 s <<< FAILURE!
@@ -128,9 +128,9 @@ The words after `because` are written in the test file, next to the rule. The re
 
 Three more things about this check, all at that commit:
 
-- **It reads compiled classes.** In the same scratch copy the import line alone, with nothing using it, passed all nine rules.
+- **It reads compiled classes.** In the same scratch copy the import line alone, with nothing using it, passed all nine checks.
 - **A new package fails it.** A made-up class in a new package, `units`, failed the rule `every_class_has_a_place_in_the_layering`.
-- **CI and the factory both run it.** [The CI workflow](https://github.com/mm-camelcase/weather-bridge-mcp/blob/e7349a0c02e699e46c35950423df8cf7b1b2528e/.github/workflows/ci.yml) runs `make check`. [`.code-factory.json`](https://github.com/mm-camelcase/weather-bridge-mcp/blob/e7349a0c02e699e46c35950423df8cf7b1b2528e/.code-factory.json) names `make check` as the factory's check command, so the check step of a factory run runs the layering test as well. The same file lists `src/test/**` as low risk, and the test file sits under it. So the gate does not send an edit to the test to a person for its path alone.
+- **CI and the factory both run it.** [The CI workflow](https://github.com/mm-camelcase/weather-bridge-mcp/blob/e7349a0c02e699e46c35950423df8cf7b1b2528e/.github/workflows/ci.yml) runs `make check`. [`.code-factory.json`](https://github.com/mm-camelcase/weather-bridge-mcp/blob/e7349a0c02e699e46c35950423df8cf7b1b2528e/.code-factory.json) holds the factory's check command, which runs `make check`, so the check step of a factory run runs the layering test as well. The same file lists `src/test/**` as low risk, and the test file sits under it. So the gate does not send an edit to the test to a person for its path alone.
 
 ## Not only Java, and not only layers
 
