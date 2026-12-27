@@ -97,8 +97,8 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | Step | Status | What that means today |
 | --- | --- | --- |
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
-| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has not run yet, in a run or in a rehearsal. |
-| 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has not run yet, in a run or in a rehearsal. |
+| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. |
+| 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. |
 | 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
 | 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. |
@@ -145,7 +145,7 @@ The owner merged the second run's change by hand. The first run's pull request w
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
 
-Seven cases have been rehearsed in a private practice repo: six on 25 December 2026, and the last a day later, after policy 0.3.0. Each gave the expected answer.
+Eight cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, and one on 27 December. On that day all eight went through the scan before the upload. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -156,6 +156,9 @@ Seven cases have been rehearsed in a private practice repo: six on 25 December 2
 | A made-up key in the change | refused, and nothing was written |
 | No change at all | needs a person |
 | A change that passes its checks, and no review at all | needs a person, and no second try |
+| A binary file in the change | needs a person, and nothing was written |
+
+In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs.
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
@@ -260,7 +263,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
 - A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
 - Both scans for keys use the scanner's built-in rules. A repo's own scanner settings and allow comments are ignored, so a false alarm ends the run.
-- The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has not run yet, in a run or in a rehearsal. Nor has the second scan in its new form, started outside the repo folder.
+- The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has run in rehearsals only, and so has the second scan in its new form, started outside the repo folder. No real run has gone through either. No rehearsal had the scanner fail to install, or a change that carries scanner settings.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
 - The reviewer's diff and the list of files still follow what a change tells Git. A `.gitattributes` line can make the reviewer see a file as binary, and a submodule setting can leave a submodule out of the list. The scans for keys do not follow either.
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
