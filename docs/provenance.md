@@ -101,6 +101,8 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - With a strict schema "the model will always follow the exact schema defined in the `schema` field." ([OpenAI API reference, Responses](https://developers.openai.com/api/reference/resources/responses/methods/retrieve))
 - The reviewer is one API call with no tools. An answer that does not fit the form counts as no verdict, and no verdict goes to a person.
+- An answer can fit the form and still disagree with itself. "Structured Outputs can still contain mistakes." ([OpenAI, structured model outputs](https://developers.openai.com/api/docs/guides/structured-outputs))
+- How it is done here: an approval must have a summary and an empty list of problems. A change request must have a summary and at least one problem that names a file and says what is wrong. Anything else counts as no verdict, with a reason from a fixed list. Nothing the reviewer wrote is copied into that reason. These rules are this project's own choice.
 - When the reviewer's API refuses the call, the record keeps the status and the API's short code, never its message. "Check `error.code` even if the SDK raises a rate limit exception. The API also returns `429` for billing errors." ([OpenAI, rate limits guide](https://developers.openai.com/api/docs/guides/rate-limits))
 
 ## A failure becomes a rule
@@ -112,6 +114,8 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## A short map file for agents
 
 - "give Codex a map, not a 1,000-page instruction manual." ([OpenAI, harness engineering](https://openai.com/index/harness-engineering/))
+- A rule in the map that must hold is a test, not a sentence. "we enforce these rules with custom linters and structural tests" (same post)
+- How it is done here: one test, `pipeline/test/layering.test.mjs`, fails when a file under `pipeline/lib/` imports from `pipeline/bin/`. It is two regular expressions, not a parser, and it lists what it does not cover. The other directions in `AGENTS.md` are not checked by a test.
 
 ## Designed to be installed in other repos, at a pinned version
 
