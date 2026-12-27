@@ -39,6 +39,10 @@ h3{font-size:1rem;margin:0 0 6px}
 .small{font-size:.85rem;color:var(--muted)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .chip{padding:7px 12px;min-height:38px;font-weight:550;font-size:.88rem}
+.chips .group{flex-basis:100%;font:600 .72rem var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:2px 0 -2px}
+.chip.real{border-color:var(--accent)}
+a{color:var(--accent)}
+.src{font-size:.85rem;color:var(--muted);margin:6px 0 0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
 
 /* The step card stays at the bottom of the screen while the drawing scrolls behind it. */
@@ -139,12 +143,13 @@ svg.following .count{display:none}
     <p class="eyebrow">code-factory</p>
     <h1>How a change gets through</h1>
     <p class="lede">One task goes in. Written rules, not a model, decide what happens to the change.</p>
-    <p class="note"><strong>The dots are illustrations.</strong> They do not replay a real run. Two runs with real models have happened, in a private practice repo that nobody outside can open. The gate answers shown here come from running the real policy. Each step shows its status when you tap it.</p>
+    <p class="note" id="note"></p>
   </header>
 
   <div class="modes" role="group" aria-label="What the drawing shows">
-    <button class="tab" data-m="all" aria-pressed="true">All runs</button>
+    <button class="tab" data-m="real" aria-pressed="true">Real runs</button>
     <button class="tab" data-m="follow" aria-pressed="false">Follow one run</button>
+    <button class="tab" data-m="examples" aria-pressed="false">Example paths</button>
   </div>
   <p class="hint" id="hint"></p>
   <div class="chips" id="chips" hidden></div>
@@ -152,13 +157,14 @@ svg.following .count{display:none}
   <div id="flowwrap">
     <div class="stagebox">
       <div id="host"></div>
-      <div class="bar" id="all-bar"><button class="btn" id="pause">Pause</button><span class="small">A dot takes its colour when the gate gives its final answer. Counts are illustrations.</span></div>
+      <div class="bar" id="all-bar"><button class="btn" id="pause">Pause</button><span class="small" id="all-note"></span></div>
     </div>
     <div id="dock" hidden>
       <div class="card" id="panel">
         <p class="stepno" id="run-no"></p>
         <p class="steptext" id="run-text"></p>
         <p class="dec" id="run-dec" hidden></p>
+        <p class="src" id="run-src"></p>
         <div class="bar">
           <button class="btn" id="back">Back</button>
           <button class="btn primary" id="next">Next</button>
@@ -226,7 +232,8 @@ function h(tag, attrs, parent, text){
 
 /* ---------- the flow, as data ----------
    Everything below comes from data.js, which scripts/build.mjs writes from
-   factory/stages.json, factory/cases.json and the policy in policy/. */
+   factory/stages.json, factory/runs.json, factory/cases.json and the policy in policy/.
+   F.runs are real runs, copied from their public records. F.cases are illustrations. */
 const F = window.FACTORY;
 const ORDER = F.stages.map(s => s.id);
 const OUT_IDS = F.outcomes.map(o => o.id);
@@ -234,7 +241,12 @@ const LAB = {}, OUT = {}, OUT_LINES = {}, INFO = {};
 F.stages.forEach(s => { LAB[s.id] = [s.name, s.who_short]; INFO[s.id] = s; });
 F.outcomes.forEach(o => { OUT[o.id] = o.name; OUT_LINES[o.id] = o.lines; INFO[o.id] = o; });
 INFO.record = F.record;
-const SCN = F.cases;
+const RUNS = F.runs, EXAMPLES = F.cases;
+const SCN = RUNS.concat(EXAMPLES);
+const IS_REAL = {};
+RUNS.forEach(r => { IS_REAL[r.id] = true; });
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const RUNS_PHRASE = (NUMBER_WORDS[RUNS.length] || String(RUNS.length)) + ' public run' + (RUNS.length === 1 ? '' : 's');
 
 function legsOf(scn){
   const legs = [];
@@ -285,6 +297,7 @@ class Flow {
   constructor(host, opts){
     this.host = host; this.opts = opts || {};
     this.dots = []; this.counts = { merge: 0, person: 0, refused: 0 };
+    this.fixed = false;   // true while real runs replay: a replay is not another run, so it is not counted
     this.build();
   }
   build(){
@@ -449,7 +462,7 @@ class Flow {
       this.moveTo(dot, last.to);
       if (dot.keep){ const cb = dot.onDone; dot.onDone = null; if (cb) cb(); }
       else {
-        if (OUT[last.to]){ this.counts[last.to]++; this.renderCounts(); }
+        if (OUT[last.to] && !this.fixed){ this.counts[last.to]++; this.renderCounts(); }
         dot.gone = true;
         const el = dot.el;
         el.classList.add('fade');
@@ -517,22 +530,30 @@ function buildWho(){
 }
 
 /* ---------- one drawing, two modes ---------- */
-let flow = null, mode = qs.get('mode') === 'follow' ? 'follow' : 'all';
-let paused = reduce, spawnAcc = 1, nextGap = 0;
+// three views: "real" replays the real runs, "follow" walks one run, "examples" shows the illustrations
+const asked = qs.get('mode');
+let flow = null, mode = asked === 'follow' ? 'follow' : (asked === 'examples' || asked === 'all') ? 'examples' : 'real';
+let paused = reduce, spawnAcc = 1, nextGap = 0, turn = 0, countsFor = null;
 const run = { scn: SCN[0], idx: 0, moving: false, playing: false, timer: null };
 let runDot = null;
 
 let seed = 7;
 function rnd(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
 function pick(){
-  const total = SCN.reduce((n, s) => n + s.weight, 0);
+  const total = EXAMPLES.reduce((n, s) => n + s.weight, 0);
   let r = rnd() * total;
-  for (const s of SCN){ r -= s.weight; if (r <= 0) return s; }
-  return SCN[0];
+  for (const s of EXAMPLES){ r -= s.weight; if (r <= 0) return s; }
+  return EXAMPLES[0];
 }
 function crowd(dt){
   spawnAcc += dt;
-  if (spawnAcc >= nextGap && flow.dots.length < 14){
+  if (mode === 'real'){
+    // the real runs, one after the other, over and over
+    if (spawnAcc >= nextGap && flow.dots.length < 6){
+      spawnAcc = 0; nextGap = 2.2;
+      flow.spawn(RUNS[turn++ % RUNS.length]);
+    }
+  } else if (spawnAcc >= nextGap && flow.dots.length < 14){
     spawnAcc = 0; nextGap = 0.5 + rnd() * 1.0;
     flow.spawn(pick()).v = 0.8 + rnd() * 0.45;
   }
@@ -550,7 +571,21 @@ function drawRun(){
   $('#run-text').textContent = s.t;
   const dec = $('#run-dec');
   dec.hidden = !s.decision;
-  if (s.decision) dec.textContent = 'policy ' + F.policy.version + ' answered: ' + s.decision.words + ' (' + s.decision.reason.replace(/_/g, ' ') + ')';
+  if (s.decision){
+    dec.textContent = 'policy ' + (s.decision.policy_version || F.policy.version) + ' answered: ' + s.decision.words + ' (' + s.decision.reason.replace(/_/g, ' ') + ')';
+    // only set when the rules have changed since the run and would now answer differently
+    if (s.today) dec.textContent += '. Policy ' + s.today.policy_version + ' would answer today: ' + s.today.words + ' (' + s.today.reason.replace(/_/g, ' ') + ')';
+  }
+  const src = $('#run-src'); src.textContent = '';
+  if (IS_REAL[run.scn.id]){
+    src.appendChild(document.createTextNode('Real run · ' + run.scn.date + ' · ' + run.scn.repo.replace(/^.*\//, '') + ' · '));
+    [['issue and record', 'issue'], ['pull request', 'pull_request'], ['run log', 'run']].forEach(([label, key], k) => {
+      if (k) src.appendChild(document.createTextNode(' · '));
+      h('a', { href: run.scn.links[key], rel: 'noopener' }, src, label);
+    });
+  } else {
+    src.textContent = 'Example. An illustration, not a real run.';
+  }
   const ol = $('#run-rec'); ol.textContent = '';
   st.slice(0, run.idx + 1).forEach(x => h('li', null, ol, x.rec));
   ol.scrollTop = ol.scrollHeight;
@@ -632,8 +667,18 @@ function applyMode(){
   document.querySelectorAll('.modes .tab').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.m === mode)));
   $('#chips').hidden = !f; $('#dock').hidden = !f; $('#all-bar').hidden = f;
   $('#hint').textContent = f
-    ? 'One run, one step at a time. Pick a case, then press Next.'
-    : 'Many runs at once. Watch where they end up. Tap a stage for its rule.';
+    ? 'One run, one step at a time. Pick a run, then press Next.'
+    : mode === 'real'
+      ? 'The dots replay the ' + RUNS_PHRASE + ', over and over. A path with no dot is one no real run has taken. Tap a stage for its rule.'
+      : 'Example paths, many at once. They are illustrations: they show where a run can go, including paths no real run has taken.';
+  $('#all-note').textContent = 'A dot takes its colour when the gate gives its final answer. ' +
+    (mode === 'real' ? 'The counts are real: one for each public run.' : 'These counts are illustrations.');
+  if (!f && countsFor !== mode){
+    flow.counts = mode === 'real' ? Object.assign({ merge: 0, person: 0, refused: 0 }, F.totals) : { merge: 0, person: 0, refused: 0 };
+    countsFor = mode;
+  }
+  flow.fixed = mode === 'real';
+  flow.renderCounts();
   flow.svg.classList.toggle('following', f);
   flow.clearDots();
   runDot = null; run.moving = false; setPlaying(false);
@@ -645,7 +690,7 @@ function applyMode(){
     drawRun();
   } else {
     flow.speed = flow.L.wide ? 190 : 120; flow.dwell = 0.18;
-    spawnAcc = 1; nextGap = 0;
+    spawnAcc = 1; nextGap = 0; turn = 0;
   }
 }
 function mount(){
@@ -658,10 +703,21 @@ function mount(){
   applyMode();
 }
 
-SCN.forEach(s => {
-  const c = h('button', { class: 'chip', 'aria-pressed': 'false', 'data-id': s.id }, $('#chips'), s.name);
-  c.addEventListener('click', () => { setScn(s); keepVisible(); });
+// real runs first, then the examples, each group under its own label
+[['Real runs', RUNS, ' real'], ['Examples: illustrations, not real runs', EXAMPLES, '']].forEach(([label, list, cls]) => {
+  h('span', { class: 'group' }, $('#chips'), label);
+  list.forEach(s => {
+    const c = h('button', { class: 'chip' + cls, 'aria-pressed': 'false', 'data-id': s.id }, $('#chips'), s.name);
+    c.addEventListener('click', () => { setScn(s); keepVisible(); });
+  });
 });
+(() => {
+  const note = $('#note');
+  const repos = Array.from(new Set(RUNS.map(r => r.repo.replace(/^.*\//, ''))));
+  h('strong', null, note, 'The dots replay real runs.');
+  note.appendChild(document.createTextNode(' ' + RUNS_PHRASE.replace(/^./, c => c.toUpperCase()) + ' in ' + repos.join(' and ') +
+    '. Follow one step by step to open its issue, its pull request and its record. The example paths are illustrations, and say so. Each step shows its status when you tap it.'));
+})();
 document.querySelectorAll('.modes .tab').forEach(t => t.addEventListener('click', () => {
   if (mode === t.dataset.m) return;
   mode = t.dataset.m; applyMode(); keepVisible();
@@ -676,7 +732,7 @@ $('#play').addEventListener('click', () => {
   setPlaying(true); runNext();
 });
 
-// test and deep-link parameters: ?mode=follow&scn=fail&step=3, ?warm=9, ?info=gate, ?play=1
+// test and deep-link parameters: ?mode=follow&scn=origin&step=3, ?mode=examples, ?warm=9, ?info=gate, ?play=1
 (() => {
   const s = SCN.find(x => x.id === qs.get('scn'));
   if (s) run.scn = s;
@@ -684,10 +740,10 @@ $('#play').addEventListener('click', () => {
   run.idx = Math.max(0, Math.min(run.scn.steps.length - 1, isNaN(n) ? 0 : n));
 })();
 $('#punch').textContent = 'No step holds every power. The agent that writes the change cannot merge it. The code that decides cannot write code. Only ' + F.owner + ' can do both.';
-$('#foot').textContent = 'Drawn from factory/stages.json, factory/cases.json and policy/gate.rego. Policy ' + F.policy.version + ': ' + F.policy.tests.passed + ' of ' + F.policy.tests.total + ' tests pass. The dots are illustrations, not a replay of a real run.';
+$('#foot').textContent = 'Drawn from factory/stages.json, factory/runs.json, factory/cases.json and policy/gate.rego. Policy ' + F.policy.version + ': ' + F.policy.tests.passed + ' of ' + F.policy.tests.total + ' tests pass. The first view replays real runs from their public records. The example paths are illustrations.';
 buildWho();
 mount();
-if (mode === 'all'){
+if (mode !== 'follow'){
   const w = parseFloat(qs.get('warm') || '0');
   for (let t = 0; t < w; t += 1 / 30) crowd(1 / 30);
 }
@@ -704,7 +760,7 @@ function frame(now){
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (flow){
-    if (mode === 'all'){ if (!paused) crowd(dt); }
+    if (mode !== 'follow'){ if (!paused) crowd(dt); }
     else flow.step(dt);
   }
   raf(frame);

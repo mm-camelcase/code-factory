@@ -87,6 +87,8 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## A record for every run
 
 - "Every evidence artifact records the capture timestamp, collector type, pass/fail status". ([Shipwright code factory guide](https://sethdford.github.io/shipwright/guides/code-factory))
+- The record keeps the facts the gate read, next to its answer, so the same facts can be put through the policy again. "Each event includes the policy that was queried, the input to the query, bundle metadata, and other information that enables auditing and offline debugging of policy decisions." ([Open Policy Agent, decision logs](https://www.openpolicyagent.org/docs/management-decision-logs))
+- How it is done here: `factory/runs.json` holds each public run's facts, copied from its record, and the build replays them. The pipeline does not use OPA's own decision log.
 
 ## A spending cap on every run
 

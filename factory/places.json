@@ -19,7 +19,7 @@
       "id": "github-hosted",
       "name": "A GitHub-hosted machine",
       "status": "practice mode",
-      "status_note": "The only place that is built. Two runs with real models have happened there, in a private practice repo.",
+      "status_note": "The only place that is built. Four runs with real models have happened there: two in a private practice repo and two in a public repo.",
       "built_from": [".github/workflows/try.yml", "pipeline/lib/handover.mjs"],
       "promises": {
         "fresh_machine": "pipeline",
