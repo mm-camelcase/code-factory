@@ -97,7 +97,7 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | Step | Status | What that means today |
 | --- | --- | --- |
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
-| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. |
+| 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has not run yet, in a run or in a rehearsal. |
 | 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. |
 | 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
@@ -161,7 +161,7 @@ The label trigger was tried once too, in a repo that holds no keys. The run star
 
 ## Where the agent runs
 
-The pipeline does not depend on where the agent ran. The agent step hands over two files: a patch, and a small result file. Everything after that reads only the hand-over, and trusts none of it. The contract is in [`docs/hand-over.md`](docs/hand-over.md).
+The pipeline does not depend on where the agent ran. The agent step hands over two files, a patch and a small result file, or a short result file alone when a first scan for keys on its own machine finds one or gives no result. Everything after that reads only the hand-over, and trusts none of it. The contract is in [`docs/hand-over.md`](docs/hand-over.md).
 
 So the gate is the same wherever the agent runs. What differs is who stands behind each promise about the agent's surroundings. The record names the place, so a reader can tell.
 
