@@ -82,7 +82,7 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 - **It is not proof against the agent.** It runs on the agent's machine, after the agent has ended. Whether the agent can change files outside the repo folder on that machine has not been tested. If it can, it could change the screen. That is why the apply job trusts none of it.
 - **It reads the whole patch.** A key-like string in a line the change removes, or in a line next to one it changes, also ends the run. The apply job's scan reads only the lines a change adds.
 - **It is the only scan of the agent's summary.** The apply job's scan reads the change, not the result file.
-- **It has not run yet**, in a run or in a rehearsal.
+- **It has run in rehearsals only.** Eight rehearsals went through it on 27 December 2026. No real run has.
 
 ### What is kept, and for how long
 
