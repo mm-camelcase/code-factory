@@ -69,6 +69,10 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## Risk depends on which files a change touches
 
 - "Classifies changed files against riskTierRules (highest tier wins)". ([Shipwright code factory guide](https://sethdford.github.io/shipwright/guides/code-factory))
+- On some paths only a new file is low risk. "The Ratchet gate blocks incoming code if an existing passing test regresses." ([Google Cloud Blog, designing better loops](https://cloud.google.com/blog/topics/developers-practitioners/designing-better-loops-how-to-build-reliable-guardrails-for-multi-agent-coding)) Anthropic gives its agent the instruction "It is unacceptable to remove or edit tests because this could lead to missing or buggy functionality." ([Anthropic, effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents)) There it is an instruction in a prompt. Here it is a rule in the gate.
+- Git says what happened to each file. "Select only files that are Added (A), Copied (C), Deleted (D), Modified (M), Renamed (R)" ([git-diff documentation](https://git-scm.com/docs/git-diff))
+- How it is done here: a target repo may list `tiers.add_only`. On those paths a file is low risk only when Git shows it as added, as an ordinary file that cannot be run, and as text, measured against the commit the run started from. The list only narrows the low-risk paths.
+- This project's own choices, with no public source: a second try is judged on the whole change since the run began; a file also counts as binary when its content holds a NUL byte anywhere, because a change can tell Git to call a file text; both ends of a rename count as not new; and a fact the gate cannot rely on proves nothing.
 
 ## A missing fact is never read as good news
 

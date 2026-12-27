@@ -2,6 +2,7 @@
 // It is read from the default branch, never from the change being judged.
 
 const TOP_KEYS = new Set(["tiers", "checks"]);
+const TIER_KEYS = new Set(["low", "add_only"]);
 const CHECK_KEYS = new Set(["run", "java", "node"]);
 const VERSION = /^[0-9]+(\.[0-9]+)*$/;
 
@@ -20,14 +21,33 @@ export function parseSettings(text) {
     if (!TOP_KEYS.has(key)) problems.push(`unknown key "${key}"`);
   }
 
+  // A misspelt key must not pass in silence: "tiers.add-only" would guard nothing.
+  if (isObject(raw.tiers)) {
+    for (const key of Object.keys(raw.tiers)) {
+      if (!TIER_KEYS.has(key)) problems.push(`unknown key "tiers.${key}"`);
+    }
+  }
+
   const low = raw.tiers?.low;
   if (!Array.isArray(low) || low.length === 0) {
     problems.push('"tiers.low" must be a list with at least one path pattern');
   } else {
-    for (const pattern of low) {
-      if (typeof pattern !== "string" || pattern.trim() === "") problems.push('"tiers.low" holds an empty pattern');
-      else if (pattern.includes("\\") || pattern.startsWith("/") || pattern.includes("..")) {
-        problems.push(`pattern "${pattern}" must be a plain path inside the repo`);
+    checkPatterns("tiers.low", low, problems);
+  }
+
+  // Optional. Paths where only a new file is low risk. It narrows "tiers.low" and adds nothing to it.
+  const addOnly = raw.tiers?.add_only;
+  if (addOnly !== undefined) {
+    if (!Array.isArray(addOnly) || addOnly.length === 0) {
+      problems.push('"tiers.add_only", when it is set, must be a list with at least one path pattern');
+    } else {
+      checkPatterns("tiers.add_only", addOnly, problems);
+      // Git's paths never start with "./", end with "/" or carry spaces around them. In this list
+      // a pattern that matches no file would guard nothing, so it is refused here.
+      for (const pattern of addOnly) {
+        if (typeof pattern === "string" && pattern.trim() !== "" && (pattern !== pattern.trim() || pattern.startsWith("./") || pattern.endsWith("/"))) {
+          problems.push(`pattern "${pattern}" in "tiers.add_only" can match no file`);
+        }
       }
     }
   }
@@ -52,11 +72,20 @@ export function parseSettings(text) {
   if (problems.length > 0) return { settings: null, problems };
   return {
     settings: {
-      tiers: { low: [...low] },
+      tiers: addOnly === undefined ? { low: [...low] } : { low: [...low], add_only: [...addOnly] },
       checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "" },
     },
     problems,
   };
+}
+
+function checkPatterns(name, patterns, problems) {
+  for (const pattern of patterns) {
+    if (typeof pattern !== "string" || pattern.trim() === "") problems.push(`"${name}" holds an empty pattern`);
+    else if (pattern.includes("\\") || pattern.startsWith("/") || pattern.includes("..")) {
+      problems.push(`pattern "${pattern}" must be a plain path inside the repo`);
+    }
+  }
 }
 
 function isObject(value) {

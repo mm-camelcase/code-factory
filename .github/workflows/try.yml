@@ -285,6 +285,7 @@ jobs:
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           ACCEPTED: ${{ steps.handover.outputs.accepted }}
+          BASE_SHA: ${{ inputs.base_sha }}
           EARLY_SCREEN: ${{ steps.handover.outputs.early_screen }}
         run: |
           proposal="$RUNNER_TEMP/change/change.patch"
@@ -293,7 +294,7 @@ jobs:
             git apply --index "$proposal" || echo "::warning::The proposed change did not apply. Nothing will be written."
           fi
           # The added lines are raw text from the change. They go outside the folder this job uploads.
-          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --lines "$RUNNER_TEMP/added-lines.txt"
+          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --lines "$RUNNER_TEMP/added-lines.txt" --base "$BASE_SHA"
 
       - name: Install the secret scanner
         run: |

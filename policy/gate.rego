@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.3.0"
+policy_version := "0.4.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2

@@ -69,7 +69,7 @@
         "Checks the agent's hand-over against a written contract before it reads the change.",
         "Scans the lines the change adds for keys and passwords. It does this for every change it is handed, whatever the agent's machine said about its own scan. That answer can only make the result stricter.",
         "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
-        "Lists the files the change touches, for the gate.",
+        "Lists the files the change touches, and what happened to each one since the run began, for the gate.",
         "Only then writes one branch and opens a pull request.",
         "If the scan finds a key, or gives no result, nothing is written."
       ],
@@ -131,7 +131,7 @@
       "who": "Policy as code",
       "rules": [
         "Code decides, not a model.",
-        "It reads facts: files touched, the scan result, check results, the verdict and its commit, and the try count.",
+        "It reads facts: files touched and what happened to each one, the scan result, check results, the verdict and its commit, and the try count.",
         "It reads the head commit from GitHub at the moment it decides, so a push made after the review is seen.",
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
         "\"Try again\" sends the run back to the agent once. Two tries in total, whatever the cause.",

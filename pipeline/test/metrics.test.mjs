@@ -41,6 +41,20 @@ const real = (id, change) => rowOf(cohortCard(change), "practice/window", id);
 const event = (event_id, kind, ids, value, extra = {}) => ({ metrics_version: 1, event_id, kind, at: "2026-11-15T00:00:00Z", repo: SERVICE, ...ids, source: "owner", ...extra, value });
 const flagged = (card, flag) => card.flags.filter((entry) => entry.flag === flag).map((entry) => entry.ref);
 
+// The command replays against this repo's own policy, and only the answers that policy version gave.
+// The fixtures carry answers given by 0.3.0. These copies carry the local version in its place, so the
+// command tests still replay after the policy moves on. They are copies for a test, not records of anything.
+const RECORDED_UNDER = "0.3.0";
+const localPolicy = readFileSync(join(here, "..", "..", "policy", "gate.rego"), "utf8").match(/^policy_version := "([^"]+)"/m)[1];
+function underLocalPolicy(folder) {
+  const copy = mkdtempSync(join(tmpdir(), "factory-metrics-local-"));
+  for (const file of filesIn(folder)) {
+    const text = readFileSync(file, "utf8").replaceAll(`"policy_version": "${RECORDED_UNDER}"`, `"policy_version": "${localPolicy}"`);
+    writeFileSync(join(copy, file.split("/").at(-1)), text);
+  }
+  return copy;
+}
+
 // --- the two public records ---
 
 test("the two public records, read twice, are two workflow attempts, two author tries and two passing checks", () => {
@@ -82,7 +96,7 @@ test("the public records give no estimate of human effort, of total cost or of c
   assert.match(scorecardMarkdown(card), /This is author spend only\. It is not the total cost\./);
 });
 
-test("the command replays both public decisions under policy 0.3.0 and only reads its input files", { skip: !hasOpa }, () => {
+test("the command replays a public decision only under the policy version that gave it, and only reads its input files", { skip: !hasOpa }, () => {
   const before = filesIn("public").map((file) => createHash("sha256").update(readFileSync(file)).digest("hex"));
   const input = mkdtempSync(join(tmpdir(), "factory-metrics-in-"));
   for (const file of filesIn("public")) {
@@ -92,11 +106,19 @@ test("the command replays both public decisions under policy 0.3.0 and only read
   execFileSync(process.execPath, [command, "--records", input, "--cutoff", "2026-12-27T23:59:59Z", "--out", out], { env: { ...process.env, OPA: opa } });
   const card = JSON.parse(readFileSync(join(out, "scorecard.json"), "utf8"));
   assert.equal(card.metrics_version, METRICS_VERSION);
-  assert.equal(card.local_policy_version, "0.3.0");
+  assert.equal(card.local_policy_version, localPolicy);
   assert.equal(card.inputs.records.unique, 2);
+  // Both public answers were given by 0.3.0. The local policy is a later one, and it does not stand in for it.
+  assert.notEqual(localPolicy, RECORDED_UNDER);
   const m17 = rowOf(card, "practice/undated", "M17");
-  assert.deepEqual([m17.value, m17.numerator, m17.denominator, m17.eligible, m17.status], [1, 2, 2, 2, "observed"]);
-  assert.match(readFileSync(join(out, "scorecard.md"), "utf8"), /\| M17 \| Policy decision reproducibility \| 1 \| 2 \/ 2 \| 2 of 2 \| observed \|/);
+  assert.deepEqual([m17.value, m17.status], [null, "unavailable"]);
+  assert.deepEqual(m17.detail, { facts_missing: 0, policy_version_differs: 2, replay_errors: 0, replay_not_run: 0 });
+  // The same saved facts, in copies that carry the local version: both answers come back as recorded.
+  const sameOut = mkdtempSync(join(tmpdir(), "factory-metrics-out-"));
+  execFileSync(process.execPath, [command, "--records", underLocalPolicy("public"), "--cutoff", "2026-12-27T23:59:59Z", "--out", sameOut], { env: { ...process.env, OPA: opa } });
+  const same = rowOf(JSON.parse(readFileSync(join(sameOut, "scorecard.json"), "utf8")), "practice/undated", "M17");
+  assert.deepEqual([same.value, same.numerator, same.denominator, same.eligible, same.status], [1, 2, 2, 2, "observed"]);
+  assert.match(readFileSync(join(sameOut, "scorecard.md"), "utf8"), /\| M17 \| Policy decision reproducibility \| 1 \| 2 \/ 2 \| 2 of 2 \| observed \|/);
   assert.deepEqual(filesIn("public").map((file) => createHash("sha256").update(readFileSync(file)).digest("hex")), before);
   assert.deepEqual(readdirSync(input).sort(), ["first-weather-13.json", "first-weather-15.json", "second-weather-13.json", "second-weather-15.json"]);
 });
@@ -323,13 +345,14 @@ test("the command replays only what the local policy version gave, and reordered
     execFileSync(process.execPath, [command, "--records", records, "--observations", observations, "--cutoff", COHORT.cutoff, "--from", COHORT.window.from, "--to", COHORT.window.to, "--out", out], { env: { ...process.env, OPA: opa } });
     return { json: readFileSync(join(out, "scorecard.json"), "utf8"), text: readFileSync(join(out, "scorecard.md"), "utf8") };
   };
-  const straight = run(join(fixtures, "cohort", "records"), join(fixtures, "cohort", "observations.jsonl"));
+  const records = underLocalPolicy("cohort/records");
+  const straight = run(records, join(fixtures, "cohort", "observations.jsonl"));
   const m17 = rowOf(JSON.parse(straight.json), "practice/window", "M17");
   assert.deepEqual([m17.numerator, m17.denominator, m17.eligible], [4, 4, 6]);
   assert.deepEqual(m17.detail, { facts_missing: 1, policy_version_differs: 1, replay_errors: 0, replay_not_run: 0 });
   // The same files, read in the opposite order.
   const shuffled = mkdtempSync(join(tmpdir(), "factory-metrics-in-"));
-  const files = filesIn("cohort/records");
+  const files = readdirSync(records).sort().map((name) => join(records, name));
   files.forEach((file, index) => copyFileSync(file, join(shuffled, `${String(files.length - index).padStart(2, "0")}.json`)));
   const lines = readFileSync(join(fixtures, "cohort", "observations.jsonl"), "utf8").split("\n").filter(Boolean).reverse();
   writeFileSync(join(shuffled, "observations.jsonl"), `${lines.join("\n")}\n`);
@@ -484,6 +507,16 @@ test("titles, summaries, account names, reasons and links stay out of the scorec
   for (const marker of ["MARKER", "https://", "missing_required_test", "example-author-model", "src/"]) assert.equal(written.includes(marker), false, marker);
   const kept = JSON.stringify(project(COHORT.records.find((record) => record.run.id === 1003)), (key, value) => (key === "facts" ? undefined : value));
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
+});
+
+test("a version 3 record is read as a version 2 record is, and a later version is not read", () => {
+  // Version 3 adds one gate fact and one settings list. The reader takes neither.
+  const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
+  const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
+  assert.equal(read(asVersion(3)), read(PUBLIC));
+  assert.notEqual(read(asVersion(4)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(4), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
 test("a record or observation that does not fit is counted and not read", () => {

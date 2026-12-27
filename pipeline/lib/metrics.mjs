@@ -113,8 +113,12 @@ function dedupe(items, keyOf) {
 
 // ---------- reading the inputs ----------
 
+// The record versions this reader takes. Version 3 adds one fact and one settings list to the saved gate facts.
+// The reader reads neither. It only hands the saved facts to the policy for the replay, so both versions read alike.
+const RECORD_VERSIONS = [2, 3];
+
 function isRecord(record) {
-  const known = record?.record_version === 2 && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
+  const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
   return known && Array.isArray(record.tries) && record.tries.every((entry) => Number.isInteger(entry?.try));
 }
 
@@ -649,7 +653,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 or 3 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;
