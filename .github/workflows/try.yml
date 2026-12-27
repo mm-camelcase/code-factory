@@ -188,13 +188,45 @@ jobs:
           git diff --cached --binary --full-index > "$RUNNER_TEMP/change/change.patch"
           git diff --cached --stat
 
-      # The hand-over: change.patch and agent.json. Its contract is docs/hand-over.md.
+      # The same scanner as the apply job uses, at the same version and checksum, fetched after the agent has ended.
+      # If this step fails there is no scanner, and the next step answers "unknown". Nothing raw is uploaded.
+      - name: Install the secret scanner
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      # The early screen. An upload is stored where other people can read it, so the scanner reads the patch
+      # and the result file, with the agent's own words in it, before anything is uploaded.
+      # It fills a new folder with what may be uploaded: both files when nothing was found, or one short
+      # result file when a key was found or the scanner gave no result. This step is given no key.
+      - name: Screen the proposal before it leaves this machine
+        id: screen
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+        run: |
+          node "$FACTORY/pipeline/bin/early-screen.mjs" --scanner "$RUNNER_TEMP/gitleaks" \
+            --in "$RUNNER_TEMP/change" --out "$RUNNER_TEMP/screened"
+
+      # The hand-over: change.patch and agent.json, or one short agent.json. Its contract is docs/hand-over.md.
+      # Only the folder the screen filled is uploaded. The apply job and the gate read it within minutes,
+      # so it is kept for one day, the shortest time GitHub allows.
       - name: Hand the proposal to the apply job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: factory-change-${{ inputs.try }}
-          path: ${{ runner.temp }}/change
+          path: ${{ runner.temp }}/screened
           if-no-files-found: error
+          retention-days: 1
+
+      # The short result file is uploaded first, so the apply job and the gate learn that the scan result is unknown.
+      - name: Stop when the screen gave no result
+        if: ${{ steps.screen.outputs.result == 'unknown' }}
+        run: |
+          echo "::error::The early screen gave no result, so the scan result is unknown. Only a short result file was uploaded, and nothing will be written."
+          exit 1
 
   # Plain code, no model. Scans the proposal for keys, lists the files it touches,
   # and only then writes one branch and one pull request.
@@ -253,12 +285,15 @@ jobs:
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           ACCEPTED: ${{ steps.handover.outputs.accepted }}
+          EARLY_SCREEN: ${{ steps.handover.outputs.early_screen }}
         run: |
           proposal="$RUNNER_TEMP/change/change.patch"
-          if [ "$ACCEPTED" = "true" ] && [ -s "$proposal" ]; then
+          # A hand-over that says the early screen found a key, or gave no result, has no change to apply.
+          if [ "$ACCEPTED" = "true" ] && [ -z "$EARLY_SCREEN" ] && [ -s "$proposal" ]; then
             git apply --index "$proposal" || echo "::warning::The proposed change did not apply. Nothing will be written."
           fi
-          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply"
+          # The added lines are raw text from the change. They go outside the folder this job uploads.
+          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --lines "$RUNNER_TEMP/added-lines.txt"
 
       - name: Install the secret scanner
         run: |
@@ -267,16 +302,22 @@ jobs:
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
 
+      # This job's own scan runs on every hand-over. What the early screen answered can only make its result stricter.
+      # The scanner starts in an empty folder with an empty environment, and it ignores allow comments.
+      # So nothing a change brings with it can switch the scan off: not a settings file, not an ignore file,
+      # and not a comment on the line.
       - name: Scan the added lines for keys
         id: scan
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
+          EARLY_SCREEN: ${{ steps.handover.outputs.early_screen }}
         run: |
-          "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --exit-code 0 \
-            --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json" \
-            < "$RUNNER_TEMP/apply/added-lines.txt"
-          node "$FACTORY/pipeline/bin/scan.mjs" "$RUNNER_TEMP/gitleaks-report.json" "$RUNNER_TEMP/apply/scan.json"
-          rm --force "$RUNNER_TEMP/apply/added-lines.txt"
+          empty="$(mktemp --directory)"
+          ( cd "$empty" && env --ignore-environment "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
+              --report-format json --report-path "$RUNNER_TEMP/gitleaks-report.json" \
+              < "$RUNNER_TEMP/added-lines.txt" )
+          node "$FACTORY/pipeline/bin/scan.mjs" "$RUNNER_TEMP/gitleaks-report.json" "$RUNNER_TEMP/apply/scan.json" "$EARLY_SCREEN"
+          rm --force "$RUNNER_TEMP/added-lines.txt"
 
       - name: Write the branch and the pull request
         id: write
@@ -487,6 +528,11 @@ jobs:
           name: factory-change-${{ inputs.try }}
           path: ${{ runner.temp }}/steps/change
 
+      # This job stores what it gathered even when a later step fails. The patch is deleted first,
+      # so it is never stored that way. Only the result file goes on to the record.
+      - name: Keep the patch out of what this job stores
+        run: rm --force "$RUNNER_TEMP/steps/change/change.patch"
+
       - name: Get what the apply job found
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -524,7 +570,6 @@ jobs:
           if [ -n "$PR" ]; then
             head="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
           fi
-          rm --force "$RUNNER_TEMP/steps/change/change.patch"
           node "$FACTORY/pipeline/bin/gate.mjs" --try "$TRY" --in "$RUNNER_TEMP/steps" \
             --policy "$FACTORY/policy" --head "$head" --out "$RUNNER_TEMP/steps/gate"
 
