@@ -2,7 +2,9 @@
 // and the policy version that gave it. A plain record. It does not show tampering.
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
-export const RECORD_VERSION = 2;
+// Version 3 added two facts the gate reads: what happened to each file since the run began
+// (gate.facts.changes_from_base) and the target repo's add-only list, when it has one.
+export const RECORD_VERSION = 3;
 
 // `tries` holds one entry per try, each with whatever that try's steps left behind.
 export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }) {

@@ -12,4 +12,4 @@ writeJson(out, settings);
 setOutput("checks_run", settings.checks.run);
 setOutput("checks_java", settings.checks.java);
 setOutput("checks_node", settings.checks.node);
-console.log(`Settings read: ${settings.tiers.low.length} low-risk path pattern(s).`);
+console.log(`Settings read: ${settings.tiers.low.length} low-risk path pattern(s), ${settings.tiers.add_only?.length ?? 0} add-only.`);

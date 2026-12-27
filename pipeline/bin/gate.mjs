@@ -15,12 +15,14 @@ const from = (...parts) => readJson(join(given.in, ...parts));
 const tryNumber = Number(given.try);
 
 const agent = from("change", "agent.json");
+const applied = from("apply", "changed-files.json");
 const checks = from("checks", "checks.json");
 const review = from("review", "review.json");
 const facts = gateFacts({
   tryNumber,
   headCommit: given.head,
-  changedFiles: from("apply", "changed-files.json")?.files,
+  changedFiles: applied?.files,
+  changesFromBase: applied?.from_base,
   scan: from("apply", "scan.json"),
   checks,
   review,

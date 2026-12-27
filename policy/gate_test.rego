@@ -245,3 +245,36 @@ test_missing_checks_with_no_review_is_not_called_no_review if {
 	result_of(facts) == "needs_person"
 	reason_of(facts) == "no_rule_matched"
 }
+
+# --- add-only paths ---
+
+add_only_facts(entry) := with_changes({
+	"changed_files": ["tests/test_forecast.py"],
+	"changes_from_base": [object.union({"path": "tests/test_forecast.py", "binary": false}, entry)],
+	"settings": {"tiers": {"low": ["src/**", "tests/**"], "add_only": ["tests/**"]}},
+})
+
+test_new_file_on_an_add_only_path_would_merge if {
+	facts := add_only_facts({"status": "A", "old_mode": "000000", "new_mode": "100644"})
+	result_of(facts) == "would_merge"
+	reason_of(facts) == "low_risk_all_clear"
+}
+
+test_changed_file_on_an_add_only_path_needs_person if {
+	facts := add_only_facts({"status": "M", "old_mode": "100644", "new_mode": "100644"})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}
+
+test_changed_file_on_an_add_only_path_is_never_retried if {
+	changed := add_only_facts({"status": "M", "old_mode": "100644", "new_mode": "100644"})
+	facts := object.union(changed, {"checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}
+
+test_add_only_path_without_proof_needs_person if {
+	facts := object.remove(add_only_facts({}), ["changes_from_base"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}

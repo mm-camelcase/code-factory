@@ -41,7 +41,7 @@ The interactive version is at [camelcase.club/code-factory](https://camelcase.cl
 - **Code decides, not a model.** The gate is written in Rego: [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego). Its tests reach every line of the policy, and [CI](.github/workflows/policy.yml) fails if they stop doing so.
 - **The agent cannot write to the repo.** Its job has a read-only token and file tools only. A separate job with no model in it scans the proposed change and then writes it. See [`.github/workflows/try.yml`](.github/workflows/try.yml).
 - **The author never marks its own work.** A model from a different vendor reviews the change, and its verdict is tied to the exact commit it saw. See [`pipeline/lib/review.mjs`](pipeline/lib/review.mjs).
-- **The diagram cannot show an answer the policy does not give.** [`scripts/build.mjs`](scripts/build.mjs) runs the real policy on the recorded facts of every real run in [`factory/runs.json`](factory/runs.json) and on every example in [`factory/cases.json`](factory/cases.json), and fails if they disagree.
+- **The diagram cannot show an answer the policy does not give.** [`scripts/build.mjs`](scripts/build.mjs) runs the real policy on the recorded facts of every real run in [`factory/runs.json`](factory/runs.json) and on every example in [`factory/cases.json`](factory/cases.json). It fails if an example disagrees, or if a real run disagrees under the policy version it recorded. A real run that a later version would answer differently shows both answers.
 - **Every design choice has a public source.** They are listed in [`docs/provenance.md`](docs/provenance.md).
 
 ## Run it
@@ -120,7 +120,7 @@ Both ran on 27 December 2026 in [`weather-bridge-mcp`](https://github.com/mm-cam
 | [First](https://github.com/mm-camelcase/weather-bridge-mcp/issues/13) | Add unit tests for one class | One new test file. The repo's checks passed and the reviewer approved that exact commit. | would merge | The owner read [the pull request](https://github.com/mm-camelcase/weather-bridge-mcp/pull/14) and merged it by hand. |
 | [Second](https://github.com/mm-camelcase/weather-bridge-mcp/issues/15) | Check the `Origin` header on incoming requests | Eight files, among them a new filter in the security code. The repo's checks passed. The reviewer asked for changes. | needs a person | Nothing yet. On 27 December 2026 [the pull request](https://github.com/mm-camelcase/weather-bridge-mcp/pull/16) was open and not merged. |
 
-Each issue carries the run's record as a comment: the facts the gate read, its answer and the policy version. The build in this repo puts the same facts through the policy again and fails if the answer differs.
+Each issue carries the run's record as a comment: the facts the gate read, its answer and the policy version. The build in this repo puts the same facts through the policy again. Under the version the run recorded, a different answer fails the build. Under a later version, the page shows both answers.
 
 Three things the public runs showed:
 
@@ -196,6 +196,16 @@ A target repo adds three things: a settings file, one workflow file that calls t
    }
    ```
 
+   `tiers` may also hold `add_only`: low-risk paths where only a new file counts.
+
+   ```json
+   "tiers": { "low": ["src/**", "README.md"], "add_only": ["src/test/**"] }
+   ```
+
+   With this, a new, ordinary text file under `src/test/` is still low risk. A change to a file that is already there, a deletion or a rename goes to a person. So does a link, a binary file or a file that can be run. The list only narrows `low`. It never makes a path low risk. It needs a pinned commit with policy 0.4.0 or later: an older one ignores the list.
+
+   This rule tells additions from edits. It does not judge whether a new test is any good. Files that must always go to a person, even when new, are a separate, later change.
+
 2. One workflow file that calls the factory at a pinned commit:
 
    ```yaml
@@ -262,7 +272,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
-- Symbolic links and file modes in a change are not checked.
+- Symbolic links and file modes in a change are checked only on add-only paths.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.

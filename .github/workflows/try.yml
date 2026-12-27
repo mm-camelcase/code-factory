@@ -253,12 +253,13 @@ jobs:
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           ACCEPTED: ${{ steps.handover.outputs.accepted }}
+          BASE_SHA: ${{ inputs.base_sha }}
         run: |
           proposal="$RUNNER_TEMP/change/change.patch"
           if [ "$ACCEPTED" = "true" ] && [ -s "$proposal" ]; then
             git apply --index "$proposal" || echo "::warning::The proposed change did not apply. Nothing will be written."
           fi
-          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply"
+          node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --base "$BASE_SHA"
 
       - name: Install the secret scanner
         run: |
