@@ -113,7 +113,7 @@ test("git's outputs are read into one entry per path", () => {
     { path: "src/test/OldTest.java", status: "D", old_mode: "100644", new_mode: "000000", binary: false },
     { path: "src/main/Helper.java", status: "R", old_mode: "100644", new_mode: "000000", binary: false },
     { path: "src/test/HelperTest.java", status: "R", old_mode: "000000", new_mode: "100755", binary: false },
-    { path: "src/main/Copy.java", status: "C", old_mode: "000000", new_mode: "100644", binary: false },
+    { path: "src/main/Copy.java", status: "C", old_mode: "000000", new_mode: "100644", binary: false, copy_of: "src/main/App.java" },
     { path: "docs/link", status: "T", old_mode: "100644", new_mode: "120000", binary: false },
     { path: "vendor/lib", status: "A", old_mode: "000000", new_mode: "160000", binary: false },
     { path: "img/logo.png", status: "A", old_mode: "000000", new_mode: "100644", binary: true },
@@ -179,7 +179,7 @@ test("the record keeps the facts the gate read, with what happened to each file"
       { try: 2, gate: { facts: earlier, decision } },
     ],
   });
-  assert.equal(record.record_version, 3);
+  assert.equal(record.record_version, 4);
   assert.deepEqual(record.tries[0].gate.facts, facts);
   // Facts in the form older records hold are kept as they are, with nothing added.
   assert.deepEqual(record.tries[1].gate.facts, earlier);

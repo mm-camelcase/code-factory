@@ -22,22 +22,40 @@ const ORDINARY_FILE = /^100[0-7]{3}$/;
 // What happened to each path since the commit the run started from. Takes two outputs of git:
 //   `git diff --cached --raw -z --no-abbrev --find-renames <base>`   what happened, and the mode before and after
 //   `git diff --cached --numstat -z --no-renames <base>`             which paths git treats as binary
-// and `contents`, from blobsHoldingNul below: whether each new blob holds a NUL byte.
-// Gives one entry per path: { path, status, old_mode, new_mode, binary }. The status is git's own
-// letter. A rename ("R") is followed by two paths in the raw output, the old one and then the new
-// one, and gives two entries, both marked "R".
+// and `contents`, from blobsHoldingNul below: whether each new blob holds a NUL byte,
+// and `copies`, from copySources below: which new files git finds to be copies, and of which file.
+// Gives one entry per path: { path, status, old_mode, new_mode, binary, copy_of }. The status is git's
+// own letter. A rename ("R") is followed by two paths in the raw output, the old one and then the new
+// one, and gives two entries, both marked "R". A copy leaves the old path as it was, so it gives one
+// entry, for the new path, and `copy_of` there names the old one. `copy_of` is left out for any other file.
 // `binary` is true when git treats the path as binary, or when its new content holds a NUL byte
 // anywhere. Git looks at the start of a file only, and a .gitattributes file in the change can tell
 // it to call anything text, so its word alone is not enough. `binary` is false only when both say
 // so, and it is left out when either is not known.
-export function changesFromBase(raw, numstat, contents) {
+export function changesFromBase(raw, numstat, contents, copies) {
   const gitSays = binaryPaths(numstat);
-  return rawEntries(raw).map(({ path, status, oldMode, newMode, id }) => {
+  return rawEntries(raw).map(({ path, status, oldMode, newMode, id, copyOf }) => {
     const entry = { path, status, old_mode: oldMode, new_mode: newMode };
     const binary = ORDINARY_FILE.test(newMode) ? either(gitSays.get(path), contents?.get(id)) : gitSays.get(path);
     if (typeof binary === "boolean") entry.binary = binary;
+    const source = copyOf ?? copies?.get(path);
+    if (typeof source === "string" && source !== "") entry.copy_of = source;
     return entry;
   });
+}
+
+// Which new files git finds to be copies of a file that was there at the start. Takes
+//   `git diff --cached --raw -z --no-abbrev --find-copies-harder <base>`
+// and gives a map from each copy's path to the path it was copied from. It is read apart from the
+// listing above, so that a copy stays an added file there. Git finds a copy by likeness, so this is
+// its best guess and no more. Every empty file is like every other one, which says nothing:
+// `emptyId` is the id git gives to empty content, and a file with that content is left out.
+export function copySources(raw, emptyId) {
+  const found = new Map();
+  for (const { path, id, copyOf } of rawEntries(raw)) {
+    if (typeof copyOf === "string" && copyOf !== "" && id !== emptyId) found.set(path, copyOf);
+  }
+  return found;
 }
 
 // The ids of the new content of every ordinary file in the raw output, for `git cat-file --batch`.
@@ -72,11 +90,11 @@ function either(gitSays, holdsNul) {
   return undefined;
 }
 
-// One entry per path, with the id of its new content.
+// One entry per path, with the id of its new content. A copy's entry also says which path it was copied from.
 function rawEntries(raw) {
   const entries = [];
-  const add = (path, status, oldMode, newMode, id) => {
-    if (typeof path === "string" && path !== "") entries.push({ path, status, oldMode, newMode, id });
+  const add = (path, status, oldMode, newMode, id, copyOf) => {
+    if (typeof path === "string" && path !== "") entries.push({ path, status, oldMode, newMode, id, copyOf });
   };
   const fields = String(raw ?? "").split("\0");
   let index = 0;
@@ -89,9 +107,9 @@ function rawEntries(raw) {
     const [oldMode, newMode, , id, letters] = meta.slice(1).split(" ");
     const status = letters?.[0] ?? "?";
     if (status === "R" || status === "C") {
-      // A copy ("C") leaves the old path as it was, so only the new path is listed.
+      // A copy ("C") leaves the old path as it was, so only the new path is listed, with the old one named on it.
       if (status === "R") add(fields[index + 1], status, oldMode, NO_FILE, undefined);
-      add(fields[index + 2], status, NO_FILE, newMode, id);
+      add(fields[index + 2], status, NO_FILE, newMode, id, status === "C" ? fields[index + 1] : undefined);
       index += 3;
     } else {
       add(fields[index + 1], status, oldMode, newMode, id);

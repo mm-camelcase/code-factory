@@ -209,7 +209,31 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
    With this, a new, ordinary text file under `src/test/` is still low risk. A change to a file that is already there, a deletion or a rename goes to a person. So does a link, a binary file or a file that can be run. The list only narrows `low`. It never makes a path low risk. It needs a pinned commit with policy 0.4.0 or later: an older one ignores the list.
 
-   This rule tells additions from edits. It does not judge whether a new test is any good. Files that must always go to a person, even when new, are a separate, later change.
+   This rule tells additions from edits. It does not judge whether a new test is any good.
+
+   `tiers` may also hold `protected`: paths that always go to a person, even when the file is new. It is for the files that decide which tests run and what they check.
+
+   ```json
+   "tiers": {
+     "low": ["src/**", "README.md"],
+     "add_only": ["src/test/**"],
+     "protected": [
+       "src/test/java/com/example/architecture/**",
+       "src/test/resources/junit-platform.properties",
+       "src/test/resources/archunit_ignore_patterns.txt",
+       "pom.xml",
+       "Makefile"
+     ]
+   }
+   ```
+
+   With this, a new test under `src/test/` is still low risk. The five protected entries are the architecture tests, the settings that say which tests are found, a list of exceptions to the architecture rules, and two build files. A change that adds, edits, deletes, renames or copies one of them goes to a person, even when the checks pass and the reviewer approves. So does a change to its file mode. Such a change gets no second try. On a second try the list is checked against the whole change since the run began.
+
+   The list adds to the paths the factory protects in every repo: the `.github/` and `policy/` folders, the files that steer the agent and this settings file. It cannot take one of those away, and neither `low` nor `add_only` overrides it. A pattern names a path from the top of the repo, in the same letters and capitals: `pom.xml` is the build file at the top only, and `**/pom.xml` is every one below it. The two build files are on no low-risk path here, so they already go to a person. Listing them keeps that true if `low` grows. The list needs a pinned commit with policy 0.5.0 or later. A commit with policy 0.4.0 refuses a settings file that holds the list, and an older one ignores the list.
+
+   To propose a change to a protected file, ask for it like any other change. A run opens its pull request as usual. The gate labels it "needs a person", and the owner reads it and decides. To change the list itself, the owner edits `.code-factory.json` on the default branch. The factory reads the settings from there and never from the change it is judging, so a change cannot remove its own protection.
+
+   Path matching cannot catch every weakening: a change to a file that is not on the list can still switch a test off or narrow what a rule covers. The list also decides only what the gate says. Whether a person must approve before a merge is a setting of the repo itself, such as a required review from code owners.
 
 2. One workflow file that calls the factory at a pinned commit:
 
@@ -283,6 +307,11 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are checked only on add-only paths. There, a file counts as text when Git does not treat it as binary and it holds no NUL byte. Nothing else about its content is checked.
 - The add-only rule has run in rehearsals only. No repo lists `tiers.add_only` yet, so no real run has gone through it.
+- The protected list has run only in this repo's own tests, on made-up changes. The pipeline has not run with it: no rehearsal and no real run has gone through it.
+- Path matching cannot catch every weakening. A change to a file that is not on the protected list can still switch a test off.
+- A copy of a protected file is found by Git's own measure of likeness, so that part is a best guess. A copy Git does not see as one counts as a new file under its new name. The search reads every file in the repo, which Git's documentation calls very expensive for a large project. It has only been tried on small made-up repos.
+- On a second try the repo's own protected list is checked against the whole change since the run began. The paths the factory protects in every repo are checked against that try's own files, as before. The pipeline starts no second try after a first try that touched one.
+- The record says which kind of protected path a change met. The gate's comment on the pull request does not show it yet.
 - The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.

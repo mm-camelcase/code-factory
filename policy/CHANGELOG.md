@@ -4,6 +4,18 @@ Every rule change gets a new version and a line here. The version is recorded wi
 
 Each entry says what changed and what caused it. Once real runs exist, the cause is a link to the run.
 
+## 0.5.0
+
+- A target repo's settings may hold a new, optional list, `tiers.protected`: paths that always go to a person. A change that touches a name on the list is high risk, whatever `tiers.low` and `tiers.add_only` say. That covers a new file, an edit, a deletion, a rename from the name or to it, a copy from it or onto it, and a changed file mode or type.
+- The list adds to the built-in protected paths: the `.github/` and `policy/` folders, the files that steer the agent and the settings file. It cannot take one of them away.
+- The answer is the one a higher risk tier already had: "needs a person", with the reason `higher_risk_tier`. So a protected change never gets "would merge" and is never sent back to the agent. A key in the change is still refused first. There is no new answer and no new reason.
+- On a second try the list is checked against the whole change since the run began, read from `changes_from_base`, and against that try's own files. With a list, a change is low risk only when that fact is a sound account of the whole change. A missing one makes the change high risk. So do two entries for one path, an entry with no path, and a name that could point outside the place it appears to be in. A list the gate cannot read makes nothing low risk.
+- An entry in `changes_from_base` may now say which file a new file was copied from, as `copy_of`. That name is checked against the list too. Git finds a copy by likeness, so this part is a best guess. The pipeline asks Git for copies in a second listing, so on an add-only path a copy still counts as an added file, as under 0.4.0.
+- Every answer now carries `protections`: the kinds of protected path the change met. The kinds are `pipeline`, `policy`, `factory_settings` and `agent_instructions` for the built-in paths, and `repo_list` for the repo's own list. It names kinds only, never a path, a pattern or what is in a file. It is for the record, and no rule reads it.
+- The built-in paths are checked as before, against each try's own files. The pipeline starts no second try after a first try that touched one.
+- A settings file without the list gets the same answers as under 0.4.0.
+- Cause: a review of this repo on 27 December 2026 ([issue 15](https://github.com/mm-camelcase/code-factory/issues/15)). Under 0.4.0 a new file on an add-only path is low risk. A new file there can also change which tests are found, or add an exception to an architecture rule. No run has gone through this rule.
+
 ## 0.4.0
 
 - A target repo's settings may hold a new, optional list, `tiers.add_only`. On a path in that list, only a newly added, ordinary text file is low risk. A change to a file that is already there, a deletion, a rename either way, a changed file mode, a link, a submodule or a binary file is high risk, and goes to a person. So does a file the gate has no proof about.

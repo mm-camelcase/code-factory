@@ -509,14 +509,30 @@ test("titles, summaries, account names, reasons and links stay out of the scorec
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3 record is read as a version 2 record is, and a later version is not read", () => {
+test("a version 3 or version 4 record is read as a version 2 record is, and a later version is not read", () => {
   // Version 3 adds one gate fact and one settings list. The reader takes neither.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
-  assert.notEqual(read(asVersion(4)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(4), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(4)), read(PUBLIC));
+  assert.notEqual(read(asVersion(5)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(5), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
+});
+
+test("what version 4 adds to a record changes nothing the reader takes from it", () => {
+  // Version 4 adds the kinds of protected path to each gate answer, a protected list to the saved
+  // settings, and the file a new file was copied from. The scorecard is the same with and without them.
+  const withKinds = PUBLIC.map((record) => ({
+    ...record,
+    record_version: 4,
+    outcome: record.outcome && { ...record.outcome, protections: ["repo_list"] },
+    tries: record.tries.map((entry) => ({ ...entry, gate: entry.gate && { ...entry.gate, decision: { ...entry.gate.decision, protections: ["repo_list"] } } })),
+  }));
+  const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
+  assert.equal(read(withKinds), read(PUBLIC));
+  const kept = project(withKinds[0]);
+  assert.deepEqual(Object.keys(kept.tries[0].decision), ["result", "reason", "tier", "policy_version"]);
 });
 
 test("a record or observation that does not fit is counted and not read", () => {

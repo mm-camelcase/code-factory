@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Lists what the staged change touches and collects the lines it adds, for the scan.
 // With --base it also says what happened to each file since that commit, the one the run
-// started from. On a second try that is not HEAD: HEAD is the first try's commit, and this
-// copy may not hold the starting commit, so it is fetched from origin first.
+// started from, and which new files are copies of a file that was there then. On a second try
+// that commit is not HEAD: HEAD is the first try's commit, and this copy may not hold the
+// starting commit, so it is fetched from origin first.
 // Run inside the working copy. Usage: change.mjs --out <dir> [--lines <file>] [--base <full commit id>]
 // The added lines are raw text from the change. --lines says where they go, so the workflow
 // can keep them out of the folder it uploads. Without it they go into <dir>.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { addedLines, blobsHoldingNul, changesFromBase, countLines, newBlobIds, parseRawDiff } from "../lib/change.mjs";
+import { addedLines, blobsHoldingNul, changesFromBase, copySources, countLines, newBlobIds, parseRawDiff } from "../lib/change.mjs";
 import { options, setOutput, warn, writeJson, writeText } from "../lib/io.mjs";
 
 const { out, base, lines: linesFile } = options(process.argv.slice(2));
@@ -42,7 +43,11 @@ function sinceTheStart(commit) {
     // "--" after the commit: a file named like the commit must not confuse git.
     const raw = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "--find-renames", "--ignore-submodules=none", commit, "--");
     const numstat = git("diff", "--cached", "--numstat", "-z", "--no-renames", "--ignore-submodules=none", commit, "--");
-    return changesFromBase(raw, numstat, blobsHoldingNul(contentOf(newBlobIds(raw))));
+    // Asked once more, with the search for copies on, to learn which new files are copies of a file
+    // that was already there. "--find-copies-harder": a file the change left alone can be the original.
+    const withCopies = git("diff", "--cached", "--raw", "-z", "--no-abbrev", "--find-copies-harder", "--ignore-submodules=none", commit, "--");
+    const emptyId = execFileSync("git", ["hash-object", "--stdin"], { input: "", encoding: "utf8" }).trim();
+    return changesFromBase(raw, numstat, blobsHoldingNul(contentOf(newBlobIds(raw))), copySources(withCopies, emptyId));
   } catch {
     warn("The change could not be compared with the commit the run started from.");
     return null;
