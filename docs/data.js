@@ -42,7 +42,7 @@ window.FACTORY = {
         "Before the hand-over is uploaded, a scanner looks through it for keys, the agent's own summary included. If it finds one, or gives no result, the patch and the summary are not uploaded. A short result file goes in their place."
       ],
       "status": "practice mode",
-      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has not run yet, in a run or in a rehearsal.",
+      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it.",
       "rec": "Model used, steps taken, spend against the cap."
     },
     {
@@ -60,7 +60,7 @@ window.FACTORY = {
         "If the scan finds a key, or gives no result, nothing is written."
       ],
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has not run yet, in a run or in a rehearsal.",
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only.",
       "rec": "Whether the hand-over was accepted, the scan result and the files touched."
     },
     {
