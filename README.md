@@ -247,7 +247,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, and where each design choice came from |
 
 </details>
 
@@ -263,6 +263,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are not checked.
+- The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 2 of its 18 rows, and none of its three headline rows.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
@@ -289,6 +290,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
+- [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 
 ## Licence

@@ -145,6 +145,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - A rehearsal runs the pipeline with fixture files in place of the two models. It is a test of the pipeline, not a design choice taken from a source, and no source is claimed for it.
 - It exists so the scan, the checks, the gate and the record can be shown to work before a model is called.
 
+## Measuring the runs
+
+- A try and its outcome are counted apart. "Each attempt at a task is a trial." ([Anthropic, demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents))
+- Speed is never shown without what went wrong. Delivery measures come as "metrics that show the throughput of software changes, and metrics that show instability of software changes." ([DORA, software delivery performance metrics](https://dora.dev/guides/dora-metrics/))
+- A mutation score keeps three kinds apart: killed, survived and not covered. "Killed means a test caught the mutation successfully." ([Pitest, basic concepts](https://pitest.org/quickstart/basic_concepts/))
+- This project's own choices, with no public source: a missing input makes a row unavailable, and nothing is estimated; the cutoff is a required argument, so the same inputs always give the same scorecard; a recorded answer is replayed only under its own policy version; silence after a merge is not a clean follow-up; a total cost needs every part, and a zero has to be stated; the follow-up window is 30 days, as a starting point.
+- How it is done here: an offline reader, `pipeline/lib/metrics.mjs`, described in [`metrics.md`](metrics.md). It reads record files and writes a scorecard. It never feeds the gate.
+
 ## Later: keys out of the agent's reach
 
 - "sensitive credentials (such as git credentials or signing keys) are never inside the sandbox with Claude Code." ([Anthropic, sandboxing](https://www.anthropic.com/engineering/claude-code-sandboxing))
