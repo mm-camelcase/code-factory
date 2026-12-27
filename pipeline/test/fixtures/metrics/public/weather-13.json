@@ -1,0 +1,115 @@
+{
+  "record_version": 2,
+  "run": {
+    "id": 52102999997,
+    "attempt": 1,
+    "url": "https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52102999997"
+  },
+  "repo": "mm-camelcase/weather-bridge-mcp",
+  "mode": "practice mode",
+  "rehearsal": false,
+  "factory_commit": "bd7b69a9cfd5a81fd62b34817e4f7fadb2e692ea",
+  "task": {
+    "issue": 13,
+    "url": "https://github.com/mm-camelcase/weather-bridge-mcp/issues/13"
+  },
+  "tries": [
+    {
+      "try": 1,
+      "agent": {
+        "hand_over_version": 1,
+        "place": "github-hosted",
+        "base_commit": "b408ba5c7bac5e9fb13c3623a231298dc3aa488a",
+        "mode": "model",
+        "finished": true,
+        "exit_code": 0,
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "turns": 7,
+        "spent_usd": 0.0342,
+        "stopped_because": "completed",
+        "tool_calls_denied": 0,
+        "limits": {
+          "max_turns": 40,
+          "cap_usd": 2,
+          "cli_version": "2.1.352"
+        }
+      },
+      "apply": {
+        "hand_over": {
+          "version": 1,
+          "place": "github-hosted",
+          "accepted": true,
+          "problems": []
+        },
+        "changed_files": [
+          "src/test/java/com/example/weatherbridgemcp/exception/GlobalExceptionHandlerTest.java"
+        ],
+        "lines": {
+          "added": 39,
+          "removed": 0
+        },
+        "scan": {
+          "key_found": false,
+          "findings": 0,
+          "rules": []
+        },
+        "head_commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9",
+        "pull_request": 14
+      },
+      "checks": {
+        "passed": true,
+        "exit_code": 0
+      },
+      "review": {
+        "verdict": "approve",
+        "commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9",
+        "mode": "model",
+        "model": "gpt-6.3-astra"
+      },
+      "gate": {
+        "facts": {
+          "tries": 1,
+          "head_commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9",
+          "changed_files": [
+            "src/test/java/com/example/weatherbridgemcp/exception/GlobalExceptionHandlerTest.java"
+          ],
+          "scan": {
+            "key_found": false
+          },
+          "checks": {
+            "passed": true
+          },
+          "review": {
+            "verdict": "approve",
+            "commit": "e08ff87c693e469b699a128319bd9d4ddcae78d9"
+          },
+          "settings": {
+            "tiers": {
+              "low": [
+                "src/test/**",
+                "README.md",
+                "CHANGELOG.md",
+                "CONTRIBUTING.md"
+              ]
+            }
+          }
+        },
+        "decision": {
+          "result": "would_merge",
+          "reason": "low_risk_all_clear",
+          "tier": "low",
+          "policy_version": "0.3.0"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "result": "would_merge",
+    "reason": "low_risk_all_clear",
+    "tier": "low",
+    "policy_version": "0.3.0"
+  },
+  "pull_request": 14
+}

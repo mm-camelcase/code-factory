@@ -1,0 +1,83 @@
+{
+  "record_version": 2,
+  "run": {
+    "id": 1005,
+    "attempt": 1,
+    "url": "https://example.test/example/service/actions/runs/1005"
+  },
+  "repo": "example/service",
+  "mode": "practice mode",
+  "rehearsal": false,
+  "factory_commit": "fcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfc",
+  "task": {
+    "issue": 47,
+    "url": "https://example.test/example/service/issues/47"
+  },
+  "tries": [
+    {
+      "try": 1,
+      "agent": {
+        "hand_over_version": 1,
+        "place": "github-hosted",
+        "base_commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+        "mode": "model",
+        "finished": true,
+        "exit_code": 0,
+        "models": [
+          "example-author-model"
+        ],
+        "turns": 40,
+        "spent_usd": 0.03,
+        "stopped_because": "",
+        "tool_calls_denied": 0,
+        "limits": {
+          "max_turns": 40,
+          "cap_usd": 2,
+          "cli_version": "0.0.0"
+        }
+      },
+      "apply": {
+        "hand_over": {
+          "version": 1,
+          "place": "github-hosted",
+          "accepted": true,
+          "problems": []
+        },
+        "changed_files": [
+          "src/config.py"
+        ],
+        "lines": {
+          "added": 12,
+          "removed": 0
+        },
+        "scan": {
+          "key_found": true,
+          "findings": 1,
+          "rules": [
+            "made-up-key"
+          ]
+        },
+        "head_commit": null,
+        "pull_request": null
+      },
+      "checks": null,
+      "review": null,
+      "gate": {
+        "facts": null,
+        "decision": {
+          "result": "refused",
+          "reason": "key_in_change",
+          "tier": "low",
+          "policy_version": "0.3.0"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "result": "refused",
+    "reason": "key_in_change",
+    "tier": "low",
+    "policy_version": "0.3.0"
+  },
+  "pull_request": null
+}

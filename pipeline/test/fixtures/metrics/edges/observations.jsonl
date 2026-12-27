@@ -1,0 +1,9 @@
+{"metrics_version":1,"event_id":"in-7","kind":"intake","at":"2026-11-20T09:00:00Z","repo":"example/library","issue":7,"source":"owner","value":{"eligible":true,"criteria_version":"1","issue_created_at":"2026-11-20T08:00:00Z"}}
+{"metrics_version":1,"event_id":"in-8","kind":"intake","at":"2026-11-21T09:00:00Z","repo":"example/library","issue":8,"source":"owner","value":{"eligible":true,"criteria_version":"1","issue_created_at":"2026-11-21T08:00:00Z"}}
+{"metrics_version":1,"event_id":"delivery-library","kind":"repo_delivery","at":"2026-11-01T00:00:00Z","repo":"example/library","source":"owner","value":{"production":false}}
+{"metrics_version":1,"event_id":"ac-7","kind":"change_accepted","at":"2026-11-20T12:00:00Z","repo":"example/library","issue":7,"commit":"e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1","source":"owner","value":{"accepted":false}}
+{"metrics_version":1,"event_id":"mg-8","kind":"merged","at":"2026-12-01T09:00:00Z","repo":"example/library","issue":8,"commit":"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2","source":"owner","value":{"pull_request":10,"merge_commit":"9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e"}}
+{"metrics_version":1,"event_id":"hm-7","kind":"human_minutes","at":"2026-11-20T12:00:00Z","repo":"example/library","issue":7,"source":"owner","value":{"minutes":0,"activity":null}}
+{"metrics_version":1,"event_id":"hm-8","kind":"human_minutes","at":"2026-12-01T09:00:00Z","repo":"example/library","issue":8,"source":"owner","value":{"minutes":0,"activity":null}}
+{"metrics_version":1,"event_id":"co-7","kind":"cost","at":"2026-11-30T00:00:00Z","repo":"example/library","issue":7,"source":"owner","value":{"usd":{"reviewer":null,"runner":0.01,"infrastructure":0,"repair":0}}}
+{"metrics_version":1,"event_id":"co-8","kind":"cost","at":"2026-11-30T00:00:00Z","repo":"example/library","issue":8,"source":"owner","value":{"usd":{"reviewer":0.01,"runner":0.01,"infrastructure":0,"repair":0}}}

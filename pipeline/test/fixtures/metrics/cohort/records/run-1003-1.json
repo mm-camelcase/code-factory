@@ -1,0 +1,118 @@
+{
+  "record_version": 2,
+  "run": {
+    "id": 1003,
+    "attempt": 1,
+    "url": "https://example.test/example/service/actions/runs/1003"
+  },
+  "repo": "example/service",
+  "mode": "practice mode",
+  "rehearsal": false,
+  "started_by": "MARKER-ACCOUNT-NAME",
+  "factory_commit": "fcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfc",
+  "task": {
+    "issue": 44,
+    "title": "MARKER-ISSUE-TITLE",
+    "url": "https://example.test/example/service/issues/44"
+  },
+  "tries": [
+    {
+      "try": 1,
+      "agent": {
+        "hand_over_version": 1,
+        "place": "github-hosted",
+        "base_commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+        "mode": "model",
+        "finished": true,
+        "exit_code": 0,
+        "models": [
+          "example-author-model"
+        ],
+        "turns": 9,
+        "spent_usd": 0.08,
+        "stopped_because": "completed",
+        "tool_calls_denied": 0,
+        "limits": {
+          "max_turns": 40,
+          "cap_usd": 2,
+          "cli_version": "0.0.0"
+        },
+        "summary": "MARKER-AGENT-SUMMARY"
+      },
+      "apply": {
+        "hand_over": {
+          "version": 1,
+          "place": "github-hosted",
+          "accepted": true,
+          "problems": []
+        },
+        "changed_files": [
+          "src/report.py"
+        ],
+        "lines": {
+          "added": 12,
+          "removed": 0
+        },
+        "scan": {
+          "key_found": false,
+          "findings": 0,
+          "rules": []
+        },
+        "head_commit": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+        "pull_request": 103
+      },
+      "checks": {
+        "passed": true,
+        "exit_code": 0
+      },
+      "review": {
+        "verdict": "approve",
+        "commit": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+        "mode": "model",
+        "model": "example-reviewer-model",
+        "summary": "MARKER-REVIEW-PROSE",
+        "note": "MARKER-REVIEW-NOTE"
+      },
+      "gate": {
+        "facts": {
+          "tries": 1,
+          "head_commit": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+          "changed_files": [
+            "src/report.py"
+          ],
+          "scan": {
+            "key_found": false
+          },
+          "checks": {
+            "passed": true
+          },
+          "review": {
+            "verdict": "approve",
+            "commit": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+          },
+          "settings": {
+            "tiers": {
+              "low": [
+                "src/**",
+                "README.md"
+              ]
+            }
+          }
+        },
+        "decision": {
+          "result": "would_merge",
+          "reason": "low_risk_all_clear",
+          "tier": "low",
+          "policy_version": "0.3.0"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "result": "would_merge",
+    "reason": "low_risk_all_clear",
+    "tier": "low",
+    "policy_version": "0.3.0"
+  },
+  "pull_request": 103
+}

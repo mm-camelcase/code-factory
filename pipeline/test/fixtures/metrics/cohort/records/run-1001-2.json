@@ -1,0 +1,93 @@
+{
+  "record_version": 2,
+  "run": {
+    "id": 1001,
+    "attempt": 2,
+    "url": "https://example.test/example/service/actions/runs/1001"
+  },
+  "repo": "example/service",
+  "mode": "practice mode",
+  "rehearsal": false,
+  "factory_commit": "fcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfcfc",
+  "task": {
+    "issue": 42,
+    "url": "https://example.test/example/service/issues/42"
+  },
+  "tries": [
+    {
+      "try": 1,
+      "agent": {
+        "hand_over_version": 1,
+        "place": "github-hosted",
+        "base_commit": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+        "mode": "model",
+        "finished": false,
+        "exit_code": 1,
+        "models": [
+          "example-author-model"
+        ],
+        "turns": 40,
+        "spent_usd": 0.05,
+        "stopped_because": "error_max_turns",
+        "tool_calls_denied": 0,
+        "limits": {
+          "max_turns": 40,
+          "cap_usd": 2,
+          "cli_version": "0.0.0"
+        }
+      },
+      "apply": {
+        "hand_over": {
+          "version": 1,
+          "place": "github-hosted",
+          "accepted": true,
+          "problems": []
+        },
+        "changed_files": [],
+        "lines": {
+          "added": 0,
+          "removed": 0
+        },
+        "scan": {
+          "key_found": false,
+          "findings": 0,
+          "rules": []
+        },
+        "head_commit": null,
+        "pull_request": null
+      },
+      "checks": null,
+      "review": null,
+      "gate": {
+        "facts": {
+          "tries": 1,
+          "changed_files": [],
+          "scan": {
+            "key_found": false
+          },
+          "settings": {
+            "tiers": {
+              "low": [
+                "src/**",
+                "README.md"
+              ]
+            }
+          }
+        },
+        "decision": {
+          "result": "needs_person",
+          "reason": "no_change",
+          "tier": "high",
+          "policy_version": "0.3.0"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "result": "needs_person",
+    "reason": "no_change",
+    "tier": "high",
+    "policy_version": "0.3.0"
+  },
+  "pull_request": null
+}
