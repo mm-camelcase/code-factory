@@ -13,7 +13,9 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer
 
 const files = parseRawDiff(git("diff", "--cached", "--raw", "-z", "--no-renames")).map((file) => file.path);
 const lines = countLines(git("diff", "--cached", "--numstat", "--no-renames"));
-const added = addedLines(git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames"));
+// "--text": a change can carry a .gitattributes line that tells git to treat a file as binary.
+// Git would then leave that file's lines out, and the scan would never see them.
+const added = addedLines(git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", "--text"));
 
 writeJson(join(out, "changed-files.json"), { files, lines });
 writeText(linesFile || join(out, "added-lines.txt"), `${added}\n`);

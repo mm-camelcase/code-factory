@@ -388,6 +388,20 @@ test("the added lines of a change are written outside the folder the apply job u
   assert.ok(readFileSync(join(dir, "added-lines.txt"), "utf8").includes(MARKER));
 });
 
+test("a line in the change cannot keep a file's added lines from the apply job's scan", () => {
+  const dir = mkdtempSync(join(tmpdir(), "factory-lines-"));
+  const repo = join(dir, "repo");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "--quiet"], { cwd: repo });
+  // The change tells git to treat its own file as binary. Git would then leave that file's lines out of a diff.
+  writeFileSync(join(repo, ".gitattributes"), "notes.txt -diff\n");
+  writeFileSync(join(repo, "notes.txt"), `first line\n${MARKER}\n`);
+  execFileSync("git", ["add", "--all"], { cwd: repo });
+  const ran = node("change.mjs", ["--out", join(dir, "apply"), "--lines", join(dir, "added-lines.txt")], repo);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.ok(readFileSync(join(dir, "added-lines.txt"), "utf8").includes(MARKER), "the hidden file's lines did not reach the scan");
+});
+
 // The workflow cannot be run here. These read it as text and hold on to what this change depends on.
 const workflow = readFileSync(join(root, ".github", "workflows", "try.yml"), "utf8");
 // The steps of one job, as text, without the comments above jobs and steps. A job starts at "  <name>:" and a step at "      - ".

@@ -262,6 +262,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - Both scans for keys use the scanner's built-in rules. A repo's own scanner settings and allow comments are ignored, so a false alarm ends the run.
 - The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has not run yet, in a run or in a rehearsal. Nor has the second scan in its new form, started outside the repo folder.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
+- The reviewer's diff and the list of files still follow what a change tells Git. A `.gitattributes` line can make the reviewer see a file as binary, and a submodule setting can leave a submodule out of the list. The scans for keys do not follow either.
 - No machine has a network firewall. The agent has no tool that reaches the network, but the machine it runs on can.
 - The agent job holds one model key with a spending cap. Keeping keys out of the agent's reach comes with a later sandbox stage.
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
