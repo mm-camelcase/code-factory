@@ -15,7 +15,7 @@ A small pipeline that lets a coding agent fix one issue at a time in the owner's
 - Allowed direction: `.github/workflows/` -> `pipeline/bin/` -> `pipeline/lib/`. `pipeline/lib/` never imports from `pipeline/bin/`.
 - `policy/` is Rego. It reads only the facts it is given.
 - `scripts/build.mjs` reads `factory/*.json` and `policy/`, and writes `docs/data.js`, `docs/flow-*.svg` and the two generated README tables. `docs/index.html` reads `docs/data.js` and holds no facts of its own.
-- Checked by: nothing yet. No test enforces these directions.
+- Checked by: `pipeline/test/layering.test.mjs`, for one direction only. It fails if a `.mjs` file under `pipeline/lib/` imports or re-exports a file under `pipeline/bin/` by a relative path written as a string (`import ... from`, `import "..."`, `export ... from`, `import("...")`). The file lists what it does not cover, such as `import(name)` and `require`. No test checks the workflow -> `pipeline/bin/` direction, or the `policy/` and `scripts/build.mjs` lines above.
 
 ## Rules
 

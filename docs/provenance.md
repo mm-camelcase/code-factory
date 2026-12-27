@@ -114,6 +114,8 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 ## A short map file for agents
 
 - "give Codex a map, not a 1,000-page instruction manual." ([OpenAI, harness engineering](https://openai.com/index/harness-engineering/))
+- A rule in the map that must hold is a test, not a sentence. "we enforce these rules with custom linters and structural tests" (same post)
+- How it is done here: one test, `pipeline/test/layering.test.mjs`, fails when a file under `pipeline/lib/` imports from `pipeline/bin/`. It is two regular expressions, not a parser, and it lists what it does not cover. The other directions in `AGENTS.md` are not checked by a test.
 
 ## Designed to be installed in other repos, at a pinned version
 
