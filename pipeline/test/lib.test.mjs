@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { agentResult, rehearsalResult } from "../lib/agent.mjs";
 import { addedLines, countLines, parseRawDiff } from "../lib/change.mjs";
+import { checkEvidence } from "../lib/checks.mjs";
 import { feedbackFor, LABELS, readDecision, RESULTS } from "../lib/decision.mjs";
 import { gateFacts } from "../lib/facts.mjs";
 import { checkHandOver, HAND_OVER_VERSION, stamp } from "../lib/handover.mjs";
@@ -315,7 +316,7 @@ test("the record keeps every gate answer and ends with the last one", () => {
 
 test("the record says where the agent ran and whether its hand-over was accepted", () => {
   const record = buildRecord({ run, repo: "o/r", startedBy: "owner", factoryCommit: "f00", task, tries });
-  assert.equal(record.record_version, 3);
+  assert.equal(record.record_version, 4);
   assert.equal(record.tries[0].agent.place, "github-hosted");
   assert.equal(record.tries[0].apply.hand_over.accepted, true);
   assert.equal(record.tries[1].apply.hand_over, null);
@@ -331,10 +332,15 @@ test("a try that never started is left out, and a run with no answer says so", (
 });
 
 test("the gate's comment states the answer, the facts and the mode", () => {
-  const comment = gateComment({ tryNumber: 2, decision: decisionTwo, facts: { changed_files: ["src/a"], scan: { key_found: false }, head_commit: "c2c2c2c2c2" }, checks: { passed: true }, review: tries[1].review, agent: tries[1].agent });
+  const tested = "c2".repeat(20);
+  const evidence = checkEvidence({ checks: { passed: true }, jobResult: "success", testedCommit: tested, headCommit: tested, pullRequest: "12", serverUrl: "https://example.test", repo: "o/r", decidedAt: "2026-12-27T12:04:48Z" });
+  const comment = gateComment({ tryNumber: 2, decision: decisionTwo, facts: { changed_files: ["src/a"], scan: { key_found: false }, head_commit: tested }, evidence, review: tries[1].review, agent: tries[1].agent });
   assert.match(comment, /### Policy gate: would merge/);
   assert.match(comment, /Reason: low risk all clear\. Try 2 of 2\. Policy 0\.2\.0\./);
+  assert.match(comment, /\| Factory check command \| passed, for commit `c2c2c2c` \|/);
   assert.match(comment, /\| Reviewer \| approve, for commit `c2` \(model-r\) \|/);
+  assert.match(comment, /\| Pull request head when the gate decided \| `c2c2c2c` \|/);
+  assert.doesNotMatch(comment, /The repo's own checks/);
   assert.match(comment, /Practice mode/);
   assert.doesNotMatch(comment, /rehearsal/);
 });

@@ -140,6 +140,16 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - So the factory runs the target repo's check command itself, in a job with a read-only token and no keys.
 - Installing needs one setting, because "when you create a new repository in your personal account, workflows are not allowed to create or approve pull requests." ([GitHub, Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository))
 
+## The gate's comment says which check ran and which commit it covered
+
+- A result is shown with the evidence of what ran. Codex "provides verifiable evidence of its actions through citations of terminal logs and test outputs". ([OpenAI, introducing Codex](https://openai.com/index/introducing-codex/))
+- The factory's check command is not the target repo's own CI, and the two can differ. When a workflow opens or updates a pull request with its own token, "the resulting `pull_request` event creates workflow runs in an approval-required state." The pull request shows a banner, and "a user with write access to the repository can start the runs by selecting Approve workflows to run." ([GitHub, triggering a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow))
+- Seen on the second public run, on 27 December 2026: the factory's check command passed, and GitHub's API gave the repo's own CI run on the same pull request the conclusion `action_required`. ([the CI run](https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52105599938))
+- How it is done here: the checks job notes the commit it checked out before the check command runs. The gate shows that commit next to the pull request's head, which it reads from GitHub when it decides, and puts a date and a time on its answer. Its comment links to the pull request's checks page. The gate never reads the repo's own CI. The record keeps the same for each try under `check_evidence`, with one entry for each check. Today there is one check.
+- Partial support: the OpenAI source is about evidence of what an agent did. It does not describe this comment or this record.
+- This project's own choices, with no public source: a commit that is not a full commit id is shown as unknown; a missing result file is never a pass, and reads "no result", or "not run" when GitHub says the job was skipped; a record without the new fields reads as unknown; and no rule reads the tested commit.
+- Both pages were read on 27 December 2026, for exact wording, not in full.
+
 ## The pipeline does not depend on where the agent ran
 
 - The hand-over is a patch, and the judge applies it for itself: "SWE-bench evaluates models by applying their generated patches to real-world repositories and running the repository's tests". ([SWE-bench, evaluation guide](https://swebench.com/SWE-bench/guides/evaluation/))

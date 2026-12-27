@@ -1,10 +1,14 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
+import { readCheckEvidence } from "./checks.mjs";
+
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
 // (gate.facts.changes_from_base) and the target repo's add-only list, when it has one.
-export const RECORD_VERSION = 3;
+// Version 4 added what is known about the checks the factory ran (check_evidence): each one's name,
+// where its result came from, the commit it tested, when it ran and how it ended.
+export const RECORD_VERSION = 4;
 
 // `tries` holds one entry per try, each with whatever that try's steps left behind.
 export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }) {
@@ -41,6 +45,7 @@ function shapeTry(entry) {
         }
       : null,
     checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
+    check_evidence: entry.check_evidence ? readCheckEvidence(entry.check_evidence) : null,
     review: entry.review
       ? {
           verdict: entry.review.verdict,

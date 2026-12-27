@@ -368,8 +368,10 @@ jobs:
           path: ${{ runner.temp }}/apply
 
   # Runs code the agent wrote, so it gets a read-only token and no keys.
+  # This is the factory's check command: the one command from the target repo's settings file.
+  # It is not the target repo's own CI. GitHub starts or holds that separately, and nothing here reads it.
   checks:
-    name: The repo's own checks
+    name: Factory check command
     needs: apply
     if: ${{ !cancelled() && needs.apply.outputs.head_commit != '' }}
     runs-on: ubuntu-latest
@@ -378,12 +380,19 @@ jobs:
       contents: read
     outputs:
       passed: ${{ steps.run.outputs.passed }}
+      tested_commit: ${{ steps.commit.outputs.sha }}
     steps:
       - name: Check out the new commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.apply.outputs.head_commit }}
           persist-credentials: false
+
+      # The commit this job tests. It is read here, before any code from the change has run,
+      # so the check command cannot alter what is noted. The gate's comment and the record show it.
+      - name: Note the commit that was checked out
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install Java
         if: ${{ inputs.checks_java != '' }}
@@ -404,17 +413,20 @@ jobs:
           CHECKS_RUN: ${{ inputs.checks_run }}
         run: |
           mkdir -p "$RUNNER_TEMP/checks"
+          started="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
           set +e
           env --unset=GITHUB_OUTPUT --unset=GITHUB_ENV --unset=GITHUB_PATH --unset=GITHUB_STATE --unset=GITHUB_STEP_SUMMARY \
             bash -eo pipefail -c "$CHECKS_RUN" > "$RUNNER_TEMP/checks.log" 2>&1
           code=$?
           set -e
+          finished="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
           tail --lines=80 "$RUNNER_TEMP/checks.log"
           passed=false
           if [ "$code" -eq 0 ]; then passed=true; fi
           tail --bytes=6000 "$RUNNER_TEMP/checks.log" > "$RUNNER_TEMP/checks-tail.txt"
           jq --null-input --argjson passed "$passed" --argjson code "$code" --rawfile log "$RUNNER_TEMP/checks-tail.txt" \
-            '{passed: $passed, exit_code: $code, log_tail: $log}' > "$RUNNER_TEMP/checks/checks.json"
+            --arg started "$started" --arg finished "$finished" \
+            '{passed: $passed, exit_code: $code, started_at: $started, finished_at: $finished, log_tail: $log}' > "$RUNNER_TEMP/checks/checks.json"
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "The checks ${passed/true/passed}" | sed 's/false$/failed/'
 
@@ -564,6 +576,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
           PR: ${{ needs.apply.outputs.pr_number || inputs.pr_number }}
+          CHECKS_JOB: ${{ needs.checks.result }}
+          TESTED_COMMIT: ${{ needs.checks.outputs.tested_commit }}
         run: |
           # The head commit is read from GitHub now, not passed along, so a push made
           # after the review shows up as a review for an older commit.
@@ -571,8 +585,11 @@ jobs:
           if [ -n "$PR" ]; then
             head="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
           fi
+          # The commit the check command tested comes from the checks job, which noted it before the command ran.
+          # It is shown next to the head read above. The policy does not read it.
           node "$FACTORY/pipeline/bin/gate.mjs" --try "$TRY" --in "$RUNNER_TEMP/steps" \
-            --policy "$FACTORY/policy" --head "$head" --out "$RUNNER_TEMP/steps/gate"
+            --policy "$FACTORY/policy" --head "$head" --out "$RUNNER_TEMP/steps/gate" \
+            --pr "$PR" --checks-job "$CHECKS_JOB" --tested-commit "$TESTED_COMMIT"
 
       - name: Label and comment, nothing more
         env:
