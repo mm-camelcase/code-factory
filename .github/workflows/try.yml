@@ -271,13 +271,18 @@ jobs:
           name: factory-change-${{ inputs.try }}
           path: ${{ runner.temp }}/change
 
+      # Two results. "accepted": the hand-over fits the contract, so its change is applied here and scanned.
+      # "complete": it was accepted, it says the agent run finished, and the agent's job ended normally.
+      # Only complete work is written to the branch and the pull request.
       - name: Check the hand-over against the contract
         id: handover
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
+          AGENT_JOB: ${{ needs.agent.result }}
         run: |
           node "$FACTORY/pipeline/bin/handover.mjs" --result "$RUNNER_TEMP/change/agent.json" \
             --base "$(git rev-parse HEAD)" --places "$FACTORY/factory/places.json" \
+            --agent-job "$AGENT_JOB" --completion "$RUNNER_TEMP/apply/completion.json" \
             --out "$RUNNER_TEMP/apply/hand-over.json"
 
       - name: Apply it to this machine's copy only
@@ -320,9 +325,10 @@ jobs:
           node "$FACTORY/pipeline/bin/scan.mjs" "$RUNNER_TEMP/gitleaks-report.json" "$RUNNER_TEMP/apply/scan.json" "$EARLY_SCREEN"
           rm --force "$RUNNER_TEMP/added-lines.txt"
 
+      # An accepted hand-over from an agent run that did not finish is scanned above, and is never written.
       - name: Write the branch and the pull request
         id: write
-        if: ${{ steps.change.outputs.applied == 'true' && steps.scan.outputs.key_found == 'false' }}
+        if: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.scan.outputs.key_found == 'false' }}
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           GH_TOKEN: ${{ github.token }}
@@ -564,6 +570,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
           PR: ${{ needs.apply.outputs.pr_number || inputs.pr_number }}
+          AGENT_JOB: ${{ needs.agent.result }}
         run: |
           # The head commit is read from GitHub now, not passed along, so a push made
           # after the review shows up as a review for an older commit.
@@ -572,7 +579,7 @@ jobs:
             head="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
           fi
           node "$FACTORY/pipeline/bin/gate.mjs" --try "$TRY" --in "$RUNNER_TEMP/steps" \
-            --policy "$FACTORY/policy" --head "$head" --out "$RUNNER_TEMP/steps/gate"
+            --policy "$FACTORY/policy" --head "$head" --agent-job "$AGENT_JOB" --out "$RUNNER_TEMP/steps/gate"
 
       - name: Label and comment, nothing more
         env:

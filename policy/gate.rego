@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.4.0"
+policy_version := "0.5.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -23,6 +23,8 @@ decision := answer("refused", "key_in_change") if {
 	input.scan.key_found == true
 } else := answer("needs_person", "scan_result_missing") if {
 	not scan_is_clean
+} else := answer("needs_person", reason) if {
+	reason := agent_step_stop
 } else := answer("needs_person", "no_change") if {
 	count(input.changed_files) == 0
 } else := answer("needs_person", "higher_risk_tier") if {
@@ -51,6 +53,36 @@ decision := answer("refused", "key_in_change") if {
 scan_is_clean if input.scan.key_found == false
 
 tries_are_valid if input.tries in {1, 2}
+
+# METADATA
+# title: Why the agent step stops a run
+# description: >-
+#   Three facts, kept apart: how the agent's job ended, whether its hand-over passed
+#   the check, and whether the hand-over says the run finished. One never stands in
+#   for another. The job comes first: work from a job that did not end normally is
+#   interrupted work, whatever it handed over. Neither reason is ever retried.
+agent_step_stop := "agent_run_interrupted" if {
+	agent_step_is_on_record
+	not agent_job_succeeded
+} else := "hand_over_not_accepted" if {
+	agent_step_is_on_record
+	not hand_over_accepted
+} else := "agent_run_interrupted" if {
+	agent_step_is_on_record
+	not agent_run_finished
+}
+
+# From 0.5.0 the pipeline says how the agent step ended on every run, in `input.agent`.
+# Facts with no such block were written before that. They say nothing about it either way,
+# so nothing is read into them: the rule above is skipped and the older rules answer as before.
+# Once the block is there, in any form, each fact in it has to be present and exactly right.
+agent_step_is_on_record if "agent" in object.keys(input)
+
+agent_job_succeeded if input.agent.job == "success"
+
+hand_over_accepted if input.agent.hand_over_accepted == true
+
+agent_run_finished if input.agent.finished == true
 
 checks_passed if input.checks.passed == true
 

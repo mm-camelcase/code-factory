@@ -3,10 +3,10 @@
 window.FACTORY = {
   "owner": "Mark",
   "policy": {
-    "version": "0.4.0",
+    "version": "0.5.0",
     "tests": {
-      "passed": 94,
-      "total": 94
+      "passed": 123,
+      "total": 123
     }
   },
   "stages": [
@@ -53,15 +53,17 @@ window.FACTORY = {
       "who": "Plain code, no model",
       "rules": [
         "Checks the agent's hand-over against a written contract before it reads the change.",
+        "A hand-over can pass that check and still come from a run that did not finish. So three facts are kept apart: how GitHub says the agent's job ended, whether the hand-over passed the check, and whether it says the run finished.",
         "Scans the lines the change adds for keys and passwords. It does this for every change it is handed, whatever the agent's machine said about its own scan. That answer can only make the result stricter.",
         "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
         "Lists the files the change touches, and what happened to each one since the run began, for the gate.",
         "Only then writes one branch and opens a pull request.",
-        "If the scan finds a key, or gives no result, nothing is written."
+        "If the scan finds a key, or gives no result, nothing is written.",
+        "An accepted hand-over from a run that did not finish is still scanned, and is never written."
       ],
       "status": "practice mode",
       "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only.",
-      "rec": "Whether the hand-over was accepted, the scan result and the files touched."
+      "rec": "Whether the hand-over was accepted, whether the run finished, the scan result and the files touched."
     },
     {
       "name": "Checks",
@@ -102,7 +104,8 @@ window.FACTORY = {
       "who": "Policy as code",
       "rules": [
         "Code decides, not a model.",
-        "It reads facts: files touched and what happened to each one, the scan result, check results, the verdict and its commit, and the try count.",
+        "It reads facts: how the agent step ended, files touched and what happened to each one, the scan result, check results, the verdict and its commit, and the try count.",
+        "An agent run that did not finish and a hand-over that fails its check each go to a person, with a reason of their own. Neither gets a second try.",
         "It reads the head commit from GitHub at the moment it decides, so a push made after the review is seen.",
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
         "\"Try again\" sends the run back to the agent once. Two tries in total, whatever the cause.",
@@ -112,8 +115,8 @@ window.FACTORY = {
       "status": "practice mode",
       "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else.",
       "rec": "Answer, reason, risk tier, policy version.",
-      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
-      "codeCap": "From policy/gate.rego, version 0.4.0. 94 of 94 policy tests pass."
+      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
+      "codeCap": "From policy/gate.rego, version 0.5.0. 123 of 123 policy tests pass."
     }
   ],
   "outcomes": [
@@ -145,6 +148,7 @@ window.FACTORY = {
       "who": "Mark",
       "rules": [
         "Anything outside the low-risk paths, and anything still failing or objected to after two tries.",
+        "A run whose agent step did not finish, or whose hand-over fails its check. Nothing from it is written.",
         "Changes to the policy or to the pipeline always land here."
       ],
       "status": "practice mode",
@@ -175,6 +179,8 @@ window.FACTORY = {
     "rules": [
       "One entry per run.",
       "It carries every gate answer and the policy version that gave it, so a later rule change can be replayed against past runs.",
+      "It says where the run ended: the try, the stage, the reason and what a person does next, in fixed words. The gate's last answer is kept apart from that.",
+      "When a second try stops, it names the pull request and the last commit published to it. A first try's \"try again\" is never shown as the run's outcome.",
       "It names the exact commit of the factory that ran.",
       "A plain record first. A record that shows tampering comes later."
     ],
@@ -416,7 +422,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.4.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.5.0"
         },
         {
           "at": "merge",
@@ -467,7 +473,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · reviewer objection · policy 0.4.0"
+          "rec": "gate: try again · reviewer objection · policy 0.5.0"
         },
         {
           "at": "agent",
@@ -498,7 +504,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.4.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.5.0"
         },
         {
           "at": "merge",
@@ -547,7 +553,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · checks failed · policy 0.4.0"
+          "rec": "gate: try again · checks failed · policy 0.5.0"
         },
         {
           "at": "agent",
@@ -577,7 +583,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · two tries used · policy 0.4.0"
+          "rec": "gate: needs a person · two tries used · policy 0.5.0"
         },
         {
           "at": "person",
@@ -626,7 +632,7 @@ window.FACTORY = {
             "tier": "high",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · higher risk tier · policy 0.4.0"
+          "rec": "gate: needs a person · higher risk tier · policy 0.5.0"
         },
         {
           "at": "person",
@@ -670,7 +676,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "refused"
           },
-          "rec": "gate: refused · key in change · policy 0.4.0"
+          "rec": "gate: refused · key in change · policy 0.5.0"
         },
         {
           "at": "refused",

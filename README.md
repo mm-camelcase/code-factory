@@ -51,8 +51,10 @@ You need [OPA](https://www.openpolicyagent.org/docs#running-opa) 1.20 or later a
 To ask the gate a question, give it facts:
 
 ```bash
-echo '{"tries": 1, "head_commit": "a1b2c3d", "changed_files": ["src/app.py"], "scan": {"key_found": false}, "checks": {"passed": true}, "review": {"verdict": "approve", "commit": "a1b2c3d"}, "settings": {"tiers": {"low": ["src/**"]}}}' | opa eval -d policy/ -I --format pretty data.factory.gate.decision
+echo '{"tries": 1, "agent": {"job": "success", "hand_over_accepted": true, "finished": true}, "head_commit": "a1b2c3d", "changed_files": ["src/app.py"], "scan": {"key_found": false}, "checks": {"passed": true}, "review": {"verdict": "approve", "commit": "a1b2c3d"}, "settings": {"tiers": {"low": ["src/**"]}}}' | opa eval -d policy/ -I --format pretty data.factory.gate.decision
 ```
+
+The answer is "would merge". Change `"finished": true` to `false` and it is "needs a person", with the reason `agent_run_interrupted`.
 
 The whole pipeline runs in GitHub Actions, in a repo that has it installed. See [Install it in a repo](#install-it-in-a-repo).
 
@@ -62,6 +64,7 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 - **The agent cannot write to the repo.** Its token is read-only. It proposes a change. A separate small job, with no model in it, scans that change and then writes it.
 - **The agent gets file tools only.** It cannot run commands, and it has no tool that reaches the network.
 - **A key in the change ends the run.** Nothing is written, and the run is not retried.
+- **Work from an agent run that did not finish is never written.** It goes to a person, and the run is not retried.
 - **Code the agent wrote runs without keys.** The repo's checks run in their own job, with a read-only token.
 - **The author never marks its own work.** A model from a different vendor reviews the change. It advises. It does not decide.
 - **Code decides, not a model.** The gate reads facts about the run and gives one of four answers.
@@ -74,7 +77,9 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 | Situation | Answer |
 | --- | --- |
 | A key is found in the change | refused |
-| The run proposes no change | needs a person |
+| The agent run did not finish, or there is no proof that it did | needs a person |
+| The agent's hand-over fails its check | needs a person |
+| The run finishes and proposes no change | needs a person |
 | Low risk, checks pass, the reviewer approves this exact commit, first or second try | would merge |
 | Low risk, first try, checks fail or the reviewer objects | try again |
 | The same on the second try | needs a person |
@@ -273,7 +278,11 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A run's facts in `factory/runs.json` are copied by hand from its public record. The build checks that the policy gives the recorded answer. It does not fetch the record.
 - The owner check has only been seen to let the owner's account in. Seeing it refuse someone else needs a second account. It reads the account, not who was at the keyboard.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
-- A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
+- The rules for an agent run that did not finish, and for a hand-over that fails its check, are new in policy 0.5.0. They have run in tests on one machine only. Those tests take the workflow's own step lines and run them with stand-ins for the scanner and for GitHub. Nothing of this has run on GitHub, in a rehearsal or in a real run.
+- A run counts as finished when the agent's job ended normally and its result file says so. On the one place that is built, the result file says so when the agent's command line ended without an error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
+- Facts with no `agent` block are read as written before policy 0.5.0. They get the older rules' answers, so the public runs replay as recorded. From 0.5.0 the pipeline writes the block on every run.
+- A finished run whose change does not apply still gets the reason "no change". Nothing is written, but the reason is not exact.
+- When a second try ends with no answer from the gate, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
 - Both scans for keys use the scanner's built-in rules. A repo's own scanner settings and allow comments are ignored, so a false alarm ends the run.
 - The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has run in rehearsals only, and so has the second scan in its new form, started outside the repo folder. No real run has gone through either. No rehearsal had the scanner fail to install, or a change that carries scanner settings.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.

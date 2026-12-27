@@ -193,6 +193,7 @@ test("known facts are passed on and unknown facts are left out", () => {
   });
   assert.deepEqual(all, {
     tries: 1,
+    agent: {},
     head_commit: "abc",
     changed_files: ["src/a"],
     scan: { key_found: false },
@@ -200,7 +201,7 @@ test("known facts are passed on and unknown facts are left out", () => {
     review: { verdict: "approve", commit: "abc" },
     settings: { tiers: { low: ["src/**"] } },
   });
-  assert.deepEqual(gateFacts({ tryNumber: 2, headCommit: "", scan: null, checks: null, review: { verdict: null }, settings: null }), { tries: 2 });
+  assert.deepEqual(gateFacts({ tryNumber: 2, headCommit: "", scan: null, checks: null, review: { verdict: null }, settings: null }), { tries: 2, agent: {} });
 });
 
 // --- decision ---
@@ -315,7 +316,7 @@ test("the record keeps every gate answer and ends with the last one", () => {
 
 test("the record says where the agent ran and whether its hand-over was accepted", () => {
   const record = buildRecord({ run, repo: "o/r", startedBy: "owner", factoryCommit: "f00", task, tries });
-  assert.equal(record.record_version, 3);
+  assert.equal(record.record_version, 4);
   assert.equal(record.tries[0].agent.place, "github-hosted");
   assert.equal(record.tries[0].apply.hand_over.accepted, true);
   assert.equal(record.tries[1].apply.hand_over, null);
