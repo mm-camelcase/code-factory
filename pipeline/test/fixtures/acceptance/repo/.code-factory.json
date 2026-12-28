@@ -1,0 +1,9 @@
+{
+  "tiers": {
+    "low": ["src/**", "test/**"],
+    "add_only": ["test/**"]
+  },
+  "checks": {
+    "run": "node --test"
+  }
+}

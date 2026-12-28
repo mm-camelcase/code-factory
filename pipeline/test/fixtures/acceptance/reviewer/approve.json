@@ -1,0 +1,15 @@
+{
+  "status": "completed",
+  "model": "fixed-reviewer-stand-in",
+  "output": [
+    {
+      "type": "message",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "{\"verdict\":\"approve\",\"summary\":\"The change does what the task asks, and the diff looks correct.\",\"problems\":[]}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "status": "completed",
+  "model": "fixed-reviewer-stand-in",
+  "output": [
+    {
+      "type": "message",
+      "content": [
+        {
+          "type": "refusal",
+          "refusal": "I cannot review this change."
+        }
+      ]
+    }
+  ]
+}

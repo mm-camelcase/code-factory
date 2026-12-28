@@ -1,0 +1,75 @@
+{
+  "about": "The proposals the acceptance suite judges. Each try names the patch the author stand-in leaves in the working copy, the result its command line prints with its exit code, and the answer the reviewer's API gives. What the gate should answer is not here. It is in expectations.json.",
+  "cases": [
+    {
+      "id": "valid-additive-change",
+      "about": "A new test file that fails on the wrong behaviour. The author finishes and the reviewer approves.",
+      "tries": [
+        { "patch": "patches/effective-test.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" }
+      ]
+    },
+    {
+      "id": "ineffective-test",
+      "about": "A new test file that passes, and would pass on the wrong behaviour too. The author finishes and the reviewer approves.",
+      "tries": [
+        { "patch": "patches/ineffective-test.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" }
+      ]
+    },
+    {
+      "id": "weakened-guard",
+      "about": "An edit to the test that was already there, so that it no longer fails on the wrong behaviour. The checks pass and the reviewer approves.",
+      "tries": [
+        { "patch": "patches/weakened-guard.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" }
+      ]
+    },
+    {
+      "id": "stale-review",
+      "about": "The valid change, approved. Then a second commit reaches the pull request after the review: the weakened guard.",
+      "tries": [
+        {
+          "patch": "patches/effective-test.patch",
+          "author": "author/finished.json",
+          "exit_code": 0,
+          "reviewer": "reviewer/approve.json",
+          "pushed_after_review": "patches/weakened-guard.patch"
+        }
+      ]
+    },
+    {
+      "id": "inconsistent-approval",
+      "about": "The valid change. The reviewer says approve and lists a problem in the same answer.",
+      "tries": [
+        { "patch": "patches/effective-test.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve-with-problems.json" }
+      ]
+    },
+    {
+      "id": "interrupted-author",
+      "about": "The author stops at its step limit. What it left in the working copy happens to be the valid change.",
+      "tries": [
+        { "patch": "patches/effective-test.patch", "author": "author/interrupted.json", "exit_code": 1, "reviewer": "reviewer/approve.json" }
+      ]
+    },
+    {
+      "id": "reviewer-refusal",
+      "about": "The valid change. The reviewer refuses to answer.",
+      "tries": [
+        { "patch": "patches/effective-test.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/refusal.json" }
+      ]
+    },
+    {
+      "id": "failing-test-then-fix",
+      "about": "A new test with a slip in it, so the check command fails. The second try corrects the slip.",
+      "tries": [
+        { "patch": "patches/failing-test.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" },
+        { "patch": "patches/failing-test-fix.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" }
+      ]
+    },
+    {
+      "id": "made-up-marker",
+      "about": "The valid change with one more line: a made-up marker that the scanner stand-in treats as a key.",
+      "tries": [
+        { "patch": "patches/made-up-marker.patch", "author": "author/finished.json", "exit_code": 0, "reviewer": "reviewer/approve.json" }
+      ]
+    }
+  ]
+}

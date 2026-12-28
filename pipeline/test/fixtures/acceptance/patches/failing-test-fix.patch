@@ -1,0 +1,9 @@
+diff --git a/test/discount-cap.test.mjs b/test/discount-cap.test.mjs
+index 227c5d3..6db840b 100644
+--- a/test/discount-cap.test.mjs
++++ b/test/discount-cap.test.mjs
+@@ -9,3 +9,3 @@ test("a discount just above 100 percent gives zero", () => {
+ test("a discount far above 100 percent gives zero", () => {
+-  assert.equal(priceAfterDiscount(2000, 10), 0);
++  assert.equal(priceAfterDiscount(2000, 1000), 0);
+ });

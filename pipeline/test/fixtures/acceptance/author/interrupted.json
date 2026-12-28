@@ -1,0 +1,7 @@
+{
+  "is_error": true,
+  "num_turns": 40,
+  "terminal_reason": "max_turns",
+  "modelUsage": { "fixed-author-stand-in": {} },
+  "result": ""
+}

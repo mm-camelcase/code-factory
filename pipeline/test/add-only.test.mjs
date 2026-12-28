@@ -180,7 +180,7 @@ test("the record keeps the facts the gate read, with what happened to each file"
       { try: 2, gate: { facts: earlier, decision } },
     ],
   });
-  assert.equal(record.record_version, 7);
+  assert.equal(record.record_version, 8);
   assert.deepEqual(record.tries[0].gate.facts, facts);
   // Facts in the form older records hold are kept as they are, with nothing added.
   assert.deepEqual(record.tries[1].gate.facts, earlier);

@@ -61,6 +61,12 @@ const isId = shaped(/^[\w.:-]{1,100}$/);
 const isCommit = shaped(/^[0-9a-f]{7,64}$/);
 const isVersion = shaped(/^[\w.+-]{1,40}$/);
 const isTime = shaped(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
+// The words the scorecard copies from a record: a plain code, such as a stage or a reason, and a model id.
+// A word in any other form is shown as "other", so a sentence or a link cannot pass as one.
+const isCode = shaped(/^[a-z0-9_]{1,64}$/);
+const isModel = shaped(/^[\w.:@[\]-]{1,100}$/);
+const code = (value) => (isCode(value) ? value : "other");
+const modelId = (value) => (isModel(value) ? value : "other");
 const FIELD_FITS = { issue: Number.isInteger, run_id: Number.isInteger, run_attempt: Number.isInteger, try: Number.isInteger, commit: isCommit };
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -68,6 +74,7 @@ const time = (text) => (isTime(text) ? Date.parse(text) : NaN);
 const sum = (list) => list.reduce((total, n) => total + n, 0);
 const round = (n, places = 4) => Number(n.toFixed(places));
 const amount = (n) => Number.isFinite(n) && n >= 0;
+const isCount = (n) => Number.isInteger(n) && n >= 0;
 const need = (...items) => items.filter(Boolean);
 const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const coverage = (observed, eligible) => (observed === 0 ? "unavailable" : observed < eligible ? "partial" : "observed");
@@ -117,12 +124,15 @@ function dedupe(items, keyOf) {
 // Version 4 adds check_evidence to each try. The reader does not read it, and still takes the
 // check command's result from checks.passed.
 // Version 5 adds how the agent step ended to the saved gate facts, and how the run ended to the record.
-// The reader reads none of these. It only hands the saved facts to the policy for the replay, so all five versions read alike.
+// The reader takes how the agent's job ended, and the record's `terminal`: the try, the stage, the reason and the next action.
 // It takes each try's own gate answer, never the record's `outcome`, whose meaning changed in version 5.
 // Version 6 adds the kinds of protected path a change met to each gate answer, and two more things to the saved facts.
 // The reader takes none of them.
-// Version 7 adds the size of the change to each try and to the saved facts. The reader does not read it.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7];
+// Version 7 adds the reviewer's token counts to each try's review. The reader takes them.
+// A field is read where it is found, whatever version the record gives. Where an older record does not hold one,
+// the value is not known. It is never read as zero, and nothing is worked out in its place.
+// Version 8 adds the size of the change to each try and to the saved facts. The reader does not read it.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -133,24 +143,49 @@ function isRecord(record) {
 // A workflow attempt is keyed by repo, run id and run attempt, and a try by that plus its number.
 export function project(record) {
   const key = `${record.repo}#${record.run.id}#${record.run.attempt}`;
+  const modes = ["model", "rehearsal"];
+  const rehearsal = record.rehearsal === true || record.tries.some((entry) => entry.agent?.mode === "rehearsal");
   const tries = record.tries.map((entry) => {
-    const { agent, gate } = entry;
+    const { agent, gate, review } = entry;
     const { result, reason, tier, policy_version: policyVersion } = gate?.decision ?? {};
+    const mode = modes.includes(agent?.mode) ? agent.mode : null;
+    // How GitHub says the agent's job ended: as the gate was told, or else as the apply job noted it.
+    const job = gate?.facts?.agent?.job ?? entry.apply?.completion?.job ?? null;
     return {
       key: `${key}#${entry.try}`,
+      number: entry.try,
+      // An author try is one where the author's model was called, or may have been. A try with no agent result
+      // that says what made it, in a run that is not a rehearsal, is one: its job may have been cut off after the
+      // model was called. A job that GitHub says was skipped did not run, so it called no model.
+      author: mode === "model" || (mode === null && !rehearsal && job !== "skipped"),
       agent: agent && {
-        mode: ["model", "rehearsal"].includes(agent.mode) ? agent.mode : null,
+        mode,
         spent_usd: amount(agent.spent_usd) ? agent.spent_usd : null,
         stopped_because: typeof agent.stopped_because === "string" ? agent.stopped_because : "",
+        models: Array.isArray(agent.models) ? [...new Set(agent.models.map(modelId))].sort() : [],
+        max_turns: isCount(agent.limits?.max_turns) ? agent.limits.max_turns : null,
+        cap_usd: amount(agent.limits?.cap_usd) ? agent.limits.cap_usd : null,
       },
+      agent_job: job === null ? null : code(job),
       head: isCommit(entry.apply?.head_commit) ? entry.apply.head_commit : null,
       checks: typeof entry.checks?.passed === "boolean" ? entry.checks.passed : null,
-      review: ["approve", "changes_requested"].includes(entry.review?.verdict) ? entry.review.verdict : null,
+      review: ["approve", "changes_requested"].includes(review?.verdict) ? review.verdict : null,
+      // Who gave the verdict, and the token counts the reviewer's API reported. A count the record does not hold is not known.
+      reviewer: review
+        ? {
+            mode: modes.includes(review.mode) ? review.mode : null,
+            model: review.model == null ? null : modelId(review.model),
+            input: isCount(review.tokens?.input) ? review.tokens.input : null,
+            output: isCount(review.tokens?.output) ? review.tokens.output : null,
+          }
+        : null,
       decision: RESULTS.includes(result) ? { result, reason: String(reason ?? ""), tier: String(tier ?? ""), policy_version: String(policyVersion ?? "") } : null,
       facts: gate?.facts ?? null,
     };
   });
-  const rehearsal = record.rehearsal === true || tries.some((entry) => entry.agent?.mode === "rehearsal");
+  // How the run ended, in the record's own words. A record from before version 5 does not say.
+  const { terminal } = record;
+  const ended = terminal && typeof terminal === "object" ? { try: Number.isInteger(terminal.try) ? terminal.try : null, stage: code(terminal.stage), reason: code(terminal.reason), next: code(terminal.next) } : null;
   return {
     key,
     repo: record.repo,
@@ -158,6 +193,7 @@ export function project(record) {
     run_attempt: record.run.attempt,
     issue: Number.isInteger(record.task?.issue) ? record.task.issue : null,
     population: rehearsal ? "rehearsal" : record.mode === "practice mode" ? "practice" : "other",
+    ended,
     tries,
   };
 }
@@ -288,6 +324,7 @@ function describe(item, events, flags) {
   };
   const merges = of("merged").sort(byTime);
   item.mergedAt = merges[0]?.at ?? null;
+  item.mergedCommits = merges.map((event) => event.commit);
   item.delivered = item.acceptedCommit !== null && merges.some((event) => event.commit === item.acceptedCommit);
   const latest = item.attempts.filter((attempt) => !attempt.blocked).at(-1);
   item.started = latest !== undefined;
@@ -325,6 +362,20 @@ function describe(item, events, flags) {
 }
 
 // ---------- the measures ----------
+
+// What an author try said it spent on its own model calls. Null when it said nothing, or is not an author try.
+function spendOf(entry) {
+  return entry.author ? entry.agent?.spent_usd ?? null : null;
+}
+
+// Which limit an author try stopped at. Only the agent's own stop reason confirms one. It is a word from the agent's
+// result, such as "completed", "max_turns" or "budget_exhausted". With no stop reason the answer is not known.
+// A job cut off at its time limit leaves no stop reason, and so does a cancelled job. Neither is counted as a limit stop.
+function limitReached(entry) {
+  const word = entry.agent?.stopped_because ?? "";
+  if (word === "") return "not_known";
+  return word.includes("max_turns") ? "turns" : word.includes("budget") ? "spend" : "none";
+}
 
 // A rate over a population of which only a part may have been measured. No measurement gives no value, never a zero.
 // `none` says why there is nothing to measure. `gap` names the evidence that the unmeasured part lacks.
@@ -527,8 +578,8 @@ function measure(issues, { cutoff, replay }) {
   const closed = merged.filter((item) => time(item.mergedAt) + FOLLOW_UP_DAYS * DAY <= time(cutoff));
   const parts = ["author", ...COST_PARTS, "human"];
   const bills = issues.map((item) => {
-    const authorTries = item.attempts.flatMap((attempt) => attempt.tries).filter((entry) => entry.agent?.mode === "model");
-    const bill = { author: [...authorTries.map((entry) => entry.agent.spent_usd), ...item.attempts.filter((attempt) => attempt.lost).map((attempt) => attempt.authorCost)] };
+    const authorTries = item.attempts.flatMap((attempt) => attempt.tries).filter((entry) => entry.author);
+    const bill = { author: [...authorTries.map(spendOf), ...item.attempts.filter((attempt) => attempt.lost).map((attempt) => attempt.authorCost)] };
     for (const part of COST_PARTS) bill[part] = item.started ? [item.costs[part]] : [];
     bill.human = [item.minutes !== null && item.hourRate !== null ? (item.minutes / 60) * item.hourRate : null];
     return bill; // for each part: the amounts wanted, null where one is not known
@@ -563,11 +614,11 @@ function measure(issues, { cutoff, replay }) {
   };
 
   // M13, M14: what the records and the starts say by themselves.
-  // The author's stop reason is a word from the agent's own result, such as "completed", "max_turns" or "budget_exhausted".
-  const authored = tries.filter((entry) => entry.agent?.mode === "model");
-  const stops = authored.map((entry) => entry.agent.stopped_because).filter((word) => word !== "");
-  const byTurns = stops.filter((word) => word.includes("max_turns")).length;
-  const bySpend = stops.filter((word) => word.includes("budget")).length;
+  // An author try with no stop reason stays in the count of tries, and is in neither part of the fraction.
+  const authored = tries.filter((entry) => entry.author);
+  const stops = authored.map(limitReached).filter((limit) => limit !== "not_known");
+  const byTurns = stops.filter((limit) => limit === "turns").length;
+  const bySpend = stops.filter((limit) => limit === "spend").length;
   rows.M13 = rate(byTurns + bySpend, stops.length, authored.length, {
     none: "no author try with a model in this scope",
     gap: "a stop reason for each author try",
@@ -631,7 +682,7 @@ function countsOf(issues) {
   const tries = attempts.flatMap((attempt) => attempt.tries);
   const tally = (values, names) => Object.fromEntries(names.map((name) => [name, values.filter((value) => value === name).length]));
   const having = (list, test) => list.filter(test).length;
-  const priced = tries.filter((entry) => entry.agent?.mode === "model" && entry.agent.spent_usd !== null);
+  const priced = tries.map(spendOf).filter((usd) => usd !== null);
   const repos = [...new Set(issues.map((item) => item.repo))].sort();
   const tiers = tries.filter((entry) => entry.decision).map((entry) => (["low", "high"].includes(entry.decision.tier) ? entry.decision.tier : "other"));
   return {
@@ -644,13 +695,128 @@ function countsOf(issues) {
       blocked_as_duplicate: having(attempts, (attempt) => attempt.blocked),
       start_observed: having(attempts, (attempt) => attempt.start),
     },
-    tries: { total: tries.length, author: having(tries, (entry) => entry.agent?.mode === "model"), rehearsal: having(tries, (entry) => entry.agent?.mode === "rehearsal") },
+    tries: { total: tries.length, author: having(tries, (entry) => entry.author), rehearsal: having(tries, (entry) => entry.agent?.mode === "rehearsal") },
     configured_checks: tally(tries.map((entry) => (entry.checks === null ? "not_run" : entry.checks ? "passed" : "failed")), ["passed", "failed", "not_run"]),
     reviews: tally(tries.map((entry) => entry.review ?? "none"), ["approve", "changes_requested", "none"]),
     gate_answers: tally(tries.map((entry) => entry.decision?.result ?? "none"), [...RESULTS, "none"]),
-    recorded_author_spend_usd: priced.length > 0 ? round(sum(priced.map((entry) => entry.agent.spent_usd))) : null,
+    recorded_author_spend_usd: priced.length > 0 ? round(sum(priced)) : null,
     author_tries_with_spend: priced.length,
     task_mix: { issues_by_repo: Object.fromEntries(repos.map((repo) => [repo, having(issues, (item) => item.repo === repo)])), answers_by_tier: tally(tiers, ["low", "high", "other"]) },
+  };
+}
+
+// Model usage for one scope, as the records hold it, with one row for each try.
+// The author's spend is what its command line reported for its own model calls. It is not the cost of delivery.
+// A token count is not a cost, and no price is applied to one here.
+// A total is null when nothing was reported. `partial` marks a total that leaves something out. A zero is a reported zero.
+function usageOf(issues) {
+  const attempts = issues.flatMap((item) => item.attempts);
+  const rows = issues.flatMap((item) => item.attempts.flatMap((attempt) => attempt.tries.map((entry) => ({ issue: item.issue, entry }))));
+  const tries = rows.map((row) => row.entry);
+  const authored = tries.filter((entry) => entry.author);
+  const priced = authored.map(spendOf).filter((usd) => usd !== null);
+  // Started, no final record: its tries and their usage are not known. A start marked as a rehearsal called no model.
+  const lost = attempts.filter((attempt) => attempt.lost && attempt.start?.rehearsal !== true).length;
+  const reviews = tries.filter((entry) => entry.reviewer?.mode === "model");
+  const counted = reviews.filter((entry) => entry.reviewer.input !== null && entry.reviewer.output !== null);
+  const distinct = (names) => [...new Set(names)].sort();
+  return {
+    author: {
+      tries: authored.length,
+      tries_with_spend: priced.length,
+      spend_usd: priced.length > 0 ? round(sum(priced)) : null,
+      partial: priced.length > 0 && (priced.length < authored.length || lost > 0),
+      starts_with_no_record: lost,
+      models: distinct(authored.flatMap((entry) => entry.agent?.models ?? [])),
+    },
+    reviewer: {
+      reviews: reviews.length,
+      reviews_with_tokens: counted.length,
+      input_tokens: counted.length > 0 ? sum(counted.map((entry) => entry.reviewer.input)) : null,
+      output_tokens: counted.length > 0 ? sum(counted.map((entry) => entry.reviewer.output)) : null,
+      partial: counted.length > 0 && counted.length < reviews.length,
+      models: distinct(reviews.map((entry) => entry.reviewer.model).filter((name) => name !== null)),
+    },
+    // A try's id is its repo, run id, run attempt and number. `author` is null when no author model was called,
+    // and `reviewer` is null when no model reviewed the try.
+    tries: rows.map(({ issue, entry }) => ({
+      try: entry.key,
+      issue,
+      author: entry.author
+        ? {
+            models: entry.agent?.models ?? [],
+            max_turns: entry.agent?.max_turns ?? null,
+            spend_cap_usd: entry.agent?.cap_usd ?? null,
+            stop_reason: entry.agent?.stopped_because ? code(entry.agent.stopped_because) : null,
+            limit_reached: limitReached(entry),
+            agent_job: entry.agent_job,
+            spend_usd: spendOf(entry),
+          }
+        : null,
+      reviewer: entry.reviewer?.mode === "model" ? { model: entry.reviewer.model, verdict: entry.review, input_tokens: entry.reviewer.input, output_tokens: entry.reviewer.output } : null,
+    })),
+  };
+}
+
+// The reasons that mark a stopped run: the agent step was interrupted, or the run's last try left no answer from the gate.
+const STOPPED = ["agent_run_interrupted", "second_try_left_no_answer", "no_gate_answer"];
+
+// How the runs of one scope ended. The stage and the reason come from the record's `terminal`, and are kept apart from
+// the last answer any gate gave. A record that does not say how its run ended is counted as such.
+// A proposal is a try whose change was written to the branch as a commit. Four things are observed of it, and none is worked out from another:
+// the gate recommended it, a merge was seen on its issue, the merged commit is another one, and the owner assessed
+// this exact commit. A merge that was not seen is not known. It is never counted as "not merged".
+function endingsOf(issues) {
+  const attempts = issues.flatMap((item) => item.attempts);
+  const runs = issues.flatMap((item) => item.attempts.filter((attempt) => attempt.record).map((attempt) => {
+    const { ended } = attempt.record;
+    const answered = attempt.tries.findLast((entry) => entry.decision);
+    const merged = item.mergedCommits.length > 0;
+    return {
+      run: attempt.key,
+      issue: item.issue,
+      tries: attempt.tries.length,
+      retried: attempt.tries.some((entry) => entry.number === 2) || ended?.try === 2, // a second try is on record, or was due
+      stopped: ended ? STOPPED.includes(ended.reason) : null,
+      ended,
+      last_gate_answer: answered ? { try: answered.number, result: answered.decision.result, reason: code(answered.decision.reason) } : null,
+      proposals: attempt.tries.filter((entry) => entry.head).map((entry) => ({
+        try: entry.key,
+        commit: entry.head,
+        gate_answer: entry.decision?.result ?? null,
+        recommended: entry.decision?.result === "would_merge",
+        merged_later: merged ? true : null,
+        commit_changed: merged ? !item.mergedCommits.includes(entry.head) : null,
+        assessed: entry.expected !== null,
+        assessed_as: entry.expected,
+      })),
+    };
+  }));
+  const tally = (words) => Object.fromEntries([...new Set(words)].sort().map((word) => [word, words.filter((one) => one === word).length]));
+  const having = (list, test) => list.filter(test).length;
+  const proposals = runs.flatMap((run) => run.proposals);
+  const told = runs.filter((run) => run.ended);
+  return {
+    runs: {
+      with_final_record: runs.length,
+      no_final_record: having(attempts, (attempt) => attempt.lost),
+      retried: having(runs, (run) => run.retried),
+      stopped: having(runs, (run) => run.stopped === true),
+      ending_not_recorded: runs.length - told.length,
+    },
+    ended_at: tally(told.map((run) => run.ended.stage)),
+    ended_because: tally(told.map((run) => run.ended.reason)),
+    last_gate_answers: Object.fromEntries([...RESULTS, "none"].map((result) => [result, having(runs, (run) => (run.last_gate_answer?.result ?? "none") === result)])),
+    proposals: {
+      total: proposals.length,
+      recommended: having(proposals, (one) => one.recommended),
+      merged_later: having(proposals, (one) => one.merged_later === true),
+      merge_not_observed: having(proposals, (one) => one.merged_later === null),
+      commit_changed: having(proposals, (one) => one.commit_changed === true),
+      assessed: having(proposals, (one) => one.assessed),
+      not_assessed: having(proposals, (one) => !one.assessed),
+    },
+    by_run: runs,
   };
 }
 
@@ -660,7 +826,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2, 3, 4, 5 or 6 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 8 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;
@@ -700,6 +866,8 @@ export function scorecard({ records = [], observations = [], replay = null, cuto
       population: POPULATIONS[population],
       cohort: COHORTS[cohort],
       counts: countsOf(groups.get(scope)),
+      usage: usageOf(groups.get(scope)),
+      endings: endingsOf(groups.get(scope)),
       headline: HEADLINE.map((id) => all.find((row) => row.id === id)),
       measures: all.filter((row) => row.id.startsWith("M")),
     };
@@ -737,6 +905,65 @@ export function scorecardMarkdown(card) {
   };
   const head = ["ID", "Measure", "Value", "Counted", "Observed", "Status", "Missing evidence", "Detail"];
   const table = (rows) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map(line)];
+  // The two tables of usage and endings. A value that is not known says so. A dash means there is nothing to show.
+  const cell = (value) => (value === null ? "not known" : value === true ? "yes" : value === false ? "no" : Array.isArray(value) ? value.join(", ") || "not known" : String(value));
+  const grid = (heads, rows) => (rows.length === 0 ? [] : ["", `| ${heads.join(" | ")} |`, `| ${heads.map(() => "---").join(" | ")} |`, ...rows.map((cells) => `| ${cells.join(" | ")} |`)]);
+  const several = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const partial = (flag) => (flag ? " The total is partial." : "");
+  const blank = (cells) => cells.map(() => "—");
+  const usageLines = ({ author, reviewer, tries }) => {
+    const spend = author.tries === 0
+      ? "no author try in this scope."
+      : author.spend_usd === null
+        ? `not known, for ${several(author.tries, "author try", "author tries")}.`
+        : `${author.spend_usd} USD, from ${author.tries_with_spend} of ${author.tries} author tries.${partial(author.partial)} This is author spend only. It is not the total cost.`;
+    const tokens = reviewer.reviews === 0
+      ? "no review by a model in this scope."
+      : reviewer.input_tokens === null
+        ? `not known, for ${several(reviewer.reviews, "review", "reviews")} by a model.`
+        : `${reviewer.input_tokens} input and ${reviewer.output_tokens} output, from ${reviewer.reviews_with_tokens} of ${reviewer.reviews} reviews by a model.${partial(reviewer.partial)}`;
+    const authorCells = (one) => [cell(one.models), cell(one.max_turns), cell(one.spend_cap_usd), cell(one.stop_reason), one.limit_reached, cell(one.agent_job), cell(one.spend_usd)];
+    const reviewerCells = (one) => [cell(one.model), one.verdict ?? "no verdict", cell(one.input_tokens), cell(one.output_tokens)];
+    const heads = ["Try", "Author models", "Turn limit", "Spend limit (USD)", "Stop reason", "Limit reached", "Agent job", "Reported spend (USD)", "Reviewer model", "Verdict", "Input tokens", "Output tokens"];
+    return [
+      "### Model usage",
+      "",
+      "Usage as the records hold it, try by try. A token count is not a cost, and no price is applied to one.",
+      "",
+      `- Reported author spend: ${spend}`,
+      ...(author.starts_with_no_record > 0 ? [`- Starts with no final record: ${author.starts_with_no_record}. Their usage is not known.`] : []),
+      ...(author.tries > 0 ? [`- Author models: ${cell(author.models)}`] : []),
+      `- Reviewer tokens: ${tokens}`,
+      ...(reviewer.reviews > 0 ? [`- Reviewer models: ${cell(reviewer.models)}`] : []),
+      ...grid(heads, tries.map((one) => [one.try, ...(one.author ? authorCells(one.author) : blank(heads.slice(1, 8))), ...(one.reviewer ? reviewerCells(one.reviewer) : blank(heads.slice(8)))])),
+    ];
+  };
+  const endingLines = ({ runs, ended_at: endedAt, ended_because: endedBecause, last_gate_answers: lastAnswers, proposals, by_run: byRun }) => {
+    const last = (answer) => (answer ? `${answer.result} (${answer.reason}), try ${answer.try}` : "none");
+    const seen = (value) => (value === null ? "not observed" : cell(value));
+    const untold = runs.with_final_record === 0 ? "no run with a final record in this scope" : "not recorded";
+    return [
+      "### How the runs ended",
+      "",
+      "The stage and the reason a run ended at come from its record. They are shown apart from the last answer the gate gave. A record from before version 5 does not say how its run ended.",
+      "",
+      `- Runs with a final record: ${runs.with_final_record}. Retried: ${runs.retried}. Stopped: ${runs.stopped}. Ending not recorded: ${runs.ending_not_recorded}. Starts with no final record: ${runs.no_final_record}.`,
+      `- Ended at: ${show(endedAt) || untold}`,
+      `- Ended because: ${show(endedBecause) || untold}`,
+      `- Last gate answers: ${show(lastAnswers)}`,
+      `- Proposals: ${proposals.total}. Recommended: ${proposals.recommended}. Merged later: ${proposals.merged_later}. No merge observed: ${proposals.merge_not_observed}. Commit changed: ${proposals.commit_changed}. Assessed: ${proposals.assessed}. Not assessed: ${proposals.not_assessed}.`,
+      "",
+      "A proposal is a try whose change was written to the branch as a commit. The counts above are separate observations. None is worked out from another, and no rate is worked out from them.",
+      ...grid(
+        ["Run", "Tries", "Retried", "Stopped", "Ended at", "Reason", "Next", "Last gate answer"],
+        byRun.map((run) => [run.run, run.tries, cell(run.retried), cell(run.stopped), run.ended?.stage ?? "not recorded", run.ended?.reason ?? "not recorded", run.ended?.next ?? "not recorded", last(run.last_gate_answer)]),
+      ),
+      ...grid(
+        ["Proposal", "Commit", "Gate answer", "Recommended", "Merged later", "Commit changed", "Assessed"],
+        byRun.flatMap((run) => run.proposals).map((one) => [one.try, one.commit.slice(0, 12), one.gate_answer ?? "none", cell(one.recommended), seen(one.merged_later), seen(one.commit_changed), one.assessed ? `yes (${one.assessed_as})` : "no"]),
+      ),
+    ];
+  };
   const { records, observations } = card.inputs;
   const { from, to } = card.window;
   const lines = [
@@ -755,9 +982,6 @@ export function scorecardMarkdown(card) {
   if (card.flags.length > 0) lines.push("", "## Flags", "", ...card.flags.map((flag) => `- ${flag.flag.replaceAll("_", " ")}: \`${flag.ref}\``));
   for (const scope of card.scopes) {
     const { counts } = scope;
-    const spend = counts.recorded_author_spend_usd === null
-      ? "Recorded author spend: not known."
-      : `Recorded author spend: ${counts.recorded_author_spend_usd} USD, from ${counts.author_tries_with_spend} of ${counts.tries.author} author tries. This is author spend only. It is not the total cost.`;
     lines.push(
       "",
       `## ${scope.scope}`,
@@ -770,7 +994,6 @@ export function scorecardMarkdown(card) {
       `- Configured checks: ${words(counts.configured_checks)}`,
       `- Reviews: ${words(counts.reviews)}`,
       `- Gate answers: ${show(counts.gate_answers)}`,
-      `- ${spend}`,
       `- Task mix: ${show(counts.task_mix.issues_by_repo) || "no issues"}. Gate answers by tier: ${show(counts.task_mix.answers_by_tier)}`,
       "",
       "### Headline measures",
@@ -780,6 +1003,10 @@ export function scorecardMarkdown(card) {
       "### All 18 measures",
       "",
       ...table(scope.measures),
+      "",
+      ...usageLines(scope.usage),
+      "",
+      ...endingLines(scope.endings),
     );
   }
   return `${lines.join("\n")}\n`;

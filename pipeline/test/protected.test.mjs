@@ -225,7 +225,7 @@ test("the answer keeps the kinds of protection, and only short plain words", () 
   assert.deepEqual(readDecision(opaPrinted({ ...answer, protections: odd })).protections, ["repo_list"]);
 });
 
-test("the record keeps the kinds of protection with every answer, and is version 7", () => {
+test("the record keeps the kinds of protection with every answer, and is version 8", () => {
   const decision = { ...answer, protections: ["repo_list"] };
   const facts = { tries: 1, changed_files: ["pom.xml"], changes_from_base: [{ ...newFile("pom.xml"), status: "M", old_mode: "100644" }], settings: guarded };
   const record = buildRecord({
@@ -236,7 +236,7 @@ test("the record keeps the kinds of protection with every answer, and is version
     task: { number: 7, title: "Change the build", url: "https://example.test/7" },
     tries: [{ try: 1, gate: { facts, decision } }],
   });
-  assert.equal(record.record_version, 7);
+  assert.equal(record.record_version, 8);
   assert.deepEqual(record.tries[0].gate.decision.protections, ["repo_list"]);
   assert.deepEqual(record.outcome.protections, ["repo_list"]);
   assert.deepEqual(record.tries[0].gate.facts.settings, guarded);

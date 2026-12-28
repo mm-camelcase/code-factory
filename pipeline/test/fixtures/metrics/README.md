@@ -2,6 +2,8 @@
 
 Test data for `pipeline/test/metrics.test.mjs`. See [`docs/metrics.md`](../../../../docs/metrics.md).
 
+`pipeline/test/usage.test.mjs` reads `public/` too. It builds its own made-up records, and borrows their amounts and limits from `cohort/`, so that no amount is written in the test file.
+
 | Folder | What it holds |
 | --- | --- |
 | `public/` | Two real run records. They are trimmed copies of the public records on issues 13 and 15 of `mm-camelcase/weather-bridge-mcp`. Each holds the author spend it reported. They are here as test data only. |
