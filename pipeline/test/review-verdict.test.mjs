@@ -178,10 +178,11 @@ function gate({ tryNumber, writeReview }) {
   writeJson(join(input, "task", "settings.json"), { tiers: { low: ["src/**"] }, checks: { run: "make" } });
   writeJson(join(input, "apply", "changed-files.json"), { files: ["src/Forecast.java"] });
   writeJson(join(input, "apply", "scan.json"), { key_found: false });
+  writeJson(join(input, "apply", "completion.json"), { job: "success", hand_over_accepted: true, finished: true, complete: true });
   writeJson(join(input, "checks", "checks.json"), { passed: true, log_tail: "" });
   const said = writeReview(dir, join(input, "review", "review.json"));
   const out = join(dir, "out");
-  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", input, "--policy", policy, "--head", commit, "--out", out], { env });
+  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", input, "--policy", policy, "--head", commit, "--agent-job", "success", "--out", out], { env });
   const read = (name) => JSON.parse(readFileSync(join(out, name), "utf8"));
   return {
     said,

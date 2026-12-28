@@ -152,12 +152,13 @@ test("the whole change and the add-only list reach the gate, and neither is made
   const known = gateFacts({ tryNumber: 2, changedFiles: ["src/test/NewTest.java"], changesFromBase: [newFile("src/test/NewTest.java")], settings });
   assert.deepEqual(known, {
     tries: 2,
+    agent: {},
     changed_files: ["src/test/NewTest.java"],
     changes_from_base: [newFile("src/test/NewTest.java")],
     settings: { tiers: { low: ["src/**"], add_only: ["src/test/**"] } },
   });
   const bare = gateFacts({ tryNumber: 1, changedFiles: ["src/a"], settings: noList });
-  assert.deepEqual(bare, { tries: 1, changed_files: ["src/a"], settings: noList });
+  assert.deepEqual(bare, { tries: 1, agent: {}, changed_files: ["src/a"], settings: noList });
   assert.equal("changes_from_base" in gateFacts({ tryNumber: 1, changesFromBase: "A src/a" }), false);
   assert.equal("changes_from_base" in gateFacts({ tryNumber: 1, changesFromBase: null }), false);
 });
@@ -179,7 +180,7 @@ test("the record keeps the facts the gate read, with what happened to each file"
       { try: 2, gate: { facts: earlier, decision } },
     ],
   });
-  assert.equal(record.record_version, 4);
+  assert.equal(record.record_version, 5);
   assert.deepEqual(record.tries[0].gate.facts, facts);
   // Facts in the form older records hold are kept as they are, with nothing added.
   assert.deepEqual(record.tries[1].gate.facts, earlier);
@@ -227,7 +228,7 @@ function startRepo(t) {
 }
 
 // Lists the staged change as the apply job does, then asks the policy as the gate job does.
-// Everything else about the run is clear: no key, checks passed, the reviewer approved this commit.
+// Everything else about the run is clear: the agent run finished, no key, checks passed, the reviewer approved this commit.
 function judge({ root, dir, base, settings = addOnly, tryNumber = 1, name = "steps" }) {
   const steps = join(root, name);
   const listing = [changeBin, "--out", join(steps, "apply")];
@@ -235,9 +236,10 @@ function judge({ root, dir, base, settings = addOnly, tryNumber = 1, name = "ste
   execFileSync(process.execPath, listing, { cwd: dir, env: gitEnv, stdio: ["ignore", "pipe", "pipe"] });
   writeJson(join(steps, "task", "settings.json"), { ...settings, checks: { run: "make" } });
   writeJson(join(steps, "apply", "scan.json"), { key_found: false });
+  writeJson(join(steps, "apply", "completion.json"), { job: "success", hand_over_accepted: true, finished: true, complete: true });
   writeJson(join(steps, "checks", "checks.json"), { passed: true, log_tail: "" });
   writeJson(join(steps, "review", "review.json"), { verdict: "approve", commit, summary: "Fine.", problems: [] });
-  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", steps, "--policy", policy, "--head", commit, "--out", join(steps, "gate")], {
+  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", steps, "--policy", policy, "--head", commit, "--agent-job", "success", "--out", join(steps, "gate")], {
     env: { ...gitEnv, OPA: opa },
     stdio: ["ignore", "pipe", "pipe"],
   });

@@ -78,6 +78,13 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - Fail-safe defaults: "Base access decisions on permission rather than exclusion." ([Saltzer and Schroeder, 1975](https://web.mit.edu/Saltzer/www/publications/protection/Basic.html))
 
+## Interrupted work is not an empty change
+
+- Missing evidence is kept apart from a real verdict. Of its replay script, an OpenAI Cookbook guide says: "It exits successfully when a recorded answer fails an assertion." And then: "It rejects execution errors, duplicate evaluation IDs, and incomplete rubric grades." ([OpenAI Cookbook, replay an agent evaluation](https://developers.openai.com/cookbook/examples/agents_sdk/agent_improvement/readme))
+- Partial support: the source is about evaluation reports, not about a hand-over between jobs. It tells a failed answer from a report that cannot be trusted. Applying that to the agent step's hand-over is this project's own choice.
+- How it is done here: three facts are kept apart. They are how the agent's job ended, whether its hand-over passed the check, and whether the hand-over says the run finished. The gate has a reason for each kind of stop: `agent_run_interrupted`, `hand_over_not_accepted` and `no_change`.
+- This project's own choices, with no public source: the job's result comes before the hand-over's own word; neither stop is sent back to the agent; work that is not complete is never written, and an accepted hand-over is still scanned; facts written before policy 0.5.0 are read as saying nothing about how the agent step ended; and the record names the stage and the reason a run ended at, apart from the gate's last answer.
+
 ## Two tries, then a person
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))
@@ -193,3 +200,4 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - The threat detection reference was read in full only for its first part.
 - The Google source is an abstract. The paper behind it was not read.
 - One source in the first reading list, a vendor post about a software factory, redirected to an unrelated page. It was not read and nothing here depends on it.
+- The OpenAI Cookbook page was read on 27 December 2026, for exact wording, not in full.

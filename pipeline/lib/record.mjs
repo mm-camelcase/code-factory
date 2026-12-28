@@ -2,19 +2,52 @@
 // and the policy version that gave it. A plain record. It does not show tampering.
 
 import { readCheckEvidence } from "./checks.mjs";
+import { shapeCompletion } from "./completion.mjs";
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
 // (gate.facts.changes_from_base) and the target repo's add-only list, when it has one.
 // Version 4 added what is known about the checks the factory ran (check_evidence): each one's name,
 // where its result came from, the commit it tested, when it ran and how it ended.
-export const RECORD_VERSION = 4;
+// Version 5 added how the agent step ended (apply.completion, and gate.facts.agent) and how the run
+// ended: `terminal`, `last_decision` and `last_published_commit`. From this version `outcome` is the
+// gate's answer on the run's last try, and null when that try left none. Before, it was the last
+// answer any try gave, so a first try's "try again" could stand as the outcome of a run whose
+// second try stopped.
+export const RECORD_VERSION = 5;
+
+// Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
+export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
+
+// What a person does next. Fixed words, so a reader can count them. "none" is for a refusal that left
+// no pull request: a refusal ends the run.
+export const NEXT_ACTIONS = ["merge_by_hand", "decide_on_pull_request", "start_again_or_take_over", "none"];
+
+// The record's own two reasons, for a run whose last try left no answer from the gate.
+export const NO_ANSWER_REASONS = ["second_try_left_no_answer", "no_gate_answer"];
+
+// The step each of the gate's reasons belongs to. Any other reason is the gate's own:
+// every step that could run did, and the gate answered.
+const STAGE_OF_REASON = {
+  agent_run_interrupted: "agent",
+  no_change: "agent",
+  key_in_change: "apply",
+  scan_result_missing: "apply",
+  hand_over_not_accepted: "apply",
+  checks_failed: "checks",
+  reviewer_objection: "review",
+  no_review: "review",
+};
+
+const REASON_CODE = /^[a-z0-9_]{1,64}$/;
+const COMMIT = /^[0-9a-f]{7,64}$/;
 
 // `tries` holds one entry per try, each with whatever that try's steps left behind.
 export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }) {
   const kept = tries.filter((entry) => entry.agent || entry.apply || entry.gate).map(shapeTry);
-  const last = [...kept].reverse().find((entry) => entry.gate?.decision);
+  const answered = [...kept].reverse().find((entry) => entry.gate?.decision);
   const pullRequest = [...kept].reverse().find((entry) => entry.apply?.pull_request)?.apply.pull_request ?? null;
+  const ended = howItEnded(kept, pullRequest);
   return {
     record_version: RECORD_VERSION,
     run,
@@ -25,9 +58,55 @@ export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }
     factory_commit: factoryCommit || null,
     task: task ? { issue: task.number, title: task.title, url: task.url } : null,
     tries: kept,
-    outcome: last ? { ...last.gate.decision } : null,
+    outcome: ended.outcome,
+    last_decision: answered ? { try: answered.try, ...answered.gate.decision } : null,
+    terminal: ended.terminal,
     pull_request: pullRequest,
+    last_published_commit: lastPublishedCommit(kept),
   };
+}
+
+// The run's last try, and how it ended. A second try is due only when the first try's gate answered
+// "try again". When it is due and left no answer, the run has no outcome: the first try's
+// "try again" is kept in `last_decision`, and is never passed off as the final answer.
+function howItEnded(kept, pullRequest) {
+  const secondDue = kept.find((entry) => entry.try === 1)?.gate?.decision?.result === "try_again";
+  const number = secondDue ? 2 : Math.max(1, ...kept.map((entry) => entry.try));
+  const last = kept.find((entry) => entry.try === number);
+  const decision = last?.gate?.decision ?? null;
+  if (decision) {
+    const terminal = { try: number, stage: stageOf(decision, last), reason: reasonCode(decision.reason), next: nextAction(decision.result, pullRequest) };
+    return { outcome: { ...decision }, terminal };
+  }
+  const reason = secondDue ? "second_try_left_no_answer" : "no_gate_answer";
+  return { outcome: null, terminal: { try: number, stage: last ? "gate" : "not_known", reason, next: nextAction(null, pullRequest) } };
+}
+
+// "Two tries used" is the one reason that two steps can cause: the second try's checks, or its review.
+function stageOf(decision, entry) {
+  if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false ? "checks" : "review";
+  return STAGE_OF_REASON[decision.reason] ?? "gate";
+}
+
+// Only a plain code goes on. A reason in any other form is not copied.
+function reasonCode(reason) {
+  return typeof reason === "string" && REASON_CODE.test(reason) ? reason : "other";
+}
+
+function nextAction(result, pullRequest) {
+  if (pullRequest) return result === "would_merge" ? "merge_by_hand" : "decide_on_pull_request";
+  return result === "refused" ? "none" : "start_again_or_take_over";
+}
+
+// The pull request's head commit, as GitHub gave it to the last gate that ran. When no gate read
+// one, it is the last commit an apply job said it pushed. Null when nothing was pushed.
+function lastPublishedCommit(kept) {
+  for (const entry of [...kept].reverse()) {
+    for (const commit of [entry.gate?.facts?.head_commit, entry.apply?.head_commit]) {
+      if (typeof commit === "string" && COMMIT.test(commit)) return commit;
+    }
+  }
+  return null;
 }
 
 function shapeTry(entry) {
@@ -37,6 +116,7 @@ function shapeTry(entry) {
     apply: entry.apply
       ? {
           hand_over: entry.apply.hand_over ?? null,
+          completion: shapeCompletion(entry.apply.completion),
           changed_files: entry.apply.files ?? [],
           lines: entry.apply.lines ?? null,
           scan: entry.apply.scan ?? null,

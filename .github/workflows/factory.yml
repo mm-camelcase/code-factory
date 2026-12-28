@@ -41,7 +41,7 @@ on:
         required: false
     outputs:
       result:
-        description: The gate's last answer.
+        description: The gate's answer on the run's last try. Empty when that try left no answer.
         value: ${{ jobs.record.outputs.result }}
       pull_request:
         description: The pull request number, if one was opened.

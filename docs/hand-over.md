@@ -29,6 +29,8 @@ These fields are required.
 | `mode` | `"model"` or `"rehearsal"`. A rehearsal calls no model. |
 | `finished` | `true` or `false`: whether the agent run ended normally. |
 
+A result file can pass the check and still say `finished: false`. The check asks whether the hand-over is well formed. Whether the run finished is a separate fact. See [Accepted is not finished](#accepted-is-not-finished).
+
 These fields are optional. They are what the place says about the run.
 
 | Field | Meaning |
@@ -98,14 +100,42 @@ The patch is in one upload only. The gate job downloads the hand-over, deletes t
 
 The early screen's lines in the job log say which outcome it was, whether a key was in the patch or the result file, and the name of the scanner rule. They do not repeat the text that was found.
 
+## Accepted is not finished
+
+The pipeline keeps three facts about the agent step apart. One never stands in for another.
+
+| Fact | Where it comes from |
+| --- | --- |
+| `job` | GitHub: how the agent's job ended. `success`, `failure`, `cancelled` or `skipped`. |
+| `hand_over_accepted` | The apply job's check of the result file. |
+| `finished` | The result file's own `finished`. It is read only from a file that passed the check. |
+
+The apply job and the gate job are each told how the agent's job ended. The gate uses what it was told itself, and only when the apply job's note says the same. If the two differ, the fact is left out.
+
+The apply job writes them to `completion.json`, with one more value, `complete`. Work is complete only when the job ended with `success`, the hand-over was accepted and it says `finished: true`. The result file's own word is not enough. A fact that is not known is left out, and is never read as good news.
+
+| What happened | What the apply job does | What the gate answers |
+| --- | --- | --- |
+| Complete, with a change | Applies it, scans it, and writes the branch and the pull request. | Whatever the later rules say. |
+| Complete, with no change | Nothing to write. | "needs a person", with the reason `no_change` |
+| Accepted, but the job did not end normally, or the file says `finished: false` | Applies it on its own machine and scans it. Writes nothing. | "needs a person", with the reason `agent_run_interrupted` |
+| Not accepted, or no hand-over at all | Applies nothing. Writes nothing. | "needs a person", with the reason `hand_over_not_accepted`. When the agent's job did not end normally, the reason is `agent_run_interrupted`. |
+
+Two older rules still come first. A key found by either scan gets "refused", with the reason `key_in_change`. A missing scan result gets "needs a person", with the reason `scan_result_missing`. Neither new reason is sent back to the agent, on the first try or the second.
+
+On a second try the pull request is already there. Work that is not complete adds nothing to it. The gate's comment and the record name the pull request and the last commit that was published to it.
+
+The record keeps all of this. `apply.completion` holds the three facts for each try. `terminal` says where the run ended: the try, the stage, the reason and what a person does next, all as fixed words. `last_decision` is the last answer any try's gate gave. `outcome` is the gate's answer on the run's last try, and it is `null` when that try left none. So a first try's "try again" is never shown as the outcome of a run whose second try stopped.
+
 ## What the pipeline does with it
 
 - **It trusts none of it.** The change is applied to a clean copy of the base commit, scanned for keys, built, tested, reviewed and put to the gate. That is the same whatever the place.
 - **A change cannot switch the scan off.** The apply job starts the scanner in an empty folder with an empty environment, and the scanner ignores allow comments. A settings file, an ignore file or an allow comment that a change brings with it has no effect. Before this, the scanner started in the repo folder after the change was applied. Tried with the pinned scanner, each of the three hid a made-up key from it. A `.gitattributes` line in a change could also tell Git to leave a file's lines out, so the lines for the scan are now collected with `--text`.
 - **It checks the result file first.** The apply job checks the required fields before it reads the change. It compares `base_commit` with the commit it checked out for itself. It accepts only a place that is built.
-- **A hand-over that fails the check is not applied.** The check's result is kept in the record, under `apply.hand_over`.
+- **A hand-over that fails the check is not applied.** The check's result is kept in the record, under `apply.hand_over`. The gate answers "needs a person", with the reason `hand_over_not_accepted`.
+- **Work that is not complete is never written.** An accepted hand-over from a run that did not finish is applied on the apply job's machine and scanned, so a key in it is still found. No branch and no pull request are written from it.
 - **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing.
-- **The gate never reads the result file.** The gate reads facts the pipeline found for itself: the files touched, the scan, the checks, the verdict and its commit.
+- **The gate reads one thing from the result file, and only to stop a run.** That is `finished`, taken from a file that passed the check. It cannot pass a run by itself: the agent's job must also have ended normally, as GitHub reports it. Every other fact is one the pipeline found for itself: the files touched, the scan, the checks, the verdict and its commit.
 - **The record keeps the result file as reported.** The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
 
 ## What it does not cover
@@ -115,8 +145,12 @@ The early screen's lines in the job log say which outcome it was, whether a key 
 
 ## Not done
 
-- A failed check has no gate reason of its own. Today the change is not applied, so the gate answers "needs a person" with the reason "no change". A reason of its own belongs with the second place.
-- An agent job that ends before the early screen uploads nothing. The apply job then finds no hand-over, and the gate answers "needs a person" with the reason "no change", as it did before.
+- Of the rules in [Accepted is not finished](#accepted-is-not-finished), one case has run on GitHub, in a rehearsal on 28 December 2026: an agent job that stopped before it handed anything over. The gate answered "needs a person", with the reason `agent_run_interrupted`, and nothing was written. The other cases have run only in tests on one machine, where the workflow's own step lines are run with stand-ins for the scanner and for GitHub.
+- A rehearsal whose agent job stops before the hand-over leaves no result file, so its record does not say that it was a rehearsal.
+- A complete hand-over whose change does not apply still gets the reason `no_change`. Nothing is written and there is no second try, but the reason is not exact.
+- What `finished` means is the place's own word. On the one place that is built it is `true` when the agent's command line ended with exit code 0 and reported no error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
+- When a second try's gate job gives no answer, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
+- The hand-over check's problems are kept as sentences. They have no codes of their own.
 - The apply job does not scan the result file. Only the early screen reads the agent's summary.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.

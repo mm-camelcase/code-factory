@@ -246,11 +246,13 @@ function runGate({ files = ["src/Forecast.java"], scan = { key_found: false }, c
   writeJson(join(steps, "task", "settings.json"), { tiers: { low: ["src/**"] }, checks: { run: "make" } });
   if (files) writeJson(join(steps, "apply", "changed-files.json"), { files });
   if (scan) writeJson(join(steps, "apply", "scan.json"), scan);
+  // The agent run finished: these examples are about the check command, not about the agent step.
+  writeJson(join(steps, "apply", "completion.json"), { job: "success", hand_over_accepted: true, finished: true, complete: true });
   if (pr) writeJson(join(steps, "apply", "apply.json"), { head_commit: tested || head, branch: "factory/issue-7-run-1", pull_request: Number(pr) });
   if (checks) writeJson(join(steps, "checks", "checks.json"), checks);
   if (review) writeJson(join(steps, "review", "review.json"), review);
   const env = { ...process.env, OPA: opa, GITHUB_OUTPUT: "", GITHUB_SERVER_URL: SERVER, GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTOR: "owner" };
-  const args = ["--try", "1", "--in", steps, "--policy", policy, "--head", head, "--out", join(steps, "gate"), "--pr", pr, "--checks-job", checksJob, "--tested-commit", tested];
+  const args = ["--try", "1", "--in", steps, "--policy", policy, "--head", head, "--agent-job", "success", "--out", join(steps, "gate"), "--pr", pr, "--checks-job", checksJob, "--tested-commit", tested];
   execFileSync(process.execPath, [gateBin, ...args], { env });
   const found = {
     dir,
@@ -285,6 +287,7 @@ Reason: low risk all clear. Try 1 of 2. Policy ${decision.policy_version}.
 
 | Fact | Value |
 | --- | --- |
+| Agent run | finished |
 | Changed files | 1 |
 | Key found by the scan | no |
 | Risk tier | low |
@@ -314,6 +317,7 @@ Reason: higher risk tier. Try 1 of 2. Policy ${decision.policy_version}.
 
 | Fact | Value |
 | --- | --- |
+| Agent run | finished |
 | Changed files | 2 |
 | Key found by the scan | no |
 | Risk tier | high |
@@ -344,6 +348,7 @@ Reason: ${decision.reason.replace(/_/g, " ")}. Try 1 of 2. Policy ${decision.pol
 
 | Fact | Value |
 | --- | --- |
+| Agent run | finished |
 | Changed files | 1 |
 | Key found by the scan | no |
 | Risk tier | low |
@@ -373,6 +378,7 @@ Reason: review for older commit. Try 1 of 2. Policy ${decision.policy_version}.
 
 | Fact | Value |
 | --- | --- |
+| Agent run | finished |
 | Changed files | 1 |
 | Key found by the scan | no |
 | Risk tier | low |
@@ -405,6 +411,7 @@ Reason: key in change. Try 1 of 2. Policy ${decision.policy_version}.
 
 | Fact | Value |
 | --- | --- |
+| Agent run | finished |
 | Changed files | 1 |
 | Key found by the scan | yes |
 | Risk tier | low |
@@ -445,15 +452,17 @@ test("the tested commit is shown and recorded, and it is not a fact the policy r
   assert.match(odd.comment, /^\| Factory check command \| passed, tested commit unknown \|$/m);
 });
 
-test("the gate still answers when it is given none of the new options", { skip: !hasOpa }, () => {
+test("the gate still answers when it is given none of the check options", { skip: !hasOpa }, () => {
   const dir = mkdtempSync(join(tmpdir(), "factory-evidence-"));
   const steps = join(dir, "in");
   writeJson(join(steps, "task", "settings.json"), { tiers: { low: ["src/**"] }, checks: { run: "make" } });
   writeJson(join(steps, "apply", "changed-files.json"), { files: ["src/Forecast.java"] });
   writeJson(join(steps, "apply", "scan.json"), { key_found: false });
+  writeJson(join(steps, "apply", "completion.json"), { job: "success", hand_over_accepted: true, finished: true, complete: true });
   writeJson(join(steps, "checks", "checks.json"), { passed: true, exit_code: 0, log_tail: "" });
   writeJson(join(steps, "review", "review.json"), approve);
-  execFileSync(process.execPath, [gateBin, "--try", "1", "--in", steps, "--policy", policy, "--head", first, "--out", join(dir, "out")], { env: { ...process.env, OPA: opa, GITHUB_OUTPUT: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "" } });
+  // --pr, --checks-job and --tested-commit are left out. --agent-job is not one of them: without it the gate sends the run to a person.
+  execFileSync(process.execPath, [gateBin, "--try", "1", "--in", steps, "--policy", policy, "--head", first, "--agent-job", "success", "--out", join(dir, "out")], { env: { ...process.env, OPA: opa, GITHUB_OUTPUT: "", GITHUB_SERVER_URL: "", GITHUB_REPOSITORY: "" } });
   const comment = readFileSync(join(dir, "out", "comment.md"), "utf8");
   assert.equal(readJson(join(dir, "out", "decision.json")).result, "would_merge");
   assert.match(comment, /^\| Factory check command \| passed, tested commit unknown \|$/m);
@@ -463,9 +472,9 @@ test("the gate still answers when it is given none of the new options", { skip: 
 
 // --- the record ---
 
-test("record version 4 keeps the evidence under one key of its own, and leaves the older keys as they were", () => {
+test("the record keeps the evidence under one key of its own, as it has since version 4, and leaves the older keys as they were", () => {
   const record = recordFor(evidenceFor());
-  assert.equal(record.record_version, 4);
+  assert.equal(record.record_version, 5);
   assert.deepEqual(record.tries[0].check_evidence, evidenceFor());
   assert.deepEqual(record.tries[0].checks, { passed: true, exit_code: 0 });
   assert.deepEqual(Object.keys(record.tries[0]), ["try", "agent", "apply", "checks", "check_evidence", "review", "gate"]);
@@ -484,7 +493,9 @@ test("the closing comment names the factory check command, dates the answer and 
     `### code-factory: would merge
 
 Reason: low risk all clear. Policy 0.4.0. Tries used: 1.
-Pull request: #14
+Ended at: the policy gate, on try 1.
+Pull request: #14. Its last published commit on record is \`1a2b3c4\`.
+Next: a person reads the pull request and merges it by hand.
 Run: https://github.com/example/service/actions/runs/1
 Factory check command: passed, for commit \`1a2b3c4\`
 Pull request head when the gate decided: \`1a2b3c4\`
@@ -529,7 +540,7 @@ test("the gate's evidence reaches the record and the closing comment through the
   execFileSync(process.execPath, [recordBin, "--in", dir, "--out", join(dir, "record"), "--factory-commit", "f00"], { env });
   const record = readJson(join(dir, "record", "record.json"));
   const comment = readFileSync(join(dir, "record", "comment.md"), "utf8");
-  assert.equal(record.record_version, 4);
+  assert.equal(record.record_version, 5);
   assert.deepEqual(record.tries[0].check_evidence, evidence);
   assert.deepEqual([record.tries[0].check_evidence.checks[0].tested_commit, record.tries[0].check_evidence.pull_request.head_commit], [first, second]);
   assert.deepEqual(record.outcome, decision);

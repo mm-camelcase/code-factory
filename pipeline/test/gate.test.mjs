@@ -16,16 +16,21 @@ const opa = process.env.OPA || "opa";
 const hasOpa = spawnSync(opa, ["version"]).status === 0;
 const commit = "a".repeat(40);
 
-function run({ tryNumber = 1, head = commit, files = ["src/Forecast.java"], scan = { key_found: false }, checks = { passed: true, log_tail: "" }, review = { verdict: "approve", commit, summary: "Fine.", problems: [] } }) {
+// By default the agent step ended well: its job succeeded, its hand-over was accepted and it says the run finished.
+const finished = { job: "success", hand_over_accepted: true, finished: true, complete: true };
+
+function run({ tryNumber = 1, head = commit, files = ["src/Forecast.java"], scan = { key_found: false }, checks = { passed: true, log_tail: "" }, review = { verdict: "approve", commit, summary: "Fine.", problems: [] }, agentJob = "success", completion = finished }) {
   const dir = mkdtempSync(join(tmpdir(), "factory-gate-"));
   const input = join(dir, "in");
   writeJson(join(input, "task", "settings.json"), { tiers: { low: ["src/**"] }, checks: { run: "make" } });
   if (files) writeJson(join(input, "apply", "changed-files.json"), { files });
   if (scan) writeJson(join(input, "apply", "scan.json"), scan);
+  if (completion) writeJson(join(input, "apply", "completion.json"), completion);
   if (checks) writeJson(join(input, "checks", "checks.json"), checks);
   if (review) writeJson(join(input, "review", "review.json"), review);
   const out = join(dir, "out");
-  execFileSync(process.execPath, [gate, "--try", String(tryNumber), "--in", input, "--policy", policy, "--head", head, "--out", out], { env: { ...process.env, OPA: opa, GITHUB_OUTPUT: "" } });
+  const said = agentJob === null ? [] : ["--agent-job", agentJob];
+  execFileSync(process.execPath, [gate, "--try", String(tryNumber), "--in", input, "--policy", policy, "--head", head, ...said, "--out", out], { env: { ...process.env, OPA: opa, GITHUB_OUTPUT: "" } });
   const read = (name) => (existsSync(join(out, name)) ? JSON.parse(readFileSync(join(out, name), "utf8")) : null);
   return { decision: read("decision.json"), facts: read("facts.json"), feedback: read("feedback.json"), comment: readFileSync(join(out, "comment.md"), "utf8") };
 }
@@ -81,4 +86,61 @@ test("a review with no verdict: a person", { skip: !hasOpa }, () => {
   const { decision } = run({ review: { verdict: null, note: "the reviewer's API answered 500", commit } });
   assert.equal(decision.result, "needs_person");
   assert.equal(decision.reason, "no_review");
+});
+
+// --- how the agent step ended ---
+
+test("the gate is not told how the agent's job ended: a person, even when all else is clear", { skip: !hasOpa }, () => {
+  for (const agentJob of [null, "", "ok"]) {
+    const { decision, facts, feedback } = run({ agentJob });
+    assert.deepEqual([decision.result, decision.reason], ["needs_person", "agent_run_interrupted"]);
+    assert.deepEqual(facts.agent, { hand_over_accepted: true, finished: true });
+    assert.equal(feedback, null);
+  }
+});
+
+test("the agent's job did not end normally: a person, whatever its hand-over says", { skip: !hasOpa }, () => {
+  for (const agentJob of ["failure", "cancelled", "skipped"]) {
+    const { decision, facts, comment } = run({ agentJob, completion: { ...finished, job: agentJob, complete: false } });
+    assert.deepEqual([decision.result, decision.reason], ["needs_person", "agent_run_interrupted"]);
+    assert.equal(facts.agent.job, agentJob);
+    assert.match(comment, new RegExp(`\\| Agent run \\| its job did not end normally \\(${agentJob}\\) \\|`));
+  }
+});
+
+test("the apply job left no note about the hand-over: a person, and it is not read as accepted", { skip: !hasOpa }, () => {
+  const { decision, facts, comment } = run({ completion: null });
+  assert.deepEqual([decision.result, decision.reason], ["needs_person", "hand_over_not_accepted"]);
+  assert.deepEqual(facts.agent, { job: "success" });
+  assert.match(comment, /\| Agent run \| no hand-over check on record \|/);
+  assert.doesNotMatch(comment, /Nothing from this try was written/);
+});
+
+test("a hand-over that was not accepted: a person, with that reason", { skip: !hasOpa }, () => {
+  const { decision } = run({ files: [], checks: null, review: null, head: "", completion: { job: "success", hand_over_accepted: false, complete: false } });
+  assert.deepEqual([decision.result, decision.reason], ["needs_person", "hand_over_not_accepted"]);
+});
+
+test("an accepted hand-over that does not say the run finished: a person, on either try", { skip: !hasOpa }, () => {
+  for (const completion of [{ job: "success", hand_over_accepted: true, finished: false, complete: false }, { job: "success", hand_over_accepted: true, complete: true }, { job: "success", hand_over_accepted: true, finished: "true", complete: true }]) {
+    for (const tryNumber of [1, 2]) {
+      const { decision, feedback } = run({ tryNumber, completion, checks: { passed: false, log_tail: "ForecastTest FAILED" }, review: null });
+      assert.deepEqual([decision.result, decision.reason], ["needs_person", "agent_run_interrupted"]);
+      assert.equal(feedback, null);
+    }
+  }
+});
+
+test("the apply job's own word that the work is complete is not a fact for the gate", { skip: !hasOpa }, () => {
+  const { decision, facts } = run({ completion: { job: "success", complete: true } });
+  assert.deepEqual(facts.agent, { job: "success" });
+  assert.deepEqual([decision.result, decision.reason], ["needs_person", "hand_over_not_accepted"]);
+});
+
+test("the apply job and the gate job were told different things about the agent's job: a person", { skip: !hasOpa }, () => {
+  for (const [agentJob, noted] of [["success", "failure"], ["failure", "success"], ["success", undefined]]) {
+    const { decision, facts } = run({ agentJob, completion: { ...finished, job: noted } });
+    assert.deepEqual(facts.agent, { hand_over_accepted: true, finished: true });
+    assert.deepEqual([decision.result, decision.reason], ["needs_person", "agent_run_interrupted"]);
+  }
 });
