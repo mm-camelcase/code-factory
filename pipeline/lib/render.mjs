@@ -2,7 +2,8 @@
 // the closing comment on the issue, and the comment for a start that stops before
 // its first try. Plain statements of what happened.
 
-import { FACTORY_CHECK_LABEL, factoryCheck, readCheckEvidence } from "./checks.mjs";
+import { architectureNotes, architectureRows, readEvidence } from "./architecture.mjs";
+import { FACTORY_CHECK_LABEL, factoryCheck } from "./checks.mjs";
 import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
 import { clip, fence, oneLine, plain, shortCommit } from "./text.mjs";
@@ -47,7 +48,9 @@ export function prBody({ task, agent, runUrl }) {
 // the commit it tested, the pull request's head at that moment and the time. The comment says no more than that.
 // `completion` is the apply job's note on how the agent step ended.
 export function gateComment({ tryNumber, decision, facts, evidence, review, agent, completion }) {
-  const known = readCheckEvidence(evidence);
+  const known = readEvidence(evidence);
+  // What the settings declare about the target repo's architecture check. Undefined when they declare none.
+  const declared = facts.settings?.checks?.architecture;
   const rows = [
     ["Agent run", agentLine(facts.agent)],
     ["Changed files", facts.changed_files ? String(facts.changed_files.length) : "not known"],
@@ -56,6 +59,8 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
+    // Two rows when the settings declare an architecture check: what they declare, and what was reported. None otherwise.
+    ...architectureRows({ declared, evidence: known }),
     ["Reviewer", reviewLine(review)],
     [HEAD_LABEL, headLine(known)],
   ];
@@ -68,7 +73,7 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     "| --- | --- |",
     ...rows.map(([name, value]) => `| ${name} | ${value} |`),
     "",
-    evidenceNotes(known).join("\n\n"),
+    evidenceNotes(known, declared).join("\n\n"),
     "",
     PRACTICE,
   ];
@@ -85,7 +90,9 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
 export function closingComment({ record }) {
   const outcome = record.outcome;
   // The evidence belongs to the try that gave the last answer. A try without any reads as unknown.
-  const known = outcome ? readCheckEvidence([...record.tries].reverse().find((entry) => entry.gate?.decision)?.check_evidence) : null;
+  const answering = outcome ? [...record.tries].reverse().find((entry) => entry.gate?.decision) : null;
+  const known = outcome ? readEvidence(answering?.check_evidence) : null;
+  const declared = answering?.gate?.facts?.settings?.checks?.architecture;
   const lines = [
     outcome ? `### code-factory: ${ANSWER_WORDS[outcome.result]}` : "### code-factory: the run did not reach an answer",
     "",
@@ -94,7 +101,7 @@ export function closingComment({ record }) {
       : noAnswerLine(record),
     ...endingLines(record),
     `Run: ${record.run.url}`,
-    ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known).join("\n\n")] : []),
+    ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, ...architectureRows({ declared, evidence: known }).map(([name, value]) => `${name}: ${value}`), `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known, declared).join("\n\n")] : []),
     "",
     record.rehearsal ? "This was a rehearsal. No model was called, and this is not a real run." : PRACTICE,
     "",
@@ -298,7 +305,9 @@ function headLine(known) {
 // The sentences under the facts. They say when the answer was taken, whether the check command tested the
 // pull request's head, and that the repo's own CI is a separate thing the factory did not read.
 // The same words follow a pass and a failure: nothing about that CI is worked out from the command's result.
-function evidenceNotes(known) {
+// `declared` is what the settings declare about an architecture check. With one, its own sentences come
+// before the last note, and the check command is no longer called the one command in the settings file.
+function evidenceNotes(known, declared) {
   const check = factoryCheck(known);
   const { opened, head_commit: head, checks_page: page } = known.pull_request;
   const taken = known.decided_at ? `This answer is a snapshot, taken on ${utcWords(known.decided_at)}.` : "This answer is a snapshot. The time it was taken was not recorded.";
@@ -310,7 +319,8 @@ function evidenceNotes(known) {
       notes.push(`The factory check command tested \`${shortCommit(check.tested_commit)}\`. The pull request head was \`${shortCommit(head)}\` when the gate decided, and the command did not test that commit.`);
     }
   }
-  const command = "The factory check command is the one command in this repo's settings file. The factory runs it in a job of its own. It is not the repo's own CI.";
+  notes.push(...architectureNotes({ declared, evidence: known }));
+  const command = `The factory check command is ${declared === undefined ? "the one command in this repo's settings file" : "the command under `checks.run` in this repo's settings file"}. The factory runs it in a job of its own. It is not the repo's own CI.`;
   if (opened === false) notes.push(`${command} The factory did not read that CI. No pull request was opened, so there is no checks page to read.`);
   else notes.push(`${command} The factory did not read that CI, and this answer says nothing about it. Read it on the ${page ? `[pull request's checks page](${page})` : "pull request's checks page"}.`);
   return notes;

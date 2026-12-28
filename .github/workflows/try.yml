@@ -52,6 +52,10 @@ on:
       checks_node:
         type: string
         default: ""
+      architecture_run:
+        description: The target repo's architecture check command, from the settings on the default branch. Empty when the settings declare none.
+        type: string
+        default: ""
     secrets:
       ANTHROPIC_API_KEY:
         required: false
@@ -383,8 +387,11 @@ jobs:
           path: ${{ runner.temp }}/apply
 
   # Runs code the agent wrote, so it gets a read-only token and no keys.
-  # This is the factory's check command: the one command from the target repo's settings file.
+  # This is the factory's check command: the command under "checks.run" in the target repo's settings file.
   # It is not the target repo's own CI. GitHub starts or holds that separately, and nothing here reads it.
+  # When the settings also declare an architecture check, its command runs here first: the same job,
+  # the same read-only token and the same time limit. Both commands come from the settings on the
+  # default branch, never from the commit under test.
   checks:
     name: Factory check command
     needs: apply
@@ -396,6 +403,7 @@ jobs:
     outputs:
       passed: ${{ steps.run.outputs.passed }}
       tested_commit: ${{ steps.commit.outputs.sha }}
+      architecture_exit: ${{ steps.architecture.outputs.exit_code }}
     steps:
       - name: Check out the new commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -421,6 +429,35 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.checks_node }}
+
+      # The target repo's own architecture check, when its settings declare one. The factory does not know
+      # what the command checks. It runs it on the commit noted above and writes down how it ended, twice:
+      # as this step's output, which is taken when the step ends, and in a file beside the other result.
+      # The gate holds the two against each other, because the file is on disk while the next step runs.
+      # It runs before the check command, so no command from the settings has run in this job before it.
+      - name: Run the architecture check command from the settings file
+        id: architecture
+        if: ${{ inputs.architecture_run != '' }}
+        env:
+          ARCHITECTURE_RUN: ${{ inputs.architecture_run }}
+          NOTED_COMMIT: ${{ steps.commit.outputs.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/checks"
+          started="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
+          set +e
+          env --unset=GITHUB_OUTPUT --unset=GITHUB_ENV --unset=GITHUB_PATH --unset=GITHUB_STATE --unset=GITHUB_STEP_SUMMARY \
+            bash -eo pipefail -c "$ARCHITECTURE_RUN" > "$RUNNER_TEMP/architecture.log" 2>&1
+          code=$?
+          set -e
+          finished="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
+          # The end of the output, for a person reading this log. Every line is set in from the margin,
+          # so no line of it can start with the marks the runner reads as a command.
+          tail --lines=80 "$RUNNER_TEMP/architecture.log" | tr -d '\r' | sed 's/^/  | /'
+          jq --null-input --argjson code "$code" --arg commit "$NOTED_COMMIT" --arg started "$started" --arg finished "$finished" \
+            --arg log "$(tail --bytes=6000 "$RUNNER_TEMP/architecture.log")" \
+            '{exit_code: $code, commit: $commit, started_at: $started, finished_at: $finished, log_tail: $log}' > "$RUNNER_TEMP/checks/architecture.json"
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "The architecture check command ended with exit status $code"
 
       - name: Run the check command from the settings file
         id: run
@@ -595,6 +632,7 @@ jobs:
           AGENT_JOB: ${{ needs.agent.result }}
           CHECKS_JOB: ${{ needs.checks.result }}
           TESTED_COMMIT: ${{ needs.checks.outputs.tested_commit }}
+          ARCHITECTURE_EXIT: ${{ needs.checks.outputs.architecture_exit }}
         run: |
           # The head commit is read from GitHub now, not passed along, so a push made
           # after the review shows up as a review for an older commit.
@@ -604,8 +642,11 @@ jobs:
           fi
           # The commit the check command tested comes from the checks job, which noted it before the command ran.
           # It is shown next to the head read above. The policy does not read it.
+          # The architecture check's exit status is the checks job's own output. It is empty when no such
+          # command ran. The gate reads it only when the settings declare such a check.
           node "$FACTORY/pipeline/bin/gate.mjs" --try "$TRY" --in "$RUNNER_TEMP/steps" \
             --policy "$FACTORY/policy" --head "$head" --agent-job "$AGENT_JOB" --out "$RUNNER_TEMP/steps/gate" \
+            --architecture-exit "$ARCHITECTURE_EXIT" \
             --pr "$PR" --checks-job "$CHECKS_JOB" --tested-commit "$TESTED_COMMIT"
 
       - name: Label and comment, nothing more

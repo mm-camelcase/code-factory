@@ -8,10 +8,11 @@ It is optional. The repo owns the answers, and its owner writes them by hand. A 
 
 The factory does not read the section, run it or enforce it. No rule in the gate looks at it. Installing the factory adds nothing to a repo's guide.
 
-Four things the factory does today come near it:
+Five things the factory does today come near it:
 
 - **The agent is told to read the guide.** Its prompt says: "If the repository has an AGENTS.md file, read it first and follow it." See [`pipeline/lib/prompt.mjs`](../pipeline/lib/prompt.mjs). Nothing checks that it did.
-- **The check step runs the repo's check command.** That is `checks.run` in `.code-factory.json`. If the boundary check is part of that command, a break it catches fails the run's checks, and failed checks never get "would merge". If it is not part of that command, no step of a run looks at the boundary.
+- **The check step runs the repo's check command.** That is `checks.run` in `.code-factory.json`. If the boundary check is part of that command, a break it catches fails the run's checks, and failed checks never get "would merge". If it is not part of that command, no step of a run looks at the boundary, unless the repo names it as its architecture check.
+- **The check step can run the boundary check as a command of its own.** That is `checks.architecture` in `.code-factory.json`. The factory runs the command the repo named, before the check command, and reads its exit status. When the settings say it is required, a change gets "would merge" only when that command passed for the pull request's head. The factory still does not read the section, and it does not know the rule. See [`architecture-check.md`](architecture-check.md). It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
 - **A change to `AGENTS.md` goes to a person.** The file is on the gate's fixed list of protected paths, in [`policy/tier.rego`](../policy/tier.rego). A run that changes it never gets "would merge".
 - **The file that holds the check is judged by its path, like any other file.** If it sits on a path in `tiers.low`, a run can edit the check and still get "would merge". To send such an edit to a person, keep the file off that list, or list its path under `tiers.add_only`, where only a new file counts as low risk. See [Install it in a repo](../README.md#install-it-in-a-repo).
 

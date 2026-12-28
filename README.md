@@ -82,6 +82,9 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 | The agent's hand-over fails its check | needs a person |
 | The change is over a size limit, or cannot be given whole to the reviewer | needs a person |
 | The run finishes and proposes no change | needs a person |
+| The repo requires an architecture check, and no pass or failure is verified for this exact commit | needs a person |
+| The repo requires an architecture check, and it failed for this exact commit, first try | try again |
+| The same on the second try | needs a person |
 | Low risk, checks pass, the reviewer approves this exact commit, first or second try | would merge |
 | Low risk, first try, checks fail or the reviewer objects | try again |
 | The same on the second try | needs a person |
@@ -92,7 +95,9 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 
 The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego), written in Rego for Open Policy Agent. Every row above has a test, and the tests reach every line of the policy.
 
-In this table "checks" means the factory check command: the one command in the target repo's settings file, which the factory runs in a job of its own. It is not the target repo's own CI. The gate does not read that CI, and no answer says anything about it.
+In this table "checks" means the factory check command: the command under `checks.run` in the target repo's settings file, which the factory runs in a job of its own. It is not the target repo's own CI. The gate does not read that CI, and no answer says anything about it.
+
+A repo can also name an architecture check of its own, under `checks.architecture`, and say whether the gate must require it. The factory runs that command in the same job, before the check command, and reads its exit status. It does not know what the command checks. The three architecture rows apply only to a repo that requires one, and a higher risk tier still comes before them. A repo that declares none gets the answers it got before. [`docs/architecture-check.md`](docs/architecture-check.md) says what the factory checks itself and what stays with the repo. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
 
 The gate's comment calls the result "Factory check command" and shows the commit its job checked out. Next to it is the pull request's head when the gate decided. A commit that cannot be established is shown as "unknown". The answer is a snapshot, with a date and a time on it. The comment links to the pull request's checks page, where the repo's own CI has to be read. The record keeps the same things for each try, under `check_evidence`.
 
@@ -110,10 +115,10 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. The check for a pull request that an earlier run left open is new. It has run in rehearsals only: six runs on 28 December 2026. No real run has gone through it. |
 | 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. The count of the patch's bytes before the upload is new. It has run in rehearsals only. There it kept back one patch that was over the ceiling, and the job still ended normally. |
 | 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them. |
-| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. |
+| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. Running a repo's own architecture check as a second command is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times. |
-| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. Only rehearsals have written one. |
+| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times. The rules for a repo's own architecture check are new in policy 0.8.0. They have run only in this repo's own tests. No rehearsal and no real run has gone through them. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. Only rehearsals have written one. Record version 9 adds a repo's own architecture check. No run and no rehearsal has written one. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -260,6 +265,17 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
    Path matching cannot catch every weakening: a change to a file that is not on the list can still switch a test off or narrow what a rule covers. The list also decides only what the gate says. Whether a person must approve before a merge is a setting of the repo itself, such as a required review from code owners.
 
+   `checks` may also hold `architecture`: one check of the repo's own, run as a command of its own, which the gate can be told to require.
+
+   ```json
+   "checks": {
+     "run": "make check",
+     "architecture": { "required": true, "mode": "dedicated", "run": "make architecture" }
+   }
+   ```
+
+   With this, the checks job runs `make architecture` and then `make check`, both on the commit under test. With `"required": true`, a change gets "would merge" only when that command ended with exit status 0 for the pull request's head. A failure is sent back to the agent once. A result the gate cannot verify goes to a person. With `"required": false` the result is shown and recorded, and no answer changes. The factory does not know what the command checks: the command has to fail when it ran no check, and the files it depends on belong under `protected`. The block is read from the default branch, so a change cannot relax it. It needs a pinned commit with policy 0.8.0 or later, and an older commit refuses a settings file that holds it. [`docs/architecture-check.md`](docs/architecture-check.md) has the steps to adopt it and to roll it back.
+
 2. One workflow file that calls the factory at a pinned commit:
 
    ```yaml
@@ -321,7 +337,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, an architecture section a repo can copy, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, an architecture section a repo can copy, how a repo's own architecture check is run and required, and where each design choice came from |
 
 </details>
 
@@ -375,6 +391,10 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The comment shows the commit the check command tested, and no rule reads it. The policy compares the reviewer's commit with the pull request's head, as before.
 - The checks job notes its commit before the check command runs. The pass or fail result and the two times are written after the command, by the same job on the same machine.
 - Naming the factory check command, showing the commit it tested and keeping `check_evidence` in the record are new. They have run in rehearsals only: eight cases on 28 December 2026. No real run has gone through them.
+- A repo's own architecture check, under `checks.architecture`, is new in policy 0.8.0 and record version 9. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. Those tests take the workflow's own step lines and run them on one machine, on a small made-up repo.
+- The factory verifies that the command a repo named ran on the commit under test, and how it ended. It does not know what the command checks, and it does not count checks. A command that checks nothing and ends with exit status 0 is recorded as a pass. Failing on an empty suite, and protecting the files the check depends on, are the repo's to do. A repo that leaves its check's own files on a low-risk path has a check a change can rewrite.
+- One way to run that check is built: a command of its own. Accepting a result for a named suite inside the check command is not built. That command runs code from the change, so a report it leaves could be written by the change. A repo whose check command already includes the suite runs it twice, or takes it out of the check command.
+- The architecture command's exit status is written by the same job that runs it. The gate takes it from the step's own output and holds the result file against it. That a later step cannot change an earlier step's output was not checked on GitHub for this step. The reviewer still reads a change whose required architecture check failed, when the check command passed.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
@@ -398,6 +418,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
 - [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
+- [`docs/architecture-check.md`](docs/architecture-check.md): how a repo names its own architecture check, what the factory checks about it and what stays with the repo, and how to adopt it and roll it back.
 - [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, with each try's model usage and how each run ended, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 

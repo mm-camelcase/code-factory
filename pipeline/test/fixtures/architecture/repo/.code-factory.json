@@ -1,0 +1,14 @@
+{
+  "tiers": {
+    "low": ["src/**", "test/**"],
+    "protected": ["tools/**", "layers.json"]
+  },
+  "checks": {
+    "run": "sh tools/run-checks.sh",
+    "architecture": {
+      "required": true,
+      "mode": "dedicated",
+      "run": "node tools/check-layers.mjs"
+    }
+  }
+}

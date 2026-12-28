@@ -1,7 +1,7 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
-import { readCheckEvidence } from "./checks.mjs";
+import { readEvidence, requiredCheckFailed } from "./architecture.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
 
@@ -24,7 +24,12 @@ import { shapeSize } from "./size.mjs";
 // review limit, the commit it was measured against, the tree that was measured, and whether it was within
 // both limits. Sizes, limits, ids and fixed words only. The result file of a try whose patch was over
 // the ceiling carries one more field, `transfer` (agent.transfer).
-export const RECORD_VERSION = 8;
+// Version 9 added the target repo's architecture check, for a repo whose settings declare one. What the
+// settings declare is kept with the facts the gate read (gate.facts.settings.checks.architecture: the flag
+// and the mode, never the command). What the checks job reported is kept twice: as a fact the gate read
+// (gate.facts.architecture_check) and as one more entry in check_evidence, which carries two fields the
+// other entry does not have, `mode` and `reason`. A record of a repo that declares no check has none of these.
+export const RECORD_VERSION = 9;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -46,6 +51,8 @@ const STAGE_OF_REASON = {
   hand_over_not_accepted: "apply",
   change_not_reviewable_whole: "apply",
   checks_failed: "checks",
+  architecture_check_failed: "checks",
+  architecture_check_not_verified: "checks",
   reviewer_objection: "review",
   no_review: "review",
 };
@@ -94,8 +101,9 @@ function howItEnded(kept, pullRequest) {
 }
 
 // "Two tries used" is the one reason that two steps can cause: the second try's checks, or its review.
+// A required architecture check that failed is one of the checks.
 function stageOf(decision, entry) {
-  if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false ? "checks" : "review";
+  if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false || requiredCheckFailed(entry.gate.facts) ? "checks" : "review";
   return STAGE_OF_REASON[decision.reason] ?? "gate";
 }
 
@@ -137,7 +145,7 @@ function shapeTry(entry) {
         }
       : null,
     checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
-    check_evidence: entry.check_evidence ? readCheckEvidence(entry.check_evidence) : null,
+    check_evidence: entry.check_evidence ? readEvidence(entry.check_evidence) : null,
     review: entry.review
       ? {
           verdict: entry.review.verdict,

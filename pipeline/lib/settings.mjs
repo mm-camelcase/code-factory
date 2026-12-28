@@ -1,9 +1,11 @@
 // The target repo's settings file, .code-factory.json.
 // It is read from the default branch, never from the change being judged.
 
+import { readDeclaration } from "./architecture.mjs";
+
 const TOP_KEYS = new Set(["tiers", "checks"]);
 const TIER_KEYS = new Set(["low", "add_only", "protected"]);
-const CHECK_KEYS = new Set(["run", "java", "node"]);
+const CHECK_KEYS = new Set(["run", "java", "node", "architecture"]);
 const VERSION = /^[0-9]+(\.[0-9]+)*$/;
 
 // Returns { settings, problems }. Settings are usable only when problems is empty.
@@ -75,6 +77,10 @@ export function parseSettings(text) {
     }
   }
 
+  // Optional. The repo's own architecture check: see lib/architecture.mjs. Absence means unconfigured.
+  const architecture = readDeclaration(checks);
+  problems.push(...architecture.problems);
+
   if (problems.length > 0) return { settings: null, problems };
   const tiers = { low: [...low] };
   if (addOnly !== undefined) tiers.add_only = [...addOnly];
@@ -82,7 +88,7 @@ export function parseSettings(text) {
   return {
     settings: {
       tiers,
-      checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "" },
+      checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "", ...(architecture.declared ? { architecture: architecture.declared } : {}) },
     },
     problems,
   };

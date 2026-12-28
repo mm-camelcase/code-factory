@@ -474,7 +474,7 @@ test("the gate still answers when it is given none of the check options", { skip
 
 test("the record keeps the evidence under one key of its own, as it has since version 4, and leaves the older keys as they were", () => {
   const record = recordFor(evidenceFor());
-  assert.equal(record.record_version, 8);
+  assert.equal(record.record_version, 9);
   assert.deepEqual(record.tries[0].check_evidence, evidenceFor());
   assert.deepEqual(record.tries[0].checks, { passed: true, exit_code: 0 });
   assert.deepEqual(Object.keys(record.tries[0]), ["try", "agent", "apply", "checks", "check_evidence", "review", "gate"]);
@@ -540,7 +540,7 @@ test("the gate's evidence reaches the record and the closing comment through the
   execFileSync(process.execPath, [recordBin, "--in", dir, "--out", join(dir, "record"), "--factory-commit", "f00"], { env });
   const record = readJson(join(dir, "record", "record.json"));
   const comment = readFileSync(join(dir, "record", "comment.md"), "utf8");
-  assert.equal(record.record_version, 8);
+  assert.equal(record.record_version, 9);
   assert.deepEqual(record.tries[0].check_evidence, evidence);
   assert.deepEqual([record.tries[0].check_evidence.checks[0].tested_commit, record.tries[0].check_evidence.pull_request.head_commit], [first, second]);
   assert.deepEqual(record.outcome, decision);

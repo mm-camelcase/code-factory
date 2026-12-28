@@ -1,0 +1,9 @@
+{
+  "layers": {
+    "core": "src/core",
+    "app": "src/app"
+  },
+  "forbidden": [
+    { "from": "core", "to": "app" }
+  ]
+}
