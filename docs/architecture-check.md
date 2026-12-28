@@ -166,10 +166,11 @@ A record written by the newer commit is version 9. The metrics reader of an olde
 ## Limits
 
 - It has run only in this repo's own tests. Those take the workflow's own step lines and run them on one machine, with a stand-in for GitHub. No rehearsal and no real run has gone through it.
-- The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. It was not checked against GitHub's documentation for this change, and it has not been watched on GitHub for this step.
+- The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. GitHub's page on variables says each step has an output file of its own. It does not say when the runner reads that file. This has not been watched on GitHub for this step.
 - The exit status is written by the same job that runs the command, on the same machine. Hiding the output file from the command, as the workflow does, is not proof against a process that goes looking for it. The second account, and the rule that both must agree, are there for that reason. A process the command leaves running is not covered.
 - The reviewer still reads a change whose required check failed, when the check command passed. The gate then sends it back, or to a person. Skipping the review in that case is not built.
 - When both commands fail, the reason names the architecture check, and the agent is given the end of both outputs.
+- The end of the command's output is printed in the job's log, stored with the checks job's result file and given to the second try after a failure. It is not scanned for keys. The check command's output is handled the same way today.
 - One check can be declared, and its name in the record is always `architecture`.
 - The gate's comment does not show the command. The settings file on the default branch does.
 
