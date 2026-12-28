@@ -19,10 +19,11 @@ window.FACTORY = {
       "rules": [
         "One issue per run.",
         "Only the owner can start a run, by adding a label. The pipeline checks which account added it, and stops if it was not the owner's.",
-        "Nothing starts by itself. No timer and no outside trigger."
+        "Nothing starts by itself. No timer and no outside trigger.",
+        "Before any model is called, it looks for a pull request that an earlier run left open for the same issue. If there is one, or if it cannot tell, the run ends there."
       ],
       "status": "practice mode",
-      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard.",
+      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. The check for a pull request that an earlier run left open is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
       "rec": "Which issue, who started it, when."
     },
     {
