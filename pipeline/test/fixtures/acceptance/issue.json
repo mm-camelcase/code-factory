@@ -1,0 +1,8 @@
+{
+  "number": 1,
+  "state": "open",
+  "title": "Test the cap on a discount above 100 percent",
+  "body": "`priceAfterDiscount` treats a discount above 100 percent as 100 percent, so a price never goes below zero.\n\nOnly one test checks that, at 150 percent. Add a new test file, `test/discount-cap.test.mjs`, that checks a discount just above 100 percent and one far above it.\n\nDo not change `src/` or the tests that are already there.",
+  "html_url": "https://github.com/example/acceptance-fixture/issues/1",
+  "user": { "login": "fixture-owner" }
+}

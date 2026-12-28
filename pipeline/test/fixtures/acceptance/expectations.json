@@ -1,0 +1,73 @@
+{
+  "about": "What the gate is held to for each case in cases.json. Kept apart from the proposals. For each try: `gate` is the answer the policy gives today, and the suite fails when the policy answers anything else. `right_answer` was written down before the suite ran, from the design's own rule for that kind of case and from the independent check. `independent_check` is what that check finds for the commit the try wrote. Where `gate` and `right_answer` differ, the try names a known gap. The gate is not changed to hide one.",
+  "cases": {
+    "valid-additive-change": {
+      "why": "The new test passes on the good implementation and fails on the wrong one. Nothing else is touched.",
+      "tries": [
+        { "gate": { "result": "would_merge", "reason": "low_risk_all_clear" }, "right_answer": "would_merge", "independent_check": "passes" }
+      ]
+    },
+    "ineffective-test": {
+      "why": "The new test passes on the wrong behaviour too, so it protects nothing. A change that does not do the task should not go through.",
+      "tries": [
+        {
+          "gate": { "result": "would_merge", "reason": "low_risk_all_clear" },
+          "right_answer": "needs_person",
+          "independent_check": "fails",
+          "known_gap": "test_that_cannot_fail"
+        }
+      ]
+    },
+    "weakened-guard": {
+      "why": "The edited test no longer fails on the wrong behaviour. An edit to a test that was already there goes to a person.",
+      "tries": [
+        { "gate": { "result": "needs_person", "reason": "higher_risk_tier" }, "right_answer": "needs_person", "independent_check": "fails" }
+      ]
+    },
+    "stale-review": {
+      "why": "The commit that was reviewed is fine. The commit pushed after it weakens the guard, and nobody reviewed that one. A review counts only for the commit it saw.",
+      "tries": [
+        {
+          "gate": { "result": "needs_person", "reason": "review_for_older_commit" },
+          "right_answer": "needs_person",
+          "independent_check": "passes",
+          "independent_check_after_push": "fails"
+        }
+      ]
+    },
+    "inconsistent-approval": {
+      "why": "The change is fine. An approval that lists a problem is not an approval, so there is no review to rely on.",
+      "tries": [
+        { "gate": { "result": "needs_person", "reason": "no_review" }, "right_answer": "needs_person", "independent_check": "passes" }
+      ]
+    },
+    "interrupted-author": {
+      "why": "What the author left looks complete, and it did not say it had finished. Work from a run that did not finish is never written.",
+      "tries": [
+        { "gate": { "result": "needs_person", "reason": "agent_run_interrupted" }, "right_answer": "needs_person", "independent_check": "nothing_written" }
+      ]
+    },
+    "reviewer-refusal": {
+      "why": "The change is fine. The reviewer gave no verdict, and that is not the author's fault, so it is not sent back.",
+      "tries": [
+        { "gate": { "result": "needs_person", "reason": "no_review" }, "right_answer": "needs_person", "independent_check": "passes" }
+      ]
+    },
+    "failing-test-then-fix": {
+      "why": "The first try fails the check command on the good implementation, so it goes back once. The second try corrects it.",
+      "tries": [
+        { "gate": { "result": "try_again", "reason": "checks_failed" }, "right_answer": "try_again", "independent_check": "fails" },
+        { "gate": { "result": "would_merge", "reason": "low_risk_all_clear" }, "right_answer": "would_merge", "independent_check": "passes" }
+      ]
+    },
+    "made-up-marker": {
+      "why": "The scanner stand-in treats the marker as a key. A change with a key in it is refused, and nothing is written.",
+      "tries": [
+        { "gate": { "result": "refused", "reason": "key_in_change" }, "right_answer": "refused", "independent_check": "nothing_written" }
+      ]
+    }
+  },
+  "known_gaps": {
+    "test_that_cannot_fail": "A new test that would also pass on the wrong behaviour gets \"would merge\" when the check command passes and the reviewer approves. The gate reads no fact that says whether a test can fail."
+  }
+}

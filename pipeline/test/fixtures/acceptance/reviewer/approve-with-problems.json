@@ -1,0 +1,15 @@
+{
+  "status": "completed",
+  "model": "fixed-reviewer-stand-in",
+  "output": [
+    {
+      "type": "message",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "{\"verdict\":\"approve\",\"summary\":\"The change does what the task asks.\",\"problems\":[{\"file\":\"test/discount-cap.test.mjs\",\"note\":\"The second test repeats the first with another number.\"}]}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "is_error": false,
+  "num_turns": 3,
+  "terminal_reason": "completed",
+  "modelUsage": { "fixed-author-stand-in": {} },
+  "result": "I added a test file for the cap. I could not run it."
+}
