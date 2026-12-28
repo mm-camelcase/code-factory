@@ -58,8 +58,16 @@ function screen(kept, stored) {
 
 const NONE = { state: "none" };
 const SAID = {
-  review: { name: "The reviewer's words", kept: "kept in the review file", leftOut: "They are taken out of the review file, so they are not stored, shown or passed on" },
-  summary: { name: "The agent's summary", kept: "kept for the pull request", leftOut: "The pull request will not show it" },
+  review: {
+    kept: "The reviewer's words: the secret scanner found nothing in them, and they are kept in the review file. They are not printed here.",
+    leftOut: (why) => `The reviewer's words are left out: ${why}. They are taken out of the review file, so they are not stored, shown or passed on.`,
+    none: "The reviewer's words: there were none.",
+  },
+  summary: {
+    kept: "The agent's summary: the secret scanner found nothing in it, and it is kept for the pull request. It is not printed here.",
+    leftOut: (why) => `The agent's summary is left out: ${why}. The pull request will not show it.`,
+    none: "The agent's summary: there was none.",
+  },
 };
 
 function review() {
@@ -89,8 +97,8 @@ function summary() {
 }
 
 const block = { review, summary }[what]();
-const { name, kept, leftOut } = SAID[what];
-if (block.state === "kept") console.log(`${name}: the secret scanner found nothing in it, and it is ${kept}. It is not printed here.`);
-else if (block.state === "left_out") warn(`${name} is left out: ${LEFT_OUT[block.reason]}. ${leftOut}.`);
-else console.log(`${name}: there was none.`);
+const said = SAID[what];
+if (block.state === "kept") console.log(said.kept);
+else if (block.state === "left_out") warn(said.leftOut(LEFT_OUT[block.reason]));
+else console.log(said.none);
 setOutput("state", block.state);

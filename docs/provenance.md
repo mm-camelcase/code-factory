@@ -232,7 +232,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - Partial support: the first source is about traces of model and tool calls, the second about a job's log, the third about a policy engine's decision logs. Together they support keeping less and screening before data leaves a job. None describes this repo's screens, its block form or its allowlist.
 - How it is done here: the agent's summary, the reviewer's words and the end of a failed check's output are each screened by the pinned scanner, on the machine that holds them, before they are stored, shown or given to a second try. The check command's output is no longer printed in the job's log. From record version 9 the record is built through one allowlist and keeps no free text. The facts the gate read stay whole, so a decision can still be replayed. The rule, and every place each kind of text goes, is in [`free-text.md`](free-text.md).
 - This project's own choices, with no public source: no result from the scanner is never read as a clean result; a later job takes text only from a block that says `kept`; text that is left out or cut is always marked; a second try is given the end of the output and not its start; a record inside a comment is shown whole or not at all; a word is copied into the record only when it fits one of the metrics reader's shapes; the task text is not screened.
-- The three quotes were taken from this change's issue. They have not been checked word for word against the sources yet.
+- The three quotes were checked word for word against their pages on 27 December 2026. The pages were not read in full.
 
 ## Later: keys out of the agent's reach
 
