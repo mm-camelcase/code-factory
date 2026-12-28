@@ -163,7 +163,7 @@ What could be measured in this repo, on 28 December 2026:
 
 ### What the size limits do not do
 
-- **They have run only in this repo's own tests.** No rehearsal and no real run has gone through them.
+- **They have run in rehearsals only.** Eight runs on 28 December 2026, in one private repo. A change over the review limit, a patch over the ceiling and a second try that grew past the limit were each not written. No real run has gone through them. A file the diff does not show, a size that cannot be measured and a patch the apply job removes itself have run only in this repo's own tests.
 - **They do not bound the result file.** The ceiling counts `change.patch` only.
 - **A patch over the ceiling is not scanned for keys.** It is not uploaded, not applied and not written, so there is nothing to scan it for. The scan result the gate reads for such a try says only that nothing applied on the apply job's machine held a key.
 - **They do not judge a change.** A change within both limits can still be too much for one review. An advisory size budget is a separate thing and is not built.
@@ -224,7 +224,7 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - The hand-over check's problems are kept as sentences. They have no codes of their own.
 - The apply job does not scan the result file. Only the early screen reads the agent's summary.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
-- The size limits have run only in this repo's own tests. No rehearsal and no real run has gone through them.
+- The size limits have run in rehearsals only. No real run has gone through them.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
 - Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.

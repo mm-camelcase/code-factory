@@ -15,7 +15,7 @@ Each entry says what changed and what caused it. Once real runs exist, the cause
 - A missing fact is not read as good news. Once the block is there, in any form, it has to say `within_limits: true` exactly. The pipeline works that value out again from the sizes when it gathers the facts, so a note cannot claim it.
 - Facts with no `size` block at all were written before 0.7.0. They say nothing about size, so nothing is read into them: the new rule is skipped, and they get the same answers as under 0.6.0. A block that says the change is within the limits changes no answer either.
 - There is no new answer and no new setting. A settings file gets the same answers as under 0.6.0.
-- Cause: a review of the pipeline on 27 December 2026 ([issue 16](https://github.com/mm-camelcase/code-factory/issues/16)). No run caused this. Neither public run's answer changes. No run and no rehearsal has gone through this rule.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 16](https://github.com/mm-camelcase/code-factory/issues/16)). No run caused this. Neither public run's answer changes. No run has gone through this rule. It answered three times in a rehearsal on 28 December 2026.
 
 ## 0.6.0
 
