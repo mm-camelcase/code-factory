@@ -98,6 +98,15 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - Partial support: the source supports a limit on the size of a patch. It gives none of this repo's numbers, and it does not describe a second limit on what a reviewer is given.
 - This project's own choices, with no public source: the ceiling of 500,000 bytes and the reasoning behind it; the review limit of 60,000 characters, which was already the reviewer's own; counting characters the way the reviewer's program counts them; measuring a second try together with the first; treating a file the diff does not show as a change that cannot be reviewed whole; never cutting a diff short; one reason for all of these, which goes to a person and is never sent back to the agent; and no setting for either limit.
 
+## One purpose for each change, and a size budget a repo can hold
+
+- "one feature at a time" ([Anthropic, Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents))
+- "the right size for a CL is one self-contained change." ([Google Engineering Practices, Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html))
+- How it is done here: the agent is asked for one change with one purpose, the tests that prove it, and a plan to split a task that is too large. The apply job counts the lines changed since the run began and splits them by category of file. The gate's comment shows the reviewer the total, the split and a band. A repo may ask for the budget to be held, and then a change above the second band goes to a person. The details are in [`docs/hand-over.md`](hand-over.md#the-size-budget).
+- Partial support: the sources support one self-contained change at a time. The line bands are local starting values.
+- Both quotes were checked word for word against their pages on 27 December 2026.
+- This project's own choices, with no public source: the five bands and their four thresholds; counting lines added plus lines removed; counting a renamed file in full; counting both tries together; the five categories, with a path on no list, or on two, counted as production; reading a count that is not known as not small; guidance by default; holding the budget from the third band up, with one answer and two reasons; never sending such a change back to the agent; writing the change to a pull request in every band; and no exception for one commit.
+
 ## Two tries, then a person
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))

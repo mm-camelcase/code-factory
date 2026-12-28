@@ -307,6 +307,9 @@ jobs:
           node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --lines "$RUNNER_TEMP/added-lines.txt" --base "$BASE_SHA"
           # The whole change since the run began, measured as the reviewer would be given it, before anything is written.
           node "$FACTORY/pipeline/bin/size.mjs" review --base "$BASE_SHA" --note "$RUNNER_TEMP/apply/size.json"
+          # The size budget: the same lines, split by the categories of file the settings from the default branch name.
+          # It only counts. It holds nothing to a limit, and it never stops this job.
+          node "$FACTORY/pipeline/bin/size-budget.mjs" --settings "$RUNNER_TEMP/task/settings.json" --size "$RUNNER_TEMP/apply/size.json" --note "$RUNNER_TEMP/apply/size-budget.json"
 
       - name: Install the secret scanner
         run: |

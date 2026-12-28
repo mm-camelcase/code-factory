@@ -3,10 +3,10 @@
 window.FACTORY = {
   "owner": "Mark",
   "policy": {
-    "version": "0.7.0",
+    "version": "0.8.0",
     "tests": {
-      "passed": 185,
-      "total": 185
+      "passed": 206,
+      "total": 206
     }
   },
   "stages": [
@@ -38,13 +38,14 @@ window.FACTORY = {
         "It gets file tools only. It cannot run commands, and it has no tool that reaches the network.",
         "A cap on spend, a cap on steps and a time limit, all set outside its reach.",
         "On a second try it gets the same task, plus the reviewer's notes or the failing test output.",
+        "It is asked for one change with one purpose, the tests that prove it, and nothing the fix does not need. For a task that is too large it is asked to change nothing and give a plan to split it. Nothing checks that it kept to this.",
         "Where it runs is written in the record. Today that is a GitHub-hosted machine, the only place that is built.",
         "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that.",
         "Before the hand-over is uploaded, a scanner looks through it for keys, the agent's own summary included. If it finds one, or gives no result, the patch and the summary are not uploaded. A short result file goes in their place.",
         "Before that scan, the bytes of the patch are counted. A patch over the transfer ceiling of 500,000 bytes is not uploaded either. The apply job counts again."
       ],
       "status": "practice mode",
-      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. The count of the patch's bytes before the upload is new. It has run in rehearsals only. There it kept back one patch that was over the ceiling, and the job still ended normally.",
+      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. The count of the patch's bytes before the upload is new. It has run in rehearsals only. There it kept back one patch that was over the ceiling, and the job still ended normally. The words that ask for one purpose are new. A rehearsal calls no model, so none can show what they do, and no real run has been given them.",
       "rec": "Model used, steps taken, spend against the cap."
     },
     {
@@ -60,14 +61,15 @@ window.FACTORY = {
         "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
         "Lists the files the change touches, and what happened to each one since the run began, for the gate.",
         "Counts the bytes of the patch before it applies it. Then it measures the whole change since the run began, as the reviewer would be given it. Each has a hard limit.",
+        "Then it splits the lines changed since the run began into handwritten production code, tests, documentation, generated code and lockfiles, by the paths the repo's settings name on its default branch. This is for the size budget. It only counts, and stops nothing from being written.",
         "Only then writes one branch and opens a pull request.",
         "If the scan finds a key, or gives no result, nothing is written.",
         "An accepted hand-over from a run that did not finish is still scanned, and is never written.",
         "A change over a size limit is not written. Neither is one whose size cannot be measured, or one with a file the reviewer's diff does not show. A diff is never cut short to fit."
       ],
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them.",
-      "rec": "Whether the hand-over was accepted, whether the run finished, the scan result, the files touched and the size of the change against its two limits."
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them. The count of lines by category, for the size budget, is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "rec": "Whether the hand-over was accepted, whether the run finished, the scan result, the files touched, the size of the change against its two limits, and its lines by category of file."
     },
     {
       "name": "Checks",
@@ -114,6 +116,7 @@ window.FACTORY = {
         "It reads facts: how the agent step ended, whether the change is within its size limits, files touched and what happened to each one, the scan result, check results, the verdict and its commit, and the try count.",
         "An agent run that did not finish and a hand-over that fails its check each go to a person, with a reason of their own. Neither gets a second try.",
         "A change that is not within its size limits goes to a person, with a reason of its own. It gets no second try.",
+        "It also reads the size budget: the lines of handwritten production code the change adds and removes, and the band they fall in. By default that is guidance for the reviewer and changes no answer. A repo may ask for it to be held. Then a change of more than 200 such lines goes to a person, and so does one whose lines could not be counted. The repo may set its own number. Such a change gets no second try.",
         "It reads the head commit from GitHub at the moment it decides, so a push made after the review is seen.",
         "Its comment is a snapshot, with a date and a time. It names the factory check command and the commit it tested, shows the pull request's head at that moment, and links to the pull request's checks page. The repo's own CI is read there. The gate does not read it.",
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
@@ -122,10 +125,10 @@ window.FACTORY = {
         "The rules live in this repo. Every change to them gets a new version, a test and a line in the change log."
       ],
       "status": "practice mode",
-      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times.",
+      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times. The rule for a held size budget is new in policy 0.8.0. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
       "rec": "Answer, reason, risk tier, policy version.",
-      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"change_not_reviewable_whole\") if {\n\tsize_stops_the_run\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
-      "codeCap": "From policy/gate.rego, version 0.7.0. 185 of 185 policy tests pass."
+      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"change_not_reviewable_whole\") if {\n\tsize_stops_the_run\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"needs_person\", reason) if {\n\treason := size_budget_stop\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
+      "codeCap": "From policy/gate.rego, version 0.8.0. 206 of 206 policy tests pass."
     }
   ],
   "outcomes": [
@@ -433,7 +436,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.7.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.8.0"
         },
         {
           "at": "merge",
@@ -484,7 +487,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · reviewer objection · policy 0.7.0"
+          "rec": "gate: try again · reviewer objection · policy 0.8.0"
         },
         {
           "at": "agent",
@@ -515,7 +518,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.7.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.8.0"
         },
         {
           "at": "merge",
@@ -564,7 +567,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · checks failed · policy 0.7.0"
+          "rec": "gate: try again · checks failed · policy 0.8.0"
         },
         {
           "at": "agent",
@@ -594,7 +597,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · two tries used · policy 0.7.0"
+          "rec": "gate: needs a person · two tries used · policy 0.8.0"
         },
         {
           "at": "person",
@@ -643,7 +646,7 @@ window.FACTORY = {
             "tier": "high",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · higher risk tier · policy 0.7.0"
+          "rec": "gate: needs a person · higher risk tier · policy 0.8.0"
         },
         {
           "at": "person",
@@ -687,7 +690,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "refused"
           },
-          "rec": "gate: refused · key in change · policy 0.7.0"
+          "rec": "gate: refused · key in change · policy 0.8.0"
         },
         {
           "at": "refused",
