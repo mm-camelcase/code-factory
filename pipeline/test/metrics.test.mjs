@@ -510,18 +510,20 @@ test("titles, summaries, account names, reasons and links stay out of the scorec
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3 or version 4 record is read as a version 2 record is, and a later version is not read", () => {
-  // Version 3 adds one gate fact and one settings list. Version 4 adds how the agent step and the run ended. The reader takes none of them.
+test("a version 3, 4 or 5 record is read as a version 2 record is, and a later version is not read", () => {
+  // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence.
+  // Version 5 adds how the agent step and the run ended. The reader takes none of them.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
   assert.equal(read(asVersion(4)), read(PUBLIC));
-  assert.notEqual(read(asVersion(5)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(5), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(5)), read(PUBLIC));
+  assert.notEqual(read(asVersion(6)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(6), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
-test("a version 4 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
+test("a version 5 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
   const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.5.0" });
   const head = "c1".repeat(20);
   const done = { job: "success", hand_over_accepted: true, finished: true, complete: true };
@@ -538,15 +540,25 @@ test("a version 4 record, as the pipeline writes one today, is read: each try ke
     ],
   });
   assert.equal(record.record_version, RECORD_VERSION);
-  assert.equal(record.record_version, 4);
+  assert.equal(record.record_version, 5);
   const card = scorecard({ records: [record], observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([card.inputs.records.read, card.inputs.records.skipped, card.inputs.records.unique], [1, 0, 1]);
   const kept = project(record);
   assert.deepEqual(kept.tries.map((entry) => [entry.decision.result, entry.decision.reason]), [["try_again", "checks_failed"], ["needs_person", "agent_run_interrupted"]]);
   assert.deepEqual(kept.tries.map((entry) => entry.head), [head, null]);
-  // What version 4 added to the record is not carried into what the reader keeps.
+  // What version 5 added to the record is not carried into what the reader keeps.
   for (const field of ["terminal", "last_decision", "last_published_commit", "outcome"]) assert.equal(field in kept, false, field);
   assert.equal(replayPlan([record], "0.5.0").length, 2);
+});
+
+test("the check command's result still comes from checks.passed, whatever a version 4 record's evidence says", () => {
+  // Evidence is for the comment and the record. A pass written only there is not counted as a passing check.
+  const evidence = (outcome) => ({ decided_at: "2026-12-27T12:04:48Z", checks: [{ name: "factory_check_command", source: "factory_checks_job", tested_commit: null, started_at: null, finished_at: null, outcome }], repo_ci: "not_read" });
+  const withTry = (change) => PUBLIC.map((record) => ({ ...record, record_version: 4, tries: record.tries.map((entry) => ({ ...entry, ...change })) }));
+  const counted = (records) => scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }).scopes[0].counts.configured_checks;
+  assert.deepEqual(counted(withTry({ check_evidence: evidence("failed") })), counted(PUBLIC));
+  assert.deepEqual(counted(withTry({ checks: null, check_evidence: evidence("passed") })), { passed: 0, failed: 0, not_run: 2 });
+  assert.equal(project(withTry({ checks: null, check_evidence: evidence("passed") })[0]).tries[0].checks, null);
 });
 
 test("a record or observation that does not fit is counted and not read", () => {

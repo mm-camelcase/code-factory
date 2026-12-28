@@ -1,17 +1,20 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
+import { readCheckEvidence } from "./checks.mjs";
 import { shapeCompletion } from "./completion.mjs";
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
 // (gate.facts.changes_from_base) and the target repo's add-only list, when it has one.
-// Version 4 added how the agent step ended (apply.completion, and gate.facts.agent) and how the run
+// Version 4 added what is known about the checks the factory ran (check_evidence): each one's name,
+// where its result came from, the commit it tested, when it ran and how it ended.
+// Version 5 added how the agent step ended (apply.completion, and gate.facts.agent) and how the run
 // ended: `terminal`, `last_decision` and `last_published_commit`. From this version `outcome` is the
 // gate's answer on the run's last try, and null when that try left none. Before, it was the last
 // answer any try gave, so a first try's "try again" could stand as the outcome of a run whose
 // second try stopped.
-export const RECORD_VERSION = 4;
+export const RECORD_VERSION = 5;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -122,6 +125,7 @@ function shapeTry(entry) {
         }
       : null,
     checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
+    check_evidence: entry.check_evidence ? readCheckEvidence(entry.check_evidence) : null,
     review: entry.review
       ? {
           verdict: entry.review.verdict,

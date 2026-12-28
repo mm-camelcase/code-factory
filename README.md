@@ -65,7 +65,7 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 - **The agent gets file tools only.** It cannot run commands, and it has no tool that reaches the network.
 - **A key in the change ends the run.** Nothing is written, and the run is not retried.
 - **Work from an agent run that did not finish is never written.** It goes to a person, and the run is not retried.
-- **Code the agent wrote runs without keys.** The repo's checks run in their own job, with a read-only token.
+- **Code the agent wrote runs without keys.** The factory runs the repo's check command in a job of its own, with a read-only token.
 - **The author never marks its own work.** A model from a different vendor reviews the change. It advises. It does not decide.
 - **Code decides, not a model.** The gate reads facts about the run and gives one of four answers.
 - **Two tries, then a person.** The gate can send a run back to the agent once.
@@ -90,6 +90,10 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 
 The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego), written in Rego for Open Policy Agent. Every row above has a test, and the tests reach every line of the policy.
 
+In this table "checks" means the factory check command: the one command in the target repo's settings file, which the factory runs in a job of its own. It is not the target repo's own CI. The gate does not read that CI, and no answer says anything about it.
+
+The gate's comment calls the result "Factory check command" and shows the commit its job checked out. Next to it is the pull request's head when the gate decided. A commit that cannot be established is shown as "unknown". The answer is a snapshot, with a date and a time on it. The comment links to the pull request's checks page, where the repo's own CI has to be read. The record keeps the same things for each try, under `check_evidence`.
+
 "Would merge" is all the gate will say at first. In practice mode it labels the pull request and a person merges by hand. Automatic merge is not built.
 
 Every rule change gets a new policy version and a line in [`policy/CHANGELOG.md`](policy/CHANGELOG.md). The version is recorded with every answer the gate gives, so a later change can be replayed against past runs.
@@ -104,10 +108,10 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
 | 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. |
 | 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. |
-| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
+| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. No run and no rehearsal has gone through it. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. |
-| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. |
+| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. No run and no rehearsal has posted them. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. No run and no rehearsal has written one. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -244,7 +248,11 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
 It also needs one repo setting: allow GitHub Actions to create pull requests.
 
+**The repo's own pull request workflows wait for an approval.** The pipeline opens its pull request with the workflow's own token, `GITHUB_TOKEN`. GitHub documents what follows. An event from that token starts no workflow run, with some exceptions. A pull request that a workflow opens or updates with it is one of them: its `pull_request` workflow runs are created "in an approval-required state". The pull request shows a banner in the merge box, and a user with write access can start the runs by selecting "Approve workflows to run". The factory keeps to that token. It does not approve the runs, and it does not read their result. The gate answers for the factory check command only, so read the repo's own CI on the pull request's checks page before you merge.
+
 A rule change in the factory never changes a target repo by itself. The target moves to a new commit when its owner changes the pin.
+
+Optional: a repo can also tell contributors where a change belongs. [`docs/architecture-section.md`](docs/architecture-section.md) has a short section to copy into the repo's own guide, with two filled-in examples. The factory does not read it, run it or enforce it, and a repo works the same without it.
 
 ## How it fits together
 
@@ -267,7 +275,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, an architecture section a repo can copy, and where each design choice came from |
 
 </details>
 
@@ -297,6 +305,10 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
 - A pull request the pipeline opens did not get the target repo's own CI by itself. On both public runs GitHub held it, to be started by someone with write access.
+- The gate does not read the target repo's own CI. Its answer covers the factory check command, at the time on the comment. A "would merge" label says nothing about that CI.
+- The comment shows the commit the check command tested, and no rule reads it. The policy compares the reviewer's commit with the pull request's head, as before.
+- The checks job notes its commit before the check command runs. The pass or fail result and the two times are written after the command, by the same job on the same machine.
+- Naming the factory check command, showing the commit it tested and keeping `check_evidence` in the record are new. Only this repo's tests have run them. No run and no rehearsal has gone through them, and the workflow lines that carry the commit have not run on GitHub.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
@@ -319,6 +331,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
+- [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
 - [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 

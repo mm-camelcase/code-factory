@@ -74,11 +74,13 @@ window.FACTORY = {
       "rules": [
         "One command from the target repo's settings file: its build, tests and lint.",
         "It runs code the agent wrote, so this job gets a read-only token and no keys.",
-        "A failure goes to the policy gate, which decides whether there is a second try."
+        "A failure goes to the policy gate, which decides whether there is a second try.",
+        "The job notes the commit it checked out before the command runs. The gate's comment and the record show that commit as the one the command tested.",
+        "This is the factory's check command. It is not the target repo's own CI on the pull request. GitHub starts or holds that separately, and the factory does not read it."
       ],
       "status": "practice mode",
-      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal.",
-      "rec": "Each check, pass or fail, and which try."
+      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. No run and no rehearsal has gone through it.",
+      "rec": "The check's name, where its result came from, the commit it tested, when it ran and how it ended, for each try."
     },
     {
       "name": "Review",
@@ -107,13 +109,14 @@ window.FACTORY = {
         "It reads facts: how the agent step ended, files touched and what happened to each one, the scan result, check results, the verdict and its commit, and the try count.",
         "An agent run that did not finish and a hand-over that fails its check each go to a person, with a reason of their own. Neither gets a second try.",
         "It reads the head commit from GitHub at the moment it decides, so a push made after the review is seen.",
+        "Its comment is a snapshot, with a date and a time. It names the factory check command and the commit it tested, shows the pull request's head at that moment, and links to the pull request's checks page. The repo's own CI is read there. The gate does not read it.",
         "It gives one of four answers, with a reason: \"try again\", \"would merge\", \"needs a person\" or \"refused\".",
         "\"Try again\" sends the run back to the agent once. Two tries in total, whatever the cause.",
         "A missing fact is never read as good news. When no rule matches, the answer is a person.",
         "The rules live in this repo. Every change to them gets a new version, a test and a line in the change log."
       ],
       "status": "practice mode",
-      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else.",
+      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. No run and no rehearsal has posted them.",
       "rec": "Answer, reason, risk tier, policy version.",
       "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
       "codeCap": "From policy/gate.rego, version 0.5.0. 123 of 123 policy tests pass."
@@ -182,10 +185,11 @@ window.FACTORY = {
       "It says where the run ended: the try, the stage, the reason and what a person does next, in fixed words. The gate's last answer is kept apart from that.",
       "When a second try stops, it names the pull request and the last commit published to it. A first try's \"try again\" is never shown as the run's outcome.",
       "It names the exact commit of the factory that ran.",
+      "For each try it names the factory's check command: where its result came from, the commit it tested, when it ran and how it ended.",
       "A plain record first. A record that shows tampering comes later."
     ],
     "status": "practice mode",
-    "status_note": "Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from.",
+    "status_note": "Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. No run and no rehearsal has written one.",
     "code": "{\n  \"run\": \"https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52102999997\",\n  \"task\": \"issue: Add unit tests for GlobalExceptionHandler\",\n  \"started_by\": \"mm-camelcase\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"e08ff87c693e469b699a128319bd9d4ddcae78d9\",\n    \"changed_files\": [\n      \"src/test/java/com/example/weatherbridgemcp/exception/GlobalExceptionHandlerTest.java\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"e08ff87c693e469b699a128319bd9d4ddcae78d9\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/test/**\",\n          \"README.md\",\n          \"CHANGELOG.md\",\n          \"CONTRIBUTING.md\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"result\": \"would_merge\",\n    \"reason\": \"low_risk_all_clear\",\n    \"tier\": \"low\",\n    \"policy_version\": \"0.3.0\"\n  }\n}",
     "codeCap": "From the public record of a real run: the facts the gate read, and its answer. The full record is a comment on the run’s issue."
   },
