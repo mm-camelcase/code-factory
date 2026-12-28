@@ -154,7 +154,7 @@ The owner merged the second run's change by hand. The first run's pull request w
 
 The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears, with one exception that is listed under [Limits](#limits). It is not a run.
 
-Eleven cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, three on 27 December and one on 28 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer. On 28 December eight of the first ten ran again, with the factory check command named and the commit it tested shown in each comment and record. Each gave the same answer as before. Then nine ran under policy 0.5.0: those eight, and one whose agent job stopped before it handed anything over. Each gave the expected answer.
+Sixteen cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, three on 27 December and six on 28 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer. On 28 December eight of the first ten ran again, with the factory check command named and the commit it tested shown in each comment and record. Each gave the same answer as before. Then nine ran under policy 0.5.0: those eight, and one whose agent job stopped before it handed anything over. Each gave the expected answer. Later that day the factory ran with policy 0.6.0. Three cases ran with no protected list in the settings: the small change, the failing test with its fix, and an edit to a settings file of the application. Each got "would merge". Then fourteen ran in a repo that listed three protected paths and had `src/test/**` as add-only: the same nine, and five that touch a protected path. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -169,12 +169,19 @@ Eleven cases have been rehearsed in a private practice repo: six on 25 December 
 | A new test file, on a path where only a new file is low risk | would merge |
 | An edit to a test file that was already there, on that path | needs a person |
 | An agent job that stops before it hands anything over | needs a person, and nothing was written |
+| An edit to a file on the repo's protected list | needs a person |
+| A new test in a protected folder, on an add-only path | needs a person |
+| A new file that is a copy of a protected file, under a name that is not listed | needs a person |
+| A protected file moved to a name that is not listed | needs a person |
+| A failing test, then a second try that also edits a protected file | try again, then needs a person |
 
 In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs. In the edit case the checks passed and the fixture review approved, so the edit alone sent it to a person. In the second-try case the second try edited the file the first try had added. It still counted as new, because a try is judged on the whole change since the run began.
 
 In the rehearsals of 28 December the commit the check command noted was the commit the apply job had pushed, in every case with a pull request. The failing check read "failed, for commit", with that commit. The four cases with no pull request read "not run" and carried no link.
 
 In the case with the stopped agent job nothing was handed over, and no branch and no pull request were written. The gate's reason was `agent_run_interrupted`. In the binary case the agent job also ended as failed. Its answer stayed "needs a person" for the missing scan result, because that rule comes first. Every other case's comment had the row "Agent run: finished".
+
+In the five cases that touch a protected path, the checks passed and the fixture review approved on the try that touched it, so the list alone sent each to a person. Each got a pull request with the label "needs a person", and each record named the kind `repo_list`. The same edit to the settings file had got "would merge" when the settings held no list. In the copy case Git on the runner named the file the new one was copied from. In the workflow file case the record named the kind `pipeline`.
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
@@ -223,7 +230,31 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
    With this, a new, ordinary text file under `src/test/` is still low risk. A change to a file that is already there, a deletion or a rename goes to a person. So does a link, a binary file or a file that can be run. The list only narrows `low`. It never makes a path low risk. It needs a pinned commit with policy 0.4.0 or later: an older one ignores the list.
 
-   This rule tells additions from edits. It does not judge whether a new test is any good. Files that must always go to a person, even when new, are a separate, later change.
+   This rule tells additions from edits. It does not judge whether a new test is any good.
+
+   `tiers` may also hold `protected`: paths that always go to a person, even when the file is new. It is for the files that decide which tests run and what they check.
+
+   ```json
+   "tiers": {
+     "low": ["src/**", "README.md"],
+     "add_only": ["src/test/**"],
+     "protected": [
+       "src/test/java/com/example/architecture/**",
+       "src/test/resources/junit-platform.properties",
+       "src/test/resources/archunit_ignore_patterns.txt",
+       "pom.xml",
+       "Makefile"
+     ]
+   }
+   ```
+
+   With this, a new test under `src/test/` is still low risk. The five protected entries are the architecture tests, the settings that say which tests are found, a list of exceptions to the architecture rules, and two build files. A change that adds, edits, deletes, renames or copies one of them goes to a person, even when the checks pass and the reviewer approves. So does a change to its file mode. Such a change gets no second try. On a second try the list is checked against the whole change since the run began.
+
+   The list adds to the paths the factory protects in every repo: the `.github/` and `policy/` folders, the files that steer the agent and this settings file. It cannot take one of those away, and neither `low` nor `add_only` overrides it. A pattern names a path from the top of the repo, in the same letters and capitals: `pom.xml` is the build file at the top only, and `**/pom.xml` is every one below it. The two build files are on no low-risk path here, so they already go to a person. Listing them keeps that true if `low` grows. The list needs a pinned commit with policy 0.6.0 or later. A commit with policy 0.4.0 or 0.5.0 refuses a settings file that holds the list, and an older one ignores the list.
+
+   To propose a change to a protected file, ask for it like any other change. A run opens its pull request as usual. The gate labels it "needs a person", and the owner reads it and decides. To change the list itself, the owner edits `.code-factory.json` on the default branch. The factory reads the settings from there and never from the change it is judging, so a change cannot remove its own protection.
+
+   Path matching cannot catch every weakening: a change to a file that is not on the list can still switch a test off or narrow what a rule covers. The list also decides only what the gate says. Whether a person must approve before a merge is a setting of the repo itself, such as a required review from code owners.
 
 2. One workflow file that calls the factory at a pinned commit:
 
@@ -306,6 +337,11 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - There is no size limit on a change. One over 60,000 characters is not reviewed, so it can never get the answer "would merge".
 - Symbolic links and file modes in a change are checked only on add-only paths. There, a file counts as text when Git does not treat it as binary and it holds no NUL byte. Nothing else about its content is checked.
 - The add-only rule has run in rehearsals only. No repo lists `tiers.add_only` yet, so no real run has gone through it.
+- The protected list has run in rehearsals only: five cases on 28 December 2026, in one small repo. No repo lists `tiers.protected` yet, so no real run has gone through it. No rehearsal deleted a protected file, changed a file mode, or had a list of an odd form. Those have run only in this repo's own tests.
+- Path matching cannot catch every weakening. A change to a file that is not on the protected list can still switch a test off.
+- A copy of a protected file is found by Git's own measure of likeness, so that part is a best guess. A copy Git does not see as one counts as a new file under its new name. The search reads every file in the repo, which Git's documentation calls very expensive for a large project. It has only been tried on small made-up repos and, in the rehearsals, on one small real repo. There it found one exact copy. No rehearsal had a copy that was changed after it was made.
+- On a second try the repo's own protected list is checked against the whole change since the run began. The paths the factory protects in every repo are checked against that try's own files, as before. The pipeline starts no second try after a first try that touched one.
+- The record says which kind of protected path a change met. The gate's comment on the pull request does not show it yet.
 - The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.

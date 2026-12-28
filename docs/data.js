@@ -3,10 +3,10 @@
 window.FACTORY = {
   "owner": "Mark",
   "policy": {
-    "version": "0.5.0",
+    "version": "0.6.0",
     "tests": {
-      "passed": 123,
-      "total": 123
+      "passed": 171,
+      "total": 171
     }
   },
   "stages": [
@@ -119,7 +119,7 @@ window.FACTORY = {
       "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them.",
       "rec": "Answer, reason, risk tier, policy version.",
       "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
-      "codeCap": "From policy/gate.rego, version 0.5.0. 123 of 123 policy tests pass."
+      "codeCap": "From policy/gate.rego, version 0.6.0. 171 of 171 policy tests pass."
     }
   ],
   "outcomes": [
@@ -426,7 +426,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.5.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.6.0"
         },
         {
           "at": "merge",
@@ -477,7 +477,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · reviewer objection · policy 0.5.0"
+          "rec": "gate: try again · reviewer objection · policy 0.6.0"
         },
         {
           "at": "agent",
@@ -508,7 +508,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.5.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.6.0"
         },
         {
           "at": "merge",
@@ -557,7 +557,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · checks failed · policy 0.5.0"
+          "rec": "gate: try again · checks failed · policy 0.6.0"
         },
         {
           "at": "agent",
@@ -587,7 +587,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · two tries used · policy 0.5.0"
+          "rec": "gate: needs a person · two tries used · policy 0.6.0"
         },
         {
           "at": "person",
@@ -636,7 +636,7 @@ window.FACTORY = {
             "tier": "high",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · higher risk tier · policy 0.5.0"
+          "rec": "gate: needs a person · higher risk tier · policy 0.6.0"
         },
         {
           "at": "person",
@@ -680,7 +680,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "refused"
           },
-          "rec": "gate: refused · key in change · policy 0.5.0"
+          "rec": "gate: refused · key in change · policy 0.6.0"
         },
         {
           "at": "refused",

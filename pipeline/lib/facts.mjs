@@ -26,6 +26,8 @@ export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase
     // The add-only list is passed on as it was read, whatever its form. The policy reads a list
     // it cannot use as a reason to call nothing low risk, so leaving an odd one out would be a default.
     if (settings.tiers.add_only !== undefined) facts.settings.tiers.add_only = settings.tiers.add_only;
+    // The same for the repo's own protected list. Left out, an odd one would read as "no list".
+    if (settings.tiers.protected !== undefined) facts.settings.tiers.protected = settings.tiers.protected;
   }
   return facts;
 }

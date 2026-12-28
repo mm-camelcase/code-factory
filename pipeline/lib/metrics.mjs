@@ -117,9 +117,11 @@ function dedupe(items, keyOf) {
 // Version 4 adds check_evidence to each try. The reader does not read it, and still takes the
 // check command's result from checks.passed.
 // Version 5 adds how the agent step ended to the saved gate facts, and how the run ended to the record.
-// The reader reads none of these. It only hands the saved facts to the policy for the replay, so all four versions read alike.
+// The reader reads none of these. It only hands the saved facts to the policy for the replay, so all five versions read alike.
 // It takes each try's own gate answer, never the record's `outcome`, whose meaning changed in version 5.
-const RECORD_VERSIONS = [2, 3, 4, 5];
+// Version 6 adds the kinds of protected path a change met to each gate answer, and two more things to the saved facts.
+// The reader takes none of them.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -657,7 +659,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2, 3, 4 or 5 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2, 3, 4, 5 or 6 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;

@@ -481,3 +481,82 @@ test_answer_is_one_of_four_however_the_agent_step_ended if {
 		result_of(with_agent(agent)) in {"try_again", "would_merge", "needs_person", "refused"}
 	}
 }
+
+# --- the target repo's own protected paths ---
+
+guarded := with_changes({
+	"changed_files": ["src/forecast.py", "tests/arch/test_layers.py"],
+	"changes_from_base": [
+		{"path": "src/forecast.py", "status": "M", "old_mode": "100644", "new_mode": "100644", "binary": false},
+		{"path": "tests/arch/test_layers.py", "status": "M", "old_mode": "100644", "new_mode": "100644", "binary": false},
+	],
+	"settings": {"tiers": {"low": ["src/**", "tests/**"], "protected": ["tests/arch/**"]}},
+})
+
+test_protected_change_needs_person_even_when_all_clear if {
+	result_of(guarded) == "needs_person"
+	reason_of(guarded) == "higher_risk_tier"
+}
+
+test_protected_change_is_never_retried if {
+	facts := object.union(guarded, {"checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+	objection := object.union(guarded, {"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}})
+	result_of(objection) == "needs_person"
+	reason_of(objection) == "higher_risk_tier"
+}
+
+test_protected_change_on_the_second_try_needs_person if {
+	facts := object.union(guarded, {"tries": 2, "changed_files": ["src/forecast.py"]})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "higher_risk_tier"
+}
+
+test_key_found_wins_over_a_protected_change if {
+	facts := object.union(guarded, {"scan": {"key_found": true}})
+	result_of(facts) == "refused"
+	reason_of(facts) == "key_in_change"
+}
+
+test_the_same_change_without_the_protected_file_would_merge if {
+	facts := object.union(guarded, {
+		"changed_files": ["src/forecast.py"],
+		"changes_from_base": [{"path": "src/forecast.py", "status": "M", "old_mode": "100644", "new_mode": "100644", "binary": false}],
+	})
+	result_of(facts) == "would_merge"
+}
+
+# --- every answer says which kinds of protection the change met ---
+
+test_answer_names_the_kind_of_protection if {
+	d := gate.decision with input as guarded
+	d.protections == ["repo_list"]
+}
+
+test_answer_names_no_kind_when_none_was_met if {
+	d := gate.decision with input as base
+	d.protections == []
+	nothing := gate.decision with input as {}
+	nothing.protections == []
+}
+
+test_answer_lists_several_kinds_in_a_fixed_order if {
+	facts := object.union(guarded, {"changed_files": ["tests/arch/test_layers.py", "policy/gate.rego", "AGENTS.md"]})
+	d := gate.decision with input as facts
+	d.protections == ["agent_instructions", "policy", "repo_list"]
+}
+
+test_a_refusal_still_names_the_kind if {
+	d := gate.decision with input as object.union(guarded, {"scan": {"key_found": true}})
+	d.result == "refused"
+	d.protections == ["repo_list"]
+}
+
+# The answer names kinds. It never repeats a path or a pattern.
+test_answer_holds_no_path_and_no_pattern if {
+	d := gate.decision with input as guarded
+	text := json.marshal(d)
+	not contains(text, "tests/arch")
+	not contains(text, "test_layers")
+}

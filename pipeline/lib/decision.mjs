@@ -21,11 +21,20 @@ export const ANSWER_WORDS = {
 export function readDecision(opaOutput) {
   const value = opaOutput?.result?.[0]?.expressions?.[0]?.value;
   if (!value || typeof value !== "object") throw new Error("the policy gave no answer");
-  const { result, reason, tier, policy_version: policyVersion } = value;
+  const { result, reason, tier, policy_version: policyVersion, protections } = value;
   if (!RESULTS.includes(result)) throw new Error(`the policy gave an unknown answer: ${JSON.stringify(result)}`);
   if (typeof reason !== "string" || reason === "") throw new Error("the answer has no reason");
   if (typeof policyVersion !== "string" || policyVersion === "") throw new Error("the answer has no policy version");
-  return { result, reason, tier: String(tier ?? ""), policy_version: policyVersion };
+  return { result, reason, tier: String(tier ?? ""), policy_version: policyVersion, protections: kindsOf(protections) };
+}
+
+// Which kinds of protected path the change met, as the policy names them: "policy", "repo_list"
+// and so on. Only a short plain word is kept, so no path and no file content can ride along.
+const KIND = /^[a-z][a-z_]{0,39}$/;
+
+function kindsOf(protections) {
+  if (!Array.isArray(protections)) return [];
+  return protections.filter((kind) => typeof kind === "string" && KIND.test(kind));
 }
 
 // What the next try is told, when the gate sends a run back.

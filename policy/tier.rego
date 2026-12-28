@@ -10,16 +10,13 @@ package factory.tier
 # These are the files that control the pipeline itself, and the files that steer
 # the coding agent. A second try starts from the first try's files, so the agent
 # must not be able to rewrite its own instructions on the way.
-protected_paths := [
-	".github/**",
-	"policy/**",
-	".code-factory.json",
-	".claude/**",
-	"AGENTS.md",
-	"**/AGENTS.md",
-	"CLAUDE.md",
-	"**/CLAUDE.md",
-]
+# They are grouped by kind, so that the answer can name the kind a change met.
+protected_paths := {
+	"pipeline": [".github/**"],
+	"policy": ["policy/**"],
+	"factory_settings": [".code-factory.json"],
+	"agent_instructions": [".claude/**", "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", "**/CLAUDE.md"],
+}
 
 default of_change := "high"
 
@@ -28,7 +25,8 @@ default of_change := "high"
 # description: >-
 #   One file outside the low-risk paths makes the whole change high risk. An empty
 #   change is high risk. So does one file on an add-only path that is not plainly
-#   new, anywhere in the change since the run began.
+#   new, anywhere in the change since the run began. So does one name on the target
+#   repo's own protected list.
 of_change := "low" if {
 	count(input.changed_files) > 0
 	every file in input.changed_files {
@@ -37,6 +35,7 @@ of_change := "low" if {
 	every entry in changes_on_add_only_paths {
 		is_plainly_new(entry.path)
 	}
+	clear_of_the_repo_list
 }
 
 is_low(file) if {
@@ -49,7 +48,8 @@ is_low(file) if {
 }
 
 is_protected(file) if {
-	some pattern in protected_paths
+	some patterns in protected_paths
+	some pattern in patterns
 	glob.match(pattern, ["/"], file)
 }
 
@@ -69,9 +69,11 @@ add_only_patterns := object.get(input.settings.tiers, "add_only", [])
 
 # A list that is there but cannot be read makes nothing low risk. Every entry has to be
 # a pattern the matcher accepts: a broken one would match nothing, and so guard nothing.
-add_only_list_is_usable if {
-	is_array(add_only_patterns)
-	every pattern in add_only_patterns {
+add_only_list_is_usable if list_is_usable(add_only_patterns)
+
+list_is_usable(patterns) if {
+	is_array(patterns)
+	every pattern in patterns {
 		is_boolean(glob.match(pattern, ["/"], ""))
 	}
 }
@@ -116,3 +118,73 @@ one_entry_for_each_path if {
 }
 
 is_plainly_new(file) if file in plainly_new_files
+
+# METADATA
+# title: The target repo's own protected paths
+# description: >-
+#   A target repo may list more paths that always go to a person. The list is optional.
+#   It adds to the protected paths at the top of this file and takes none away. A name
+#   on it is never low risk, whatever the low-risk list and the add-only list say.
+repo_protected_patterns := object.get(input.settings.tiers, "protected", [])
+
+# No list, or an empty one, asks for nothing.
+clear_of_the_repo_list if repo_protected_patterns == []
+
+# With a list, low risk needs three things. The gate can read the list. It has a sound
+# account of the whole change since the run began. No name in that change is on the list.
+clear_of_the_repo_list if {
+	list_is_usable(repo_protected_patterns)
+	whole_change_is_known
+	not touches_the_repo_list
+}
+
+# On a second try, this try's own files are only part of the change. Without a sound
+# account of the whole of it, the gate cannot say that the list was left alone.
+whole_change_is_known if {
+	is_array(input.changes_from_base)
+	one_entry_for_each_path
+	every entry in input.changes_from_base {
+		is_plain_name(entry.path)
+		is_plain_name(object.get(entry, "copy_of", entry.path))
+	}
+}
+
+is_plain_name(name) if {
+	is_string(name)
+	not is_odd_path(name)
+}
+
+# Every name the change touches: this try's own files, and everything that happened since
+# the run began. There a rename gives two entries, one for the old name and one for the
+# new. A copy gives one entry, and it says which file the copy was made from.
+names_in_the_change contains file if some file in input.changed_files
+
+names_in_the_change contains entry.path if some entry in input.changes_from_base
+
+names_in_the_change contains entry.copy_of if some entry in input.changes_from_base
+
+touches_the_repo_list if {
+	some name in names_in_the_change
+	on_the_repo_list(name)
+}
+
+on_the_repo_list(name) if {
+	some pattern in repo_protected_patterns
+	glob.match(pattern, ["/"], name)
+}
+
+# METADATA
+# title: The kinds of protection a change met
+# description: >-
+#   For the record: which kinds of protected path the change touches. It gives the
+#   names of kinds, never the names of files and never what is in them. The built-in
+#   kinds are read from this try's own files, as the tier is. The kind "repo_list" is
+#   the target repo's own list, read from the whole change.
+protections_met contains kind if {
+	some file in input.changed_files
+	some kind, patterns in protected_paths
+	some pattern in patterns
+	glob.match(pattern, ["/"], file)
+}
+
+protections_met contains "repo_list" if touches_the_repo_list

@@ -14,7 +14,9 @@ import { shapeCompletion } from "./completion.mjs";
 // gate's answer on the run's last try, and null when that try left none. Before, it was the last
 // answer any try gave, so a first try's "try again" could stand as the outcome of a run whose
 // second try stopped.
-export const RECORD_VERSION = 5;
+// Version 6 added the kinds of protected path a change met, to every gate answer (protections),
+// the target repo's protected list, when it has one, and the file a new file was copied from (copy_of).
+export const RECORD_VERSION = 6;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
