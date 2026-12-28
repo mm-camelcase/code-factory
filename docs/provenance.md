@@ -102,6 +102,14 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))
 
+## A new start is skipped while earlier work is open
+
+- "Orchestrator has reserved the issue to prevent duplicate dispatch." ([OpenAI, Symphony](https://openai.com/index/open-source-codex-orchestration-symphony/))
+- Partial support: Symphony reserves an issue before it sends work out. This repo reserves nothing. It looks for work that is already there: an open pull request that an earlier run opened for the same issue. Holding a later start back while an earlier one is still running is left to the calling workflow, which does it with one `concurrency` group for each issue.
+- How it is done here: before the first try, the task step lists the open pull requests into the default branch, and a plain function decides from that list. No try runs unless it finds none. The function is `pipeline/lib/duplicate.mjs`.
+- This project's own choices, with no public source: a pull request counts only on what is read from it, which is its state, its base, its branch, the repo that branch is in and the account that opened it, and never on its title or a label; a list that cannot be read stops the run, and is never read as an empty list; a pull request that fits in every way except who opened it also stops the run, for a person; the earlier pull request is never changed; a pull request the same run opened never stops that run; and a stopped start leaves a comment and no run record.
+- The quote was checked word for word against its page on 27 December 2026. The page was not read in full.
+
 ## Practice mode before the gate may act
 
 - In observe mode "the check shows what your policy would decide". ([Claude Approvals](https://code.claude.com/docs/en/approvals))

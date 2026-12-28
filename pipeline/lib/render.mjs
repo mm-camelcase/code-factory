@@ -1,5 +1,6 @@
-// The words the pipeline writes on GitHub: the pull request, the gate's comment
-// and the closing comment on the issue. Plain statements of what happened.
+// The words the pipeline writes on GitHub: the pull request, the gate's comment,
+// the closing comment on the issue, and the comment for a start that stops before
+// its first try. Plain statements of what happened.
 
 import { FACTORY_CHECK_LABEL, factoryCheck, readCheckEvidence } from "./checks.mjs";
 import { JOB_RESULTS } from "./completion.mjs";
@@ -106,6 +107,60 @@ export function closingComment({ record }) {
     "</details>",
   ];
   return `${lines.join("\n")}\n`;
+}
+
+// What the issue is told when a run stops before its first try. `decision` is what lib/duplicate.mjs answered:
+// "found" is a start that was skipped, because an earlier run's pull request is still open. Anything else is a
+// start that was stopped, because the check could not tell. Only numbers are taken from the decision.
+// `observation` is the line for the metrics reader, or null when the check did not decide.
+export function startComment({ decision, issue, runUrl, rehearsal, observation }) {
+  const skipped = decision.result === "found";
+  const forIssue = Number.isSafeInteger(issue) && issue > 0 ? `issue #${issue}` : "this issue";
+  const pulls = (decision.pull_requests ?? []).filter((one) => Number.isSafeInteger(one?.number) && Number.isSafeInteger(one?.run_id));
+  const many = pulls.length > 1;
+  const named = `${many ? "pull requests" : "pull request"} ${listOf(pulls.map((one) => `#${one.number}`))}`;
+  const lines = [
+    `### code-factory: this start was ${skipped ? "skipped" : "stopped"}`,
+    "",
+    `Reason: ${plain(decision.reason)}. No model was called. No branch and no pull request were written.`,
+    "",
+    skipped
+      ? `${many ? "Earlier runs" : "An earlier run"} opened ${named} for ${forIssue}, and ${many ? "they are" : "it is"} still open.`
+      : [`The factory could not find out whether an earlier run left a pull request open for ${forIssue}.`, startStop(decision.reason, { named, many, forIssue })].filter(Boolean).join(" "),
+    "",
+    // Only a confirmed pull request is said to be a run's. For any other, the run is what its branch name says.
+    ...pulls.map((one) => `- Pull request #${one.number}, ${skipped ? "opened by run" : "on a branch that names run"} ${one.run_id}${one.draft === true ? ", a draft" : ""}`),
+    `- This run: ${runUrl}`,
+    "",
+  ];
+  const those = many ? "those pull requests" : "that pull request";
+  const it = many ? "them" : "it";
+  const untouched = `The factory did not change ${those}. It did not close ${it}, relabel ${it}, replace ${it} or carry on from ${it}.`;
+  const startAgain = `To start a new run for this issue, merge or close ${it} first.`;
+  if (skipped) lines.push(`${untouched} A person decides what happens to ${it}. ${startAgain}`);
+  else if (pulls.length > 0) lines.push(untouched, "", `Next: a person decides what happens to ${those}. ${startAgain}`);
+  else lines.push("Next: a person looks at the open pull requests for this issue, then starts a new run or does the task by hand.");
+  if (rehearsal) lines.push("", "This start was a rehearsal. A rehearsal is not a run.");
+  if (observation) {
+    lines.push("", "<details><summary>This start, as one line for the metrics reader</summary>", "", "```json", JSON.stringify(observation), "```", "", "</details>");
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+// Why the check before the first try could not tell. A reason this file does not know gets no sentence of its own.
+function startStop(reason, { named, many, forIssue }) {
+  const said = {
+    lookup_failed: "The call that lists the open pull requests ended with an error. The run's log has the message.",
+    list_not_readable: "The list of open pull requests came back in a form the factory does not read.",
+    opener_not_verified: `${named.replace(/^p/, "P")} ${many ? "are open on branches" : "is open on a branch"} named the way the factory names its own for ${forIssue}, but the workflow's own account did not open ${many ? "them" : "it"}.`,
+    start_not_known: "The run's own repo, issue, base branch or run number was not given in a form the factory reads.",
+  };
+  return said[reason] ?? "";
+}
+
+// "#1", "#1 and #2", "#1, #2 and #3"
+function listOf(items) {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
 // The two reasons that mean the agent step stopped the try, and what each says.
