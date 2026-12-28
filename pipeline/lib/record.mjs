@@ -16,7 +16,9 @@ import { shapeCompletion } from "./completion.mjs";
 // second try stopped.
 // Version 6 added the kinds of protected path a change met, to every gate answer (protections),
 // the target repo's protected list, when it has one, and the file a new file was copied from (copy_of).
-export const RECORD_VERSION = 6;
+// Version 7 added the reviewer's token counts to each try's review (review.tokens), as the reviewer's
+// API reported them. The review step already wrote them down. The record left them out before.
+export const RECORD_VERSION = 7;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -134,10 +136,20 @@ function shapeTry(entry) {
           commit: entry.review.commit || null,
           mode: entry.review.mode,
           model: entry.review.model || null,
+          tokens: tokenCounts(entry.review.tokens),
           summary: entry.review.summary || "",
           note: entry.review.note,
         }
       : null,
     gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,
   };
+}
+
+// The reviewer's input and output token counts. A count is kept only when it is a whole number of
+// zero or more. Any other value is not known, and that is written as null, never as zero.
+// With neither count known there is nothing to keep.
+function tokenCounts(tokens) {
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+  const kept = { input: count(tokens?.input), output: count(tokens?.output) };
+  return kept.input === null && kept.output === null ? null : kept;
 }
