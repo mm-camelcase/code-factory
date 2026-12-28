@@ -131,7 +131,8 @@ function dedupe(items, keyOf) {
 // Version 7 adds the reviewer's token counts to each try's review. The reader takes them.
 // A field is read where it is found, whatever version the record gives. Where an older record does not hold one,
 // the value is not known. It is never read as zero, and nothing is worked out in its place.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7];
+// Version 8 adds the size of the change to each try and to the saved facts. The reader does not read it.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -825,7 +826,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 to 7 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 8 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;

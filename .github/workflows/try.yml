@@ -202,6 +202,8 @@ jobs:
       # and the result file, with the agent's own words in it, before anything is uploaded.
       # It fills a new folder with what may be uploaded: both files when nothing was found, or one short
       # result file when a key was found or the scanner gave no result. This step is given no key.
+      # It counts the patch's bytes first. A patch over the transfer ceiling is not uploaded either:
+      # a short result file takes its place, and this job still ends normally. The apply job counts again.
       - name: Screen the proposal before it leaves this machine
         id: screen
         env:
@@ -294,12 +296,17 @@ jobs:
           EARLY_SCREEN: ${{ steps.handover.outputs.early_screen }}
         run: |
           proposal="$RUNNER_TEMP/change/change.patch"
+          # The transfer ceiling, held here on this job's own count of the bytes: the agent's machine is not trusted
+          # to have kept to it. A patch over the ceiling is removed before anything reads it.
+          node "$FACTORY/pipeline/bin/size.mjs" transfer --in "$RUNNER_TEMP/change" --note "$RUNNER_TEMP/apply/size.json"
           # A hand-over that says the early screen found a key, or gave no result, has no change to apply.
           if [ "$ACCEPTED" = "true" ] && [ -z "$EARLY_SCREEN" ] && [ -s "$proposal" ]; then
             git apply --index "$proposal" || echo "::warning::The proposed change did not apply. Nothing will be written."
           fi
           # The added lines are raw text from the change. They go outside the folder this job uploads.
           node "$FACTORY/pipeline/bin/change.mjs" --out "$RUNNER_TEMP/apply" --lines "$RUNNER_TEMP/added-lines.txt" --base "$BASE_SHA"
+          # The whole change since the run began, measured as the reviewer would be given it, before anything is written.
+          node "$FACTORY/pipeline/bin/size.mjs" review --base "$BASE_SHA" --note "$RUNNER_TEMP/apply/size.json"
 
       - name: Install the secret scanner
         run: |
@@ -326,9 +333,11 @@ jobs:
           rm --force "$RUNNER_TEMP/added-lines.txt"
 
       # An accepted hand-over from an agent run that did not finish is scanned above, and is never written.
+      # Neither is a change over a size limit, or one this job could not measure whole. On a second try the
+      # pull request from the first try is then left as it is: this is the only step that pushes or comments.
       - name: Write the branch and the pull request
         id: write
-        if: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.scan.outputs.key_found == 'false' }}
+        if: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' }}
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           GH_TOKEN: ${{ github.token }}
@@ -487,7 +496,8 @@ jobs:
         run: |
           commit="$(git rev-parse HEAD)"
           mkdir -p "$RUNNER_TEMP/review"
-          git diff --no-color --no-ext-diff "$BASE_SHA" HEAD > "$RUNNER_TEMP/change.diff"
+          # The same options as the apply job measured with (REVIEW_DIFF_OPTIONS in pipeline/lib/size.mjs).
+          git diff --no-color --no-ext-diff --full-index "$BASE_SHA" HEAD > "$RUNNER_TEMP/change.diff"
           if [ -n "$REHEARSAL" ]; then
             [[ "$REHEARSAL" =~ ^[a-z0-9-]+$ ]] || { echo "::error::A rehearsal name uses only a-z, 0-9 and dashes."; exit 1; }
             git show "$BASE_SHA:.code-factory/rehearsal/$REHEARSAL/review-$TRY.json" > "$RUNNER_TEMP/review-fixture.json" 2> /dev/null || true

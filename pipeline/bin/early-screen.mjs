@@ -1,21 +1,35 @@
 #!/usr/bin/env node
 // The early screen. Runs on the agent's machine, after the proposal is collected and before anything is uploaded.
-// It gives the secret scanner each file of the hand-over, then fills a new folder with what may be uploaded:
+// First it counts the bytes of the patch. A patch over the transfer ceiling (lib/size.mjs) is not read,
+// not scanned and not uploaded: one short result file takes its place.
+// Otherwise it gives the secret scanner each file of the hand-over, then fills a new folder with what may be uploaded:
 // both files as they are when nothing was found, or one short result file when a key was found or
 // the scanner gave no result.
 // Usage: early-screen.mjs --scanner <gitleaks> --in <folder with change.patch and agent.json> --out <new folder to upload>
-// It ends normally in all three cases and sets the output "result": clean, key_found or unknown.
+// It ends normally in all four cases and sets the output "result": clean, key_found, unknown or too_large.
 // Nothing here prints what a file holds. The scanner's reports are read and deleted, and never go into <out>.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { partsToScreen, screenOutcome, shortResult } from "../lib/early-screen.mjs";
-import { fail, options, readText, setOutput, warn, writeJson } from "../lib/io.mjs";
+import { partsToScreen, refusedTransfer, screenOutcome, shortResult } from "../lib/early-screen.mjs";
+import { fail, options, readJson, readText, setOutput, warn, writeJson } from "../lib/io.mjs";
+import { overCeiling, TRANSFER_CEILING } from "../lib/size.mjs";
 
 const given = options(process.argv.slice(2));
 for (const needed of ["scanner", "in", "out"]) if (!given[needed]) fail(`early-screen.mjs needs --${needed}.`);
 if (existsSync(given.out) && readdirSync(given.out).length > 0) fail("The folder to upload already holds something. The screen fills a new folder only.");
+
+// The transfer ceiling comes first, on the size of the file as it is stored. This machine is not trusted:
+// the apply job counts the bytes again for itself. The job still ends normally, so the short result file
+// is uploaded and the gate can say why nothing was written.
+const patchBytes = existsSync(join(given.in, "change.patch")) ? statSync(join(given.in, "change.patch")).size : null;
+if (patchBytes !== null && overCeiling(patchBytes)) {
+  writeJson(join(given.out, "agent.json"), refusedTransfer(readJson(join(given.in, "agent.json")), patchBytes));
+  warn(`The patch is ${patchBytes} bytes, over the transfer ceiling of ${TRANSFER_CEILING}. It is not uploaded, and it was not scanned. A short result file takes its place.`);
+  setOutput("result", "too_large");
+  process.exit(0);
+}
 
 const bytes = (name) => (existsSync(join(given.in, name)) ? readFileSync(join(given.in, name)) : null);
 const patch = bytes("change.patch");

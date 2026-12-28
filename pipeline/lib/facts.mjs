@@ -3,18 +3,24 @@
 // never as good news, so nothing here fills a gap with a default.
 
 import { agentFacts } from "./completion.mjs";
+import { shapeSize } from "./size.mjs";
 
 // `changedFiles` is what this try changed. `changesFromBase` is the whole change since the commit
 // the run started from, with what happened to each file. On a second try the two differ.
 // `agentJob` and `completion` say how the agent step ended. Their block, `agent`, is the one fact
 // that is always written, even when empty: see agentFacts.
-export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings, agentJob, completion }) {
+// `size` is the apply job's note on the size of the change, as it was read. It is passed on, in its
+// fixed form, whenever the apply job left one in any form: a note that cannot be used says the change
+// is not within the limits. With no note at all there is no `size` block, and the policy reads such
+// facts as written before the limits existed. The apply job writes a branch only after it has measured.
+export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings, agentJob, completion, size }) {
   const facts = {};
   if (Number.isInteger(tryNumber)) facts.tries = tryNumber;
   facts.agent = agentFacts({ agentJob, completion });
   if (typeof headCommit === "string" && headCommit !== "") facts.head_commit = headCommit;
   if (Array.isArray(changedFiles)) facts.changed_files = changedFiles;
   if (Array.isArray(changesFromBase)) facts.changes_from_base = changesFromBase;
+  if (size !== undefined && size !== null) facts.size = shapeSize(size);
   if (typeof scan?.key_found === "boolean") facts.scan = { key_found: scan.key_found };
   if (typeof checks?.passed === "boolean") facts.checks = { passed: checks.passed };
   if (review && typeof review.verdict === "string") {

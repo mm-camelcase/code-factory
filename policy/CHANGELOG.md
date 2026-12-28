@@ -4,6 +4,19 @@ Every rule change gets a new version and a line here. The version is recorded wi
 
 Each entry says what changed and what caused it. Once real runs exist, the cause is a link to the run.
 
+## 0.7.0
+
+- The gate reads one new block of facts, `size`, about how large the change is. The apply job writes it before it writes a branch. It measures two things. One is the bytes of the patch the agent's job handed over, against a transfer ceiling of 500,000 bytes. The other is the whole change since the run began, as the reviewer would be given it, against the reviewer's limit of 60,000 characters. On a second try that is the first try's change and the second try's together.
+- One new reason, with the answer "needs a person": `change_not_reviewable_whole`. The gate gives it when the block does not say `within_limits: true`. That covers a patch over the ceiling, on the agent job's count or on the apply job's own; a change over the review limit; a change with a file the reviewer's diff names and does not show, such as a binary file; and a size that could not be measured. The block's `stopped_by` says which, as a fixed word. It is for the record, and no rule reads it.
+- Before, a change over the review limit was written to a branch and its checks ran. Only then did the reviewer decline it, and the reason was `no_review`. Nothing bounded the patch one job hands to the next.
+- The order. The new rule comes after the three rules above it, which are unchanged: a key in the change is still refused first, a missing scan result still goes to a person first, and so does the agent step. Interrupted work is interrupted whatever its size, and a hand-over that failed its check was never measured. The new rule comes before `no_change`, because a patch that was not handed over leaves no changed files, and that is not a run that changed nothing. It comes before `higher_risk_tier`, because nothing was written and there is no pull request for a person to read.
+- It is never sent back to the agent, on the first try or the second. Nothing was written, so a second try has no commit to start from. Nothing the agent could be told makes the task smaller. A person splits the task or does it by hand.
+- The apply job writes a branch only for a change it measured and found within both limits. So a change that gets this reason was not written. On a second try the pull request from the first try keeps the commit it had.
+- A missing fact is not read as good news. Once the block is there, in any form, it has to say `within_limits: true` exactly. The pipeline works that value out again from the sizes when it gathers the facts, so a note cannot claim it.
+- Facts with no `size` block at all were written before 0.7.0. They say nothing about size, so nothing is read into them: the new rule is skipped, and they get the same answers as under 0.6.0. A block that says the change is within the limits changes no answer either.
+- There is no new answer and no new setting. A settings file gets the same answers as under 0.6.0.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 16](https://github.com/mm-camelcase/code-factory/issues/16)). No run caused this. Neither public run's answer changes. No run has gone through this rule. It answered three times in a rehearsal on 28 December 2026.
+
 ## 0.6.0
 
 - A target repo's settings may hold a new, optional list, `tiers.protected`: paths that always go to a person. A change that touches a name on the list is high risk, whatever `tiers.low` and `tiers.add_only` say. That covers a new file, an edit, a deletion, a rename from the name or to it, a copy from it or onto it, and a changed file mode or type.

@@ -560,3 +560,140 @@ test_answer_holds_no_path_and_no_pattern if {
 	not contains(text, "tests/arch")
 	not contains(text, "test_layers")
 }
+
+# --- the size of a change: the transfer ceiling and the review limit ---
+
+within := {"within_limits": true}
+
+over := {"within_limits": false, "stopped_by": "review_over_limit"}
+
+with_size(size) := with_changes({"agent": done, "size": size})
+
+test_change_within_the_limits_would_merge if {
+	result_of(with_size(within)) == "would_merge"
+	reason_of(with_size(within)) == "low_risk_all_clear"
+}
+
+test_change_not_within_the_limits_needs_person if {
+	result_of(with_size(over)) == "needs_person"
+	reason_of(with_size(over)) == "change_not_reviewable_whole"
+}
+
+# Whatever stopped it, the reason is the same one. The fixed word is for the record, and no rule reads it.
+test_every_size_stop_gets_the_same_reason if {
+	every stop in ["transfer_refused_by_agent_job", "transfer_over_ceiling", "not_measured", "file_not_shown", "review_over_limit"] {
+		reason_of(with_size({"within_limits": false, "stopped_by": stop})) == "change_not_reviewable_whole"
+	}
+}
+
+# A block that does not say "within the limits", exactly, is not read as good news.
+test_size_block_that_does_not_say_so_needs_person if {
+	every size in [{}, null, [], "within", {"within_limits": "true"}, {"within_limits": 1}, {"stopped_by": "review_over_limit"}, {"review": {"characters": 10, "limit": 60000}}] {
+		result_of(with_size(size)) == "needs_person"
+		reason_of(with_size(size)) == "change_not_reviewable_whole"
+	}
+}
+
+# Never sent back to the agent, on the first try or the second, whatever the checks and the reviewer said.
+test_change_not_within_the_limits_is_never_retried if {
+	every changes in [
+		{"tries": 1},
+		{"tries": 2},
+		{"checks": {"passed": false}},
+		{"tries": 2, "checks": {"passed": false}},
+		{"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}},
+		{"review": {"verdict": "approve", "commit": "0000000"}},
+	] {
+		facts := object.union(with_size(over), changes)
+		result_of(facts) == "needs_person"
+		reason_of(facts) == "change_not_reviewable_whole"
+	}
+}
+
+test_key_found_wins_over_the_size if {
+	facts := object.union(with_size(over), {"scan": {"key_found": true}})
+	result_of(facts) == "refused"
+	reason_of(facts) == "key_in_change"
+}
+
+test_missing_scan_result_wins_over_the_size if {
+	facts := object.remove(with_size(over), ["scan"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "scan_result_missing"
+	odd := object.union(with_size(over), {"scan": {"key_found": "no"}})
+	reason_of(odd) == "scan_result_missing"
+}
+
+# Interrupted work is interrupted whatever its size, and a hand-over that failed its check was never measured.
+test_agent_step_wins_over_the_size if {
+	interrupted := object.union(with_size(over), {"agent": object.union(done, {"job": "failure"})})
+	reason_of(interrupted) == "agent_run_interrupted"
+	unfinished := object.union(with_size(over), {"agent": object.union(done, {"finished": false})})
+	reason_of(unfinished) == "agent_run_interrupted"
+	refused := object.union(with_size(over), {"agent": object.union(done, {"hand_over_accepted": false})})
+	reason_of(refused) == "hand_over_not_accepted"
+}
+
+# A patch that was not handed over leaves no changed files. That is not a run that changed nothing.
+test_size_comes_before_no_change if {
+	facts := object.union(with_size({"within_limits": false, "stopped_by": "transfer_over_ceiling"}), {"changed_files": []})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "change_not_reviewable_whole"
+	nothing := object.union(with_size(within), {"changed_files": []})
+	reason_of(nothing) == "no_change"
+}
+
+# Nothing was written, so the reason must not be one that sends a person to read a pull request.
+test_size_comes_before_the_risk_tier if {
+	facts := object.union(with_size(over), {"changed_files": [".github/workflows/ci.yml"]})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "change_not_reviewable_whole"
+	measured := object.union(with_size(within), {"changed_files": [".github/workflows/ci.yml"]})
+	reason_of(measured) == "higher_risk_tier"
+}
+
+# The rule does not lean on the agent block: facts with a size block and no agent block are held to it too.
+test_size_is_read_without_an_agent_block if {
+	facts := with_changes({"size": over})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "change_not_reviewable_whole"
+}
+
+# Facts written before 0.7.0 have no size block. A block that says "within the limits" changes no answer either.
+test_facts_without_a_size_block_answer_as_before if {
+	every changes in [
+		{},
+		{"tries": 2},
+		{"scan": {"key_found": true}},
+		{"scan": {"key_found": "no"}},
+		{"changed_files": []},
+		{"changed_files": [".github/workflows/ci.yml"]},
+		{"checks": {"passed": false}, "review": {}},
+		{"tries": 2, "checks": {"passed": false}, "review": {}},
+		{"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}},
+		{"review": {"verdict": "approve", "commit": "0000000"}},
+		{"review": {"verdict": "unsure"}},
+		{"tries": 3},
+		{"agent": done},
+		{"agent": {}},
+	] {
+		before := gate.decision with input as with_changes(changes)
+		after := gate.decision with input as object.union(with_changes(changes), {"size": within})
+		before == after
+	}
+}
+
+test_answer_is_one_of_four_whatever_the_size_block_says if {
+	every size in [within, over, {}, null, {"within_limits": "true"}] {
+		result_of(with_size(size)) in {"try_again", "would_merge", "needs_person", "refused"}
+	}
+}
+
+# The answer says why in one fixed word. It carries no size and no id.
+test_size_answer_holds_no_number_from_the_facts if {
+	facts := with_size({"within_limits": false, "stopped_by": "review_over_limit", "review": {"characters": 67336, "limit": 60000}})
+	d := gate.decision with input as facts
+	text := json.marshal(d)
+	not contains(text, "67336")
+	object.keys(d) == {"result", "reason", "tier", "policy_version", "protections"}
+}

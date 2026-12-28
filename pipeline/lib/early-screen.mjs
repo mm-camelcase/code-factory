@@ -5,6 +5,7 @@
 
 import { HAND_OVER_VERSION, MODES } from "./handover.mjs";
 import { scanResult } from "./scan.mjs";
+import { transferRefusal } from "./size.mjs";
 
 // Why a screen gave no result. The words are fixed, so a reason can be passed on safely.
 export const NO_RESULT_REASONS = ["not_inspectable", "scanner_failed"];
@@ -73,21 +74,34 @@ export function screenOutcome(scans) {
   return { result: "clean" };
 }
 
-// The short result file that is uploaded in place of the hand-over, when the outcome is not clean.
-// It keeps the five required fields, each only when it has its fixed form, and says what the screen
-// answered. Nothing the agent or the scanner wrote is in it: no patch, no summary, no note, no report.
-export function shortResult(reported, outcome) {
+// The five required fields of a result file, each kept only when it has its fixed form.
+function requiredFields(reported) {
   const kept = {};
   if (reported?.hand_over_version === HAND_OVER_VERSION) kept.hand_over_version = HAND_OVER_VERSION;
   if (typeof reported?.place === "string" && PLACE_ID.test(reported.place)) kept.place = reported.place;
   if (typeof reported?.base_commit === "string" && FULL_COMMIT.test(reported.base_commit)) kept.base_commit = reported.base_commit;
   if (MODES.includes(reported?.mode)) kept.mode = reported.mode;
   if (typeof reported?.finished === "boolean") kept.finished = reported.finished;
+  return kept;
+}
+
+// The short result file that is uploaded in place of the hand-over, when the outcome is not clean.
+// It keeps the five required fields, each only when it has its fixed form, and says what the screen
+// answered. Nothing the agent or the scanner wrote is in it: no patch, no summary, no note, no report.
+export function shortResult(reported, outcome) {
+  const kept = requiredFields(reported);
   kept.early_screen =
     outcome?.result === "key_found"
       ? { result: "key_found" }
       : { result: "unknown", reason: NO_RESULT_REASONS.includes(outcome?.reason) ? outcome.reason : "scanner_failed" };
   return kept;
+}
+
+// The short result file that is uploaded in place of a patch over the transfer ceiling (lib/size.mjs).
+// It keeps the same five fields and says how many bytes the patch had and what the ceiling is.
+// The patch was not scanned, so the file says nothing about an early screen. Nothing the agent wrote is in it.
+export function refusedTransfer(reported, bytes) {
+  return { ...requiredFields(reported), transfer: transferRefusal(bytes) };
 }
 
 // What the apply job reads from a result file. null when the file says nothing about an early screen.
