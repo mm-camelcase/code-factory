@@ -202,7 +202,7 @@ Before the first try, the task step looks for a pull request that an earlier run
 
 The line is the file `start-observation.jsonl` in the run's stored `factory-task` files. For a skipped start it is also in the comment on the issue. Nothing gathers these lines: the owner copies them into the observations file.
 
-This has run only in this repo's own tests. No rehearsal and no real run has written a line.
+Rehearsals have written this line, and no real run has. Of six rehearsal runs on 28 December 2026, four that went on and one that was skipped each wrote one, marked as a rehearsal. The start that was stopped for a person wrote none. No line has been copied into an observations file yet.
 
 ## Policy replay
 

@@ -23,7 +23,7 @@ window.FACTORY = {
         "Before any model is called, it looks for a pull request that an earlier run left open for the same issue. If there is one, or if it cannot tell, the run ends there."
       ],
       "status": "practice mode",
-      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. The check for a pull request that an earlier run left open is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. The check for a pull request that an earlier run left open is new. It has run in rehearsals only: six runs on 28 December 2026. No real run has gone through it.",
       "rec": "Which issue, who started it, when."
     },
     {
