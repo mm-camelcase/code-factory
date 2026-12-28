@@ -108,10 +108,10 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
 | 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. |
 | 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. |
-| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. No run and no rehearsal has gone through it. |
+| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. No run and no rehearsal has posted them. |
-| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. No run and no rehearsal has written one. |
+| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. Only rehearsals have written one. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -152,9 +152,9 @@ The owner merged the second run's change by hand. The first run's pull request w
 
 ## Rehearsals
 
-The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
+The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears, with one exception that is listed under [Limits](#limits). It is not a run.
 
-Ten cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, and three on 27 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer.
+Eleven cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, three on 27 December and one on 28 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer. On 28 December eight of the first ten ran again, with the factory check command named and the commit it tested shown in each comment and record. Each gave the same answer as before. Then nine ran under policy 0.5.0: those eight, and one whose agent job stopped before it handed anything over. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -168,8 +168,13 @@ Ten cases have been rehearsed in a private practice repo: six on 25 December 202
 | A binary file in the change | needs a person, and nothing was written |
 | A new test file, on a path where only a new file is low risk | would merge |
 | An edit to a test file that was already there, on that path | needs a person |
+| An agent job that stops before it hands anything over | needs a person, and nothing was written |
 
 In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs. In the edit case the checks passed and the fixture review approved, so the edit alone sent it to a person. In the second-try case the second try edited the file the first try had added. It still counted as new, because a try is judged on the whole change since the run began.
+
+In the rehearsals of 28 December the commit the check command noted was the commit the apply job had pushed, in every case with a pull request. The failing check read "failed, for commit", with that commit. The four cases with no pull request read "not run" and carried no link.
+
+In the case with the stopped agent job nothing was handed over, and no branch and no pull request were written. The gate's reason was `agent_run_interrupted`. In the binary case the agent job also ended as failed. Its answer stayed "needs a person" for the missing scan result, because that rule comes first. Every other case's comment had the row "Agent run: finished".
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
@@ -286,7 +291,8 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A run's facts in `factory/runs.json` are copied by hand from its public record. The build checks that the policy gives the recorded answer. It does not fetch the record.
 - The owner check has only been seen to let the owner's account in. Seeing it refuse someone else needs a second account. It reads the account, not who was at the keyboard.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
-- The rules for an agent run that did not finish, and for a hand-over that fails its check, are new in policy 0.5.0. They have run in tests on one machine only. Those tests take the workflow's own step lines and run them with stand-ins for the scanner and for GitHub. Nothing of this has run on GitHub, in a rehearsal or in a real run.
+- The rules for an agent run that did not finish, and for a hand-over that fails its check, are new in policy 0.5.0. One rehearsal has reached the first: its agent job stopped before it handed anything over. No rehearsal has had a hand-over that fails its check, an accepted hand-over that says the run did not finish, or a second try that stopped. Those have run only in tests on one machine, which take the workflow's own step lines and run them with stand-ins for the scanner and for GitHub. No real run has reached any of these rules.
+- A rehearsal whose agent job stops before the hand-over is not marked as a rehearsal in its record or its closing comment. The mark is read from the result file, and such a run leaves none. One rehearsal showed this.
 - A run counts as finished when the agent's job ended normally and its result file says so. On the one place that is built, the result file says so when the agent's command line ended without an error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
 - Facts with no `agent` block are read as written before policy 0.5.0. They get the older rules' answers, so the public runs replay as recorded. From 0.5.0 the pipeline writes the block on every run.
 - A finished run whose change does not apply still gets the reason "no change". Nothing is written, but the reason is not exact.
@@ -308,7 +314,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The gate does not read the target repo's own CI. Its answer covers the factory check command, at the time on the comment. A "would merge" label says nothing about that CI.
 - The comment shows the commit the check command tested, and no rule reads it. The policy compares the reviewer's commit with the pull request's head, as before.
 - The checks job notes its commit before the check command runs. The pass or fail result and the two times are written after the command, by the same job on the same machine.
-- Naming the factory check command, showing the commit it tested and keeping `check_evidence` in the record are new. Only this repo's tests have run them. No run and no rehearsal has gone through them, and the workflow lines that carry the commit have not run on GitHub.
+- Naming the factory check command, showing the commit it tested and keeping `check_evidence` in the record are new. They have run in rehearsals only: eight cases on 28 December 2026. No real run has gone through them.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.

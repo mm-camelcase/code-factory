@@ -145,7 +145,8 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 
 ## Not done
 
-- The rules in [Accepted is not finished](#accepted-is-not-finished) have not run on GitHub. They have run in tests on one machine, where the workflow's own step lines are run with stand-ins for the scanner and for GitHub.
+- Of the rules in [Accepted is not finished](#accepted-is-not-finished), one case has run on GitHub, in a rehearsal on 28 December 2026: an agent job that stopped before it handed anything over. The gate answered "needs a person", with the reason `agent_run_interrupted`, and nothing was written. The other cases have run only in tests on one machine, where the workflow's own step lines are run with stand-ins for the scanner and for GitHub.
+- A rehearsal whose agent job stops before the hand-over leaves no result file, so its record does not say that it was a rehearsal.
 - A complete hand-over whose change does not apply still gets the reason `no_change`. Nothing is written and there is no second try, but the reason is not exact.
 - What `finished` means is the place's own word. On the one place that is built it is `true` when the agent's command line ended with exit code 0 and reported no error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
 - When a second try's gate job gives no answer, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
