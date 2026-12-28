@@ -501,26 +501,31 @@ test("no assessments, no accepted issue, a missing price, zero minutes, an open 
 
 // --- what leaves the reader ---
 
-test("titles, summaries, account names, reasons and links stay out of the scorecard", () => {
+test("titles, summaries, account names, an owner's reasons and links stay out of the scorecard", () => {
   const card = cohortCard();
   const written = JSON.stringify(card) + scorecardMarkdown(card);
   assert.match(JSON.stringify(COHORT), /MARKER-ISSUE-TITLE.*MARKER-AGENT-SUMMARY.*MARKER-REVIEW-PROSE/s); // they are in the inputs
-  for (const marker of ["MARKER", "https://", "missing_required_test", "example-author-model", "src/"]) assert.equal(written.includes(marker), false, marker);
+  for (const marker of ["MARKER", "https://", "missing_required_test", "src/"]) assert.equal(written.includes(marker), false, marker);
+  // A model id is reported with its usage, and only in the form of an id. See usage.test.mjs.
+  assert.deepEqual(scopeOf(card, "practice/window").usage.author.models, ["example-author-model"]);
   const kept = JSON.stringify(project(COHORT.records.find((record) => record.run.id === 1003)), (key, value) => (key === "facts" ? undefined : value));
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3, 4, 5 or 6 record is read as a version 2 record is, and a later version is not read", () => {
-  // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence.
-  // Version 5 adds how the agent step and the run ended. Version 6 adds the kinds of protected path. The reader takes none of them.
+test("a version 3, 4, 5, 6 or 7 record is read as a version 2 record is, and a later version is not read", () => {
+  // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence. Version 6 adds the kinds of
+  // protected path. The reader takes none of them. Version 5 adds how the agent step and the run ended, and version 7
+  // adds the reviewer's token counts. The reader takes those where it finds them, whatever the number says,
+  // so the same content reads the same under each of these versions.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
   assert.equal(read(asVersion(4)), read(PUBLIC));
   assert.equal(read(asVersion(5)), read(PUBLIC));
   assert.equal(read(asVersion(6)), read(PUBLIC));
-  assert.notEqual(read(asVersion(7)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(7), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(7)), read(PUBLIC));
+  assert.notEqual(read(asVersion(8)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(8), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
@@ -539,7 +544,7 @@ test("what version 6 adds to a record changes nothing the reader takes from it",
   assert.deepEqual(Object.keys(kept.tries[0].decision), ["result", "reason", "tier", "policy_version"]);
 });
 
-test("a version 6 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
+test("a version 7 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
   const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.5.0" });
   const head = "c1".repeat(20);
   const done = { job: "success", hand_over_accepted: true, finished: true, complete: true };
@@ -556,13 +561,15 @@ test("a version 6 record, as the pipeline writes one today, is read: each try ke
     ],
   });
   assert.equal(record.record_version, RECORD_VERSION);
-  assert.equal(record.record_version, 6);
+  assert.equal(record.record_version, 7);
   const card = scorecard({ records: [record], observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([card.inputs.records.read, card.inputs.records.skipped, card.inputs.records.unique], [1, 0, 1]);
   const kept = project(record);
   assert.deepEqual(kept.tries.map((entry) => [entry.decision.result, entry.decision.reason]), [["try_again", "checks_failed"], ["needs_person", "agent_run_interrupted"]]);
   assert.deepEqual(kept.tries.map((entry) => entry.head), [head, null]);
-  // What version 5 added to the record is not carried into what the reader keeps.
+  // Of what version 5 added, the reader keeps how the run ended, as the record's `terminal` says it.
+  // The outcome, the last decision and the last published commit are not carried.
+  assert.deepEqual(kept.ended, { try: 2, stage: "agent", reason: "agent_run_interrupted", next: "decide_on_pull_request" });
   for (const field of ["terminal", "last_decision", "last_published_commit", "outcome"]) assert.equal(field in kept, false, field);
   assert.equal(replayPlan([record], "0.5.0").length, 2);
 });

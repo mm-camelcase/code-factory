@@ -201,6 +201,13 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - This project's own choices, with no public source: a missing input makes a row unavailable, and nothing is estimated; the cutoff is a required argument, so the same inputs always give the same scorecard; a recorded answer is replayed only under its own policy version; silence after a merge is not a clean follow-up; a total cost needs every part, and a zero has to be stated; the follow-up window is 30 days, as a starting point.
 - How it is done here: an offline reader, `pipeline/lib/metrics.mjs`, described in [`metrics.md`](metrics.md). It reads record files and writes a scorecard. It never feeds the gate.
 
+## Usage is kept for each role and each try
+
+- "latency, token usage, cost per task, and error rates" ([Anthropic, demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents))
+- Partial support: the quote names four things. This repo keeps part of two of them: token usage for the reviewer, and a reported spend for the author. It keeps no latency for either role and no cost for a task. The source does not describe this repo's record.
+- How it is done here: the review step writes down the token counts the reviewer's API reported, and from record version 7 the record keeps them with each try. The author's command line reports its own spend, its models and its stop reason. The reader shows them try by try, with how each run ended, under "Model usage" and "How the runs ended" in [`metrics.md`](metrics.md).
+- This project's own choices, with no public source: a token count is never turned into a cost; the author's reported spend is never shown as the cost of delivery; a value that is not known stays not known and is never a zero; a total that leaves something out is marked as partial; a stop at a limit counts only when the agent's own result names it, so a timeout is never confirmed; a try that left no agent result is still counted as an author try; a recommendation, a later merge, a changed commit and an owner's assessment are kept as separate observations.
+
 ## Later: keys out of the agent's reach
 
 - "sensitive credentials (such as git credentials or signing keys) are never inside the sandbox with Claude Code." ([Anthropic, sandboxing](https://www.anthropic.com/engineering/claude-code-sandboxing))
@@ -215,3 +222,4 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - The Google source is an abstract. The paper behind it was not read.
 - One source in the first reading list, a vendor post about a software factory, redirected to an unrelated page. It was not read and nothing here depends on it.
 - The OpenAI Cookbook page was read on 27 December 2026, for exact wording, not in full.
+- The quote under "Usage is kept for each role and each try" was checked word for word against its page on 27 December 2026.

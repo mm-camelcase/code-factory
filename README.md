@@ -356,6 +356,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - The check also runs in a rehearsal. An open pull request from a rehearsal stops the next start for the same issue, and an open pull request from a real run stops a rehearsal.
 - A start that is skipped or stopped before its first try leaves no run record. It leaves a comment on the issue, and its decision as a file with the run's stored task files.
 - The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
+- From record version 7 the record keeps the reviewer's token counts for each try, and the metrics reader reports each try's model usage and how each run ended. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. No record written so far holds token counts. The reader shows the author's reported spend as author spend only: it has no reviewer cost, and it cannot confirm a timeout.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
@@ -387,7 +388,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
 - [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
-- [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, and what it cannot show yet.
+- [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, with each try's model usage and how each run ended, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 
 ## Licence

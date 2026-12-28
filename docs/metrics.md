@@ -6,7 +6,9 @@ It answers one kind of question: across this pipeline's own runs, what was deliv
 
 The reader is built. The evidence most rows need is not collected yet. Nothing in the pipeline writes an intake decision, an owner's assessment or a merge observation today, so most rows say "unavailable" and name what is missing. That is the intended result of a first baseline.
 
-Metrics version 1 is separate from the record version. The reader reads version 2, 3, 4, 5 and 6 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
+Metrics version 1 is separate from the record version. The reader reads version 2 to 7 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
+
+Beside the measures it reports two more things from the records: [the model usage of each try](#model-usage), and [how each run ended](#how-the-runs-ended). Both are observations. Neither is a measure, and no rate is worked out from them.
 
 ## Run it
 
@@ -21,7 +23,7 @@ node pipeline/bin/metrics.mjs \
 
 | Option | Meaning |
 | --- | --- |
-| `--records` | A folder of version 2, 3, 4, 5 or 6 record files, or one file. Every `.json` file in the folder is read. |
+| `--records` | A folder of version 2 to 7 record files, or one file. Every `.json` file in the folder is read. |
 | `--cutoff` | A UTC time. Observations after it are left out. It is required, so the same inputs and cutoff always give the same scorecard. |
 | `--out` | Where `scorecard.json` and `scorecard.md` are written. It cannot be the records folder. |
 | `--observations` | Optional. A JSON Lines file of observations. See [Observations](#observations). |
@@ -30,6 +32,10 @@ node pipeline/bin/metrics.mjs \
 
 The two public runs are kept as a worked example in [`pipeline/test/fixtures/metrics/public/`](../pipeline/test/fixtures/metrics/public/). They are trimmed copies of the public records. Running the reader on them shows two workflow attempts, two author tries, two passing checks, one "would merge" and one "needs a person". Both answers were given by policy 0.3.0, so they replay only against the policy files of that version. Against this repo's policy today they are not replayed, and that row stays empty. There is no figure for human effort or for total cost, because nothing recorded them. Two chosen runs cannot show a general rate.
 
+Under "Model usage" the same two records show the author's model, each try's limits and its stop reason, and the spend the two author tries reported, added up. That sum is author spend only. The reviewer's model is named. Its token counts are not known, because both records are version 2 and a record kept no token counts before version 7. Under "How the runs ended" both endings are not recorded, because a record says how its run ended only from version 5. One proposal was recommended. No merge and no owner's assessment is among the inputs, so both proposals stay "not observed" and "not assessed". Nothing in these two records gives a reviewer cost, says whether a person agreed with the gate, or gives a success rate.
+
+Neither public run was retried or stopped, and neither is a rehearsal. [A worked summary](#a-worked-summary) shows those cases on made-up records.
+
 ## What it does not do
 
 - It makes no network call. It does not contact GitHub or a model.
@@ -37,12 +43,16 @@ The two public runs are kept as a worked example in [`pipeline/test/fixtures/met
 - It does not collect anything. Capturing intake is not built. The workflow writes one kind of observation, `run_started`, as a file. Nothing gathers those files: the owner copies them.
 - It does not estimate. A missing input makes a row unavailable. It is never filled in.
 - It never shows author spend as the total cost.
+- It puts no price on a token count. The reviewer's tokens stay counts.
 - It never assumes a rate for human time. Human time has a cost only when an agreed rate is given as an observation.
 - It does not replay a recorded answer under a different policy version. See [Policy replay](#policy-replay).
 - It does not split a scope by repo or by risk tier. Each scope lists its mix of repos and tiers instead.
-- It reads version 2, 3, 4, 5 and 6 records only. Any other file is counted as skipped.
+- It reads version 2 to 7 records only. Any other file is counted as skipped.
 - It does not read `check_evidence`, which version 4 adds to each try. A passing check is still counted from `checks.passed`. The commit a check tested is in no row.
-- It does not read what version 5 added: how the agent step ended, the stage and reason a run ended at, and the last published commit. No measure counts interrupted runs yet.
+- Of what version 5 added, it reads how the agent's job ended and the record's `terminal`: the try, the stage, the reason and the next action a run ended at. It does not read `last_decision` or `last_published_commit`. The last gate answer is taken from the tries themselves.
+- No measure counts interrupted runs. They are counted under [How the runs ended](#how-the-runs-ended), beside the 18 measures.
+- It does not confirm a timeout. See [Limit stops and timeouts](#limit-stops-and-timeouts).
+- It does not carry the reviewer's reason for giving no verdict. That reason is free text.
 - It does not read what version 6 added: the kinds of protected path a change met, the repo's protected list and the file a new file was copied from.
 - It keeps no earlier policy files. To replay an answer from an earlier policy version, point `--policy` at that version's files.
 - It does not show that time was saved. That needs similar tasks done under a recorded baseline.
@@ -52,7 +62,7 @@ The two public runs are kept as a worked example in [`pipeline/test/fixtures/met
 
 The record files, the observation file and the scorecard stay on the owner's machine, outside this repo. Never commit them. Only the made-up fixtures and the two public example records are in the repo.
 
-A scorecard holds counts, repo names, run ids and event ids. It holds no issue titles, prompts, code, review text, logs or account names. Each piece of text it takes from an input has to fit a fixed pattern.
+A scorecard holds counts, amounts, repo names, run ids, event ids, commit ids, model ids and plain codes such as a stage or a reason. It holds no issue titles, prompts, code, review text, logs or account names. Each piece of text it takes from an input has to fit a fixed pattern. A model id or a code in any other form is written as `other`.
 
 How long to keep an export, and when to delete it, is not decided yet.
 
@@ -75,6 +85,8 @@ A scope is one population and one cohort. They are never added together.
 | `undated` | Issues with no intake date. They are a sample, kept apart, and no date is inferred for them. |
 
 Each scope shows plain counts, then the three headline measures, then all 18 measures. Every row is there even when it has no value.
+
+After the measures each scope has two more blocks, `usage` and `endings`. They are described under [Model usage](#model-usage) and [How the runs ended](#how-the-runs-ended).
 
 | Field of a row | Meaning |
 | --- | --- |
@@ -121,7 +133,7 @@ The three headline measures come first in each scope: H01, M12 and M04.
 | M10 | Time from issue to accepted change | The median time from the issue's creation to its first acceptance. Queue time to the first start is shown. | The issue's creation time and a timestamped acceptance |
 | M11 | Time from issue to production | The median time from the issue's creation to the first successful production deployment of the accepted change. | A deployment linked to the accepted commit |
 | M12 | Cost per accepted issue | Author, reviewer, runner, other infrastructure, repair and valued human cost for every issue in the scope, over accepted issues. Each cost is counted once, failed work included. | Every part for every issue, an agreed rate, acceptance |
-| M13 | Budget exhaustion rate | Author tries stopped by the turn limit or the spend limit, over author tries with a known stop reason. The two limits are shown apart. Workflow timeouts are not in the record, so they stay unknown. | The stop reason in the record |
+| M13 | Budget exhaustion rate | Author tries stopped by the turn limit or the spend limit, over author tries with a known stop reason. The two limits are shown apart. An author try with no stop reason is in neither part of the fraction, and the row is then partial. Workflow timeouts are not in the record, so they stay unknown. | The stop reason in the record |
 | M14 | Duplicate work prevented | Starts that the duplicate guard blocked before any author work. Each one names the run it repeats. | The guard's decision for each start |
 | M15 | Escaped defect rate | Merged changes with a confirmed defect in the follow-up window, over merged changes whose window is over and has a stated result. | A merge and a follow-up observation |
 | M16 | Revert and repair rate | The same, for a revert or a corrective change. | A merge and a follow-up observation |
@@ -130,6 +142,164 @@ The three headline measures come first in each scope: H01, M12 and M04.
 
 The follow-up window is 30 days. It is a starting point. Changing it, or any definition above, makes a new metrics version.
 
+## Model usage
+
+The `usage` block of a scope holds what the records say the two models used. It adds nothing the records do not say.
+
+| Field | Meaning |
+| --- | --- |
+| `author.tries` | Author tries in the scope. |
+| `author.tries_with_spend` | How many of them reported a spend. |
+| `author.spend_usd` | The sum of the spend those tries reported. `null` when none reported one. |
+| `author.partial` | `true` when a sum is shown and it leaves something out: an author try with no reported spend, or a start with no final record. |
+| `author.starts_with_no_record` | Starts with no final record, apart from those marked as a rehearsal. Their tries and their usage are not known. |
+| `author.models` | The author model ids the records name. |
+| `reviewer.reviews` | Tries whose review step ran with a model, and not with a rehearsal file. |
+| `reviewer.reviews_with_tokens` | How many of them have both token counts. |
+| `reviewer.input_tokens`, `reviewer.output_tokens` | The sums over those reviews. `null` when no review has counts. |
+| `reviewer.partial` | `true` when sums are shown and one of those reviews has no counts. |
+| `reviewer.models` | The reviewer model ids the records name. |
+| `tries` | One row for each try, in the order the reader counts them. |
+
+A row of `tries` has the try's id, the issue, and two parts.
+
+| Field | Meaning |
+| --- | --- |
+| `try` | The try's id: repo, run id, run attempt and try number. |
+| `author` | `null` when no author model was called, as in a rehearsal. |
+| `author.models` | The model ids the agent's result names. |
+| `author.max_turns`, `author.spend_cap_usd` | The two limits the try ran under. |
+| `author.stop_reason` | The stop reason in the agent's result. |
+| `author.limit_reached` | `turns`, `spend`, `none` or `not_known`. See [Limit stops and timeouts](#limit-stops-and-timeouts). |
+| `author.agent_job` | How GitHub said the agent's job ended. Records hold it from version 5. |
+| `author.spend_usd` | The spend the try reported. |
+| `reviewer` | `null` unless the try's review step ran with a model. |
+| `reviewer.model`, `reviewer.verdict` | The reviewer's model id, and its verdict when it gave one. |
+| `reviewer.input_tokens`, `reviewer.output_tokens` | The token counts the reviewer's API reported. |
+
+- A value that is not known is `null` in `scorecard.json` and "not known" in `scorecard.md`. A zero is shown only when a zero was reported.
+- The author's spend is what its command line reported for its own model calls. Nothing checks it against a bill.
+- A try that left no agent result has no models, no limits, no stop reason and no spend. They are all not known.
+- A review step that ran with a model did not always get an answer. The change may have been empty or too large, or the call may have failed. The record does not say which in a fixed form. Such a review has no token counts, so its counts are not known, and the sums are marked as partial.
+- An author spend given by a `cost` observation, for a start with no final record, is used by M12 only. It is not added here.
+- `counts.recorded_author_spend_usd` is the same sum as `author.spend_usd`. It is kept for readers of earlier scorecards.
+
+### Token counts in the record
+
+From record version 7, each try's `review` in the record holds the reviewer's token counts:
+
+```json
+"tokens": { "input": 1200, "output": 300 }
+```
+
+- The counts are the ones the reviewer's API reported for that review. The review step already wrote them down. The record left them out before version 7.
+- `tokens` is `null` when no count is known: a rehearsal, a review that made no call, or a call that failed or was refused.
+- One count can be `null` beside a known one. A count is kept only when it is a whole number of zero or more.
+- A version 2 to 6 record has no `tokens`. The reader shows its counts as not known, never as zero.
+- No policy rule reads the counts.
+
+### Limit stops and timeouts
+
+`limit_reached` says whether the agent's own result names a limit as its stop reason.
+
+| Value | Meaning |
+| --- | --- |
+| `turns` | The stop reason names the turn limit. |
+| `spend` | The stop reason names the spend limit. |
+| `none` | There is a stop reason, and it names neither limit. |
+| `not_known` | There is no stop reason. |
+
+Only the agent's own result confirms a stop at a limit. `agent_job` is a different fact: `success`, `failure`, `cancelled` or `skipped`, as GitHub reports a job. None of the four words names a time limit. A try whose job was cut off leaves no agent result, whatever cut it off. So the reader never counts a timeout, and it never counts a cut-off try as a stop at a limit. M13 keeps `workflow_timeouts` as `null`.
+
+Which word GitHub gives a job that ran out of time has not been checked here. Which stop reason the author's command line writes when it stops at a limit has not been seen on a public run either: both public records say `completed`.
+
+### What M12 still lacks
+
+The reported author spend is not the cost of delivering a change. M12 stays unavailable until every part below is known for every issue in the scope.
+
+- Reviewer cost. The record holds token counts from version 7 and no cost. A count becomes a cost only with a dated price, and the reader holds no prices.
+- Runner time, other infrastructure and repair work. Nothing collects them. They come only from `cost` observations.
+- Human time. It needs the active minutes and an agreed rate, both as observations.
+- The author spend of a try that was cut off. It left no report, and no observation can give it yet.
+- The author spend of a start with no final record. It is known only when a `cost` observation gives it.
+- Acceptance. The measure divides by accepted issues, and nothing in the pipeline writes an acceptance yet.
+
+Even with every part, the author part is the command line's own report. Nothing compares it with a bill.
+
+## How the runs ended
+
+The `endings` block of a scope says how each run ended, apart from what the gate last answered.
+
+| Field | Meaning |
+| --- | --- |
+| `runs.with_final_record` | Workflow attempts that left a final record. |
+| `runs.no_final_record` | Starts with no final record. Nothing is known of how they ended. |
+| `runs.retried` | Runs with a second try on record, or with a second try that was due. |
+| `runs.stopped` | Runs whose record gives one of the three stopping reasons below. |
+| `runs.ending_not_recorded` | Runs whose record does not say how the run ended. Records before version 5 do not. |
+| `ended_at`, `ended_because` | Counts by the stage and by the reason the runs ended at. |
+| `last_gate_answers` | Counts by the last answer a gate gave in each run. `none` when no gate answered. |
+| `proposals` | Counts over the proposals. See [Proposals](#proposals). |
+| `by_run` | One row for each run: `run`, `issue`, `tries`, `retried`, `stopped`, `ended`, `last_gate_answer` and its `proposals`. |
+
+- `ended` is the record's `terminal` as it stands: the try, the stage, the reason and the next action. The reader does not work it out.
+- `last_gate_answer` is the last answer a gate gave in that run, with its try and its reason.
+- The two can differ. When a second try was due and left no answer, the run ended with the reason `second_try_left_no_answer`, and the last gate answer is still the first try's "try again".
+- A run is stopped when its ending reason is `agent_run_interrupted`, `second_try_left_no_answer` or `no_gate_answer`.
+- For a record that does not say how its run ended, `ended` and `stopped` are `null`. Nothing is inferred from the gate's answer.
+- A rehearsal is never in a `practice` scope, so its ending is never counted with the real runs there.
+
+### Proposals
+
+A proposal is a try whose change was written to the branch as a commit. Four things are observed of each one, and none is worked out from another.
+
+| Field | Meaning |
+| --- | --- |
+| `recommended` | The gate answered "would merge" on this commit. |
+| `merged_later` | `true` when a `merged` observation names the proposal's issue. `null` when there is none: a merge that was not seen is not known, and it is never counted as "not merged". |
+| `commit_changed` | `true` when a merge was seen and the merged commit is not this one. `null` when no merge was seen. |
+| `assessed`, `assessed_as` | Whether the owner assessed the gate's answer on this exact commit, and the answer the owner expected. |
+
+- An assessment is matched by the rule the measures use: it counts only for the try and the exact commit it names. One made on another commit is flagged as `assessment_of_another_commit`, and the proposal stays not assessed.
+- A recommendation is not a merge, and a merge is not an assessment. A proposal can be recommended, merged with another commit, and never assessed.
+- No rate is worked out from these counts. Whether the gate was right is M04, and it needs labels.
+
+## A worked summary
+
+The records below are made up. They are built in [`pipeline/test/usage.test.mjs`](../pipeline/test/usage.test.mjs), in a repo that does not exist, and no model was called for them. The tests there pin every line shown here.
+
+There are eight made-up records. Seven are written as runs with models, and one as a rehearsal. The rehearsal is in its own scope, `rehearsal/undated`, with no author try and no review by a model. These are the seven others, in `practice/undated`:
+
+| Run | Tries | Retried | Stopped | Ended at | Reason | Next | Last gate answer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| example/notes#7001#1 | 1 | no | no | gate | low_risk_all_clear | merge_by_hand | would_merge (low_risk_all_clear), try 1 |
+| example/notes#7002#1 | 2 | yes | no | gate | low_risk_all_clear | merge_by_hand | would_merge (low_risk_all_clear), try 2 |
+| example/notes#7003#1 | 2 | yes | yes | agent | agent_run_interrupted | decide_on_pull_request | needs_person (agent_run_interrupted), try 2 |
+| example/notes#7004#1 | 1 | yes | yes | not_known | second_try_left_no_answer | decide_on_pull_request | try_again (checks_failed), try 1 |
+| example/notes#7005#1 | 1 | no | yes | agent | agent_run_interrupted | start_again_or_take_over | needs_person (agent_run_interrupted), try 1 |
+| example/notes#7006#1 | 1 | no | yes | agent | agent_run_interrupted | start_again_or_take_over | needs_person (agent_run_interrupted), try 1 |
+| example/notes#7007#1 | 1 | no | no | review | no_review | decide_on_pull_request | needs_person (no_review), try 1 |
+
+- Runs with a final record: 7. Retried: 3. Stopped: 4. Ending not recorded: 0. Starts with no final record: 0.
+- Reviewer tokens: 4700 input and 1200 output, from 3 of 4 reviews by a model. The total is partial.
+
+Run 7004 shows why the two columns are kept apart: its second try left nothing, and its last gate answer is still the first try's. Run 7003 was retried and then stopped. Runs 7005 and 7006 stopped at the turn limit and at the spend limit, and M13 counts 2 of 7 tries with a known stop reason, out of 9 author tries. The other two tries have no stop reason: one job was cut off, and one result did not give one.
+
+Of the nine author tries, seven reported a spend. The reader adds those seven up and marks the sum as partial.
+
+The owner's observations name two issues. On one, the owner assessed the recommended commit and merged it. On the other, the owner assessed and merged a later commit, so that assessment is flagged and both of the run's proposals stay not assessed:
+
+| Proposal | Commit | Gate answer | Recommended | Merged later | Commit changed | Assessed |
+| --- | --- | --- | --- | --- | --- | --- |
+| example/notes#7001#1#1 | a1a1a1a1a1a1 | would_merge | yes | yes | no | yes (would_merge) |
+| example/notes#7002#1#1 | b1b1b1b1b1b1 | try_again | no | yes | yes | no |
+| example/notes#7002#1#2 | b2b2b2b2b2b2 | would_merge | yes | yes | yes | no |
+| example/notes#7003#1#1 | c1c1c1c1c1c1 | try_again | no | not observed | not observed | no |
+| example/notes#7004#1#1 | d1d1d1d1d1d1 | try_again | no | not observed | not observed | no |
+| example/notes#7007#1#1 | e1e1e1e1e1e1 | needs_person | no | not observed | not observed | no |
+
+- Proposals: 6. Recommended: 2. Merged later: 3. No merge observed: 3. Commit changed: 2. Assessed: 1. Not assessed: 5.
+
 ## Counting rules
 
 - An issue is counted once, by repo and issue number.
@@ -137,6 +307,7 @@ The follow-up window is 30 days. It is a starting point. Changing it, or any def
 - A rerun adds its tries and its cost to the same issue. It does not add a delivered issue.
 - Workflow attempts are put in order by run id, then run attempt. The first try of the first one is the only try that can earn first-attempt credit.
 - A start with no final record stays in the counts, and its outcome stays unknown.
+- An author try is a try where the author's model was called, or may have been. Either the record marks the agent's result as a model's, or the run is not a rehearsal and the try has no agent result that says what made it. A try that left no result may have been cut off after the model was called, so it is counted, and its spend and stop reason are not known. A try whose agent job was skipped is not counted: the job did not run.
 - The same record or observation read twice changes nothing.
 - Two copies that share a key and differ are flagged, and neither is used.
 - Observations that disagree about one thing are flagged, and that thing stays unknown.
