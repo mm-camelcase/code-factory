@@ -34,7 +34,7 @@ The two public runs are kept as a worked example in [`pipeline/test/fixtures/met
 
 - It makes no network call. It does not contact GitHub or a model.
 - It only reads its input files. It runs nothing and fetches nothing because a record says so. Links in a record are never opened.
-- It does not collect anything. Capturing intake, and writing observations from the workflow, are not built.
+- It does not collect anything. Capturing intake is not built. The workflow writes one kind of observation, `run_started`, as a file. Nothing gathers those files: the owner copies them.
 - It does not estimate. A missing input makes a row unavailable. It is never filled in.
 - It never shows author spend as the total cost.
 - It never assumes a rate for human time. Human time has a cost only when an agreed rate is given as an observation.
@@ -147,7 +147,7 @@ The follow-up window is 30 days. It is a starting point. Changing it, or any def
 
 ## Observations
 
-An observation is one line of JSON in a local file. It adds a fact the record does not hold. Nothing in the pipeline writes these yet: the owner writes them, or a test does.
+An observation is one line of JSON in a local file. It adds a fact the record does not hold. The pipeline writes one kind, `run_started`: see [The start the workflow writes](#the-start-the-workflow-writes). The owner writes the others, or a test does.
 
 Every observation has `metrics_version` (1), a stable `event_id`, a `kind`, a UTC time in `at`, a `repo`, a `source` and a `value`. It also has the identity its kind needs. Use `null` for a value that is not known.
 
@@ -189,6 +189,20 @@ To correct an observation, add a new one of the same kind with `supersedes` set 
 | `repo_delivery` | none: it is about the repo | `production`: `false` when the repo has no production delivery |
 
 A cost is given for each issue, and a zero has to be stated. One missing part leaves the total cost unavailable. The known spend is still shown, with how much of each part is known.
+
+### The start the workflow writes
+
+Before the first try, the task step looks for a pull request that an earlier run left open for the same issue. When that check decides, it writes one `run_started` line for the start. This is the evidence M14 needs.
+
+- A start that goes on has `"duplicate_of_run": null`.
+- A start that is skipped as a duplicate has the run id of the earlier run. It is the run number in the branch name of that run's pull request. With several earlier pull requests open, it is the earliest run.
+- A lookup that could not tell writes no line. The reader then has no decision for that start, and M14 counts nothing for it.
+- A second try is not a start, so it writes nothing. A workflow run started again from GitHub is a new workflow attempt, and writes a line of its own. If that attempt is skipped too, the reader counts it as a second blocked start.
+- The `event_id` is `run-started-<run id>-<run attempt>`, so a line that is read twice counts once.
+
+The line is the file `start-observation.jsonl` in the run's stored `factory-task` files. For a skipped start it is also in the comment on the issue. Nothing gathers these lines: the owner copies them into the observations file.
+
+Rehearsals have written this line, and no real run has. Of six rehearsal runs on 28 December 2026, four that went on and one that was skipped each wrote one, marked as a rehearsal. The start that was stopped for a person wrote none. No line has been copied into an observations file yet.
 
 ## Policy replay
 

@@ -1,5 +1,7 @@
 # The pipeline. A target repo calls this file at a pinned commit.
 # It reads one issue, runs up to two tries, and writes the record.
+# Before the first try it looks for a pull request an earlier run left open for the same issue.
+# If there is one, or if it cannot tell, no try runs and the issue is told why.
 # Practice mode: the policy gate only labels. A person merges.
 name: factory
 
@@ -41,7 +43,7 @@ on:
         required: false
     outputs:
       result:
-        description: The gate's answer on the run's last try. Empty when that try left no answer.
+        description: The gate's answer on the run's last try. Empty when that try left no answer, or when no try ran.
         value: ${{ jobs.record.outputs.result }}
       pull_request:
         description: The pull request number, if one was opened.
@@ -57,8 +59,10 @@ jobs:
     permissions:
       contents: read
       issues: read
+      pull-requests: read
     outputs:
       base_sha: ${{ steps.base.outputs.sha }}
+      start: ${{ steps.earlier.outputs.start }}
       checks_run: ${{ steps.settings.outputs.checks_run }}
       checks_java: ${{ steps.settings.outputs.checks_java }}
       checks_node: ${{ steps.settings.outputs.checks_node }}
@@ -114,6 +118,26 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
           node "$FACTORY/pipeline/bin/task.mjs" "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/task/task.json"
 
+      # Before any model is called. One read of GitHub: every page of the open pull requests into the default
+      # branch. The command after it decides from that list, and calls nothing. An earlier run's pull request is
+      # one on the factory's own branch for this issue, in this repo, that the workflow's own account opened.
+      # The output "start" is "go", "duplicate" or "inconclusive". A list that could not be read is never an empty list.
+      - name: Look for a pull request an earlier run left open for this issue
+        id: earlier
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          set +e
+          gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" --raw-field state=open --raw-field "base=$DEFAULT_BRANCH" \
+            --raw-field per_page=100 --paginate --slurp > "$RUNNER_TEMP/open-pulls.json"
+          code=$?
+          set -e
+          node "$FACTORY/pipeline/bin/duplicate.mjs" --pulls "$RUNNER_TEMP/open-pulls.json" --lookup-exit "$code" \
+            --task "$RUNNER_TEMP/task/task.json" --base "$DEFAULT_BRANCH" --rehearsal "$REHEARSAL" --out "$RUNNER_TEMP/task"
+
       - name: Keep the task for the next steps
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -121,9 +145,11 @@ jobs:
           path: ${{ runner.temp }}/task
           if-no-files-found: error
 
+  # Runs only when the task job found no pull request from an earlier run. Both model steps are inside a try.
   try1:
     name: Try 1
     needs: task
+    if: ${{ needs.task.outputs.start == 'go' }}
     permissions:
       contents: write
       issues: write
@@ -175,10 +201,42 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
+  # The run ends here when the task job did not say "go": a pull request from an earlier run is still open
+  # for this issue, or the lookup could not tell. No try has run, so no model was called.
+  # It tells the issue why, and does nothing else. It does not touch the earlier pull request or any label.
+  # A confirmed duplicate start ends the run as passed. Anything else ends it as failed, for a person to look at.
+  stopped:
+    name: Stopped before the first try
+    needs: task
+    if: ${{ needs.task.outputs.start != 'go' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Get what the task job found
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-task
+          path: ${{ runner.temp }}/task
+
+      - name: Say why on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          START: ${{ needs.task.outputs.start }}
+        run: |
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/task/start-comment.md"
+          if [ "$START" != "duplicate" ]; then
+            echo "::error::This start was stopped before its first try, and a person has to decide. The reason is on the issue."
+            exit 1
+          fi
+
+  # A run that stopped before its first try has no record: no try ran, and the stopped job has told the issue.
   record:
     name: Record
     needs: [task, try1, try2]
-    if: ${{ !cancelled() && needs.task.result == 'success' }}
+    if: ${{ !cancelled() && needs.task.result == 'success' && needs.task.outputs.start == 'go' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
