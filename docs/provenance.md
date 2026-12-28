@@ -125,6 +125,15 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - A rule in the map that must hold is a test, not a sentence. "we enforce these rules with custom linters and structural tests" (same post)
 - How it is done here: one test, `pipeline/test/layering.test.mjs`, fails when a file under `pipeline/lib/` imports from `pipeline/bin/`. It is two regular expressions, not a parser, and it lists what it does not cover. The other directions in `AGENTS.md` are not checked by a test.
 
+## An architecture section in the repo guide
+
+- The guide stays short and points to the rule: a short `AGENTS.md` "serves primarily as a map, with pointers to deeper sources of truth elsewhere." ([OpenAI, harness engineering](https://openai.com/index/harness-engineering/))
+- A failure says how to fix it: "we write the error messages to inject remediation instructions into agent context." (same post)
+- Both quotes were read on 27 December 2026.
+- How it is done here: [`architecture-section.md`](architecture-section.md) is a short section that a repo's owner may copy into the repo's own guide and fill in. It asks for each rule to be marked as checked or as written down only. The two examples are this repo's `pipeline/` folder and `weather-bridge-mcp`.
+- Partial support: the post describes one team's own repo, with a fixed set of layers. It does not describe a section for other repos to copy. The factory does not read the section, run it or enforce it.
+- This project's own choices, with no public source: the six fields, and the word "unconfigured" for a rule that no check runs.
+
 ## Designed to be installed in other repos, at a pinned version
 
 - A reusable workflow is called from another repo by reference: "{ref} can be a SHA, a release tag, or a branch name." ([GitHub, reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows))
