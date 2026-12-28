@@ -104,6 +104,7 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - "the right size for a CL is one self-contained change." ([Google Engineering Practices, Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html))
 - How it is done here: the agent is asked for one change with one purpose, the tests that prove it, and a plan to split a task that is too large. The apply job counts the lines changed since the run began and splits them by category of file. The gate's comment shows the reviewer the total, the split and a band. A repo may ask for the budget to be held, and then a change above the second band goes to a person. The details are in [`docs/hand-over.md`](hand-over.md#the-size-budget).
 - Partial support: the sources support one self-contained change at a time. The line bands are local starting values.
+- Both quotes were checked word for word against their pages on 27 December 2026.
 - This project's own choices, with no public source: the five bands and their four thresholds; counting lines added plus lines removed; counting a renamed file in full; counting both tries together; the five categories, with a path on no list, or on two, counted as production; reading a count that is not known as not small; guidance by default; holding the budget from the third band up, with one answer and two reasons; never sending such a change back to the agent; writing the change to a pull request in every band; and no exception for one commit.
 
 ## Two tries, then a person
