@@ -224,6 +224,16 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - This project's own choices, with no public source: fixed files in place of both models; one deliberately wrong behaviour as the measure of whether a test can fail; a difference between the gate's answer and the right answer is kept as a named known gap, and the gate is not changed to hide it; fixture results are counted apart from real runs.
 - Both quotes were checked word for word on 27 December 2026.
 
+## Free text is screened before it leaves a job, and the record keeps facts
+
+- What a model or a tool wrote can hold what should not be copied: "Certain spans may capture potentially sensitive data." ([OpenAI, sensitive data in traces](https://openai.github.io/openai-agents-python/tracing/#sensitive-data))
+- A job's log is not a safe place for it: "automatic redaction is not guaranteed." ([GitHub, secure use reference](https://docs.github.com/en/actions/reference/security/secure-use))
+- A record of decisions can be reduced before it is kept: "removed or modified before decision logs are uploaded" ([Open Policy Agent, decision logs](https://www.openpolicyagent.org/docs/management-decision-logs))
+- Partial support: the first source is about traces of model and tool calls, the second about a job's log, the third about a policy engine's decision logs. Together they support keeping less and screening before data leaves a job. None describes this repo's screens, its block form or its allowlist.
+- How it is done here: the agent's summary, the reviewer's words and the end of a failed check's output are each screened by the pinned scanner, on the machine that holds them, before they are stored, shown or given to a second try. The check command's output is no longer printed in the job's log. From record version 9 the record is built through one allowlist and keeps no free text. The facts the gate read stay whole, so a decision can still be replayed. The rule, and every place each kind of text goes, is in [`free-text.md`](free-text.md).
+- This project's own choices, with no public source: no result from the scanner is never read as a clean result; a later job takes text only from a block that says `kept`; text that is left out or cut is always marked; a second try is given the end of the output and not its start; a record inside a comment is shown whole or not at all; a word is copied into the record only when it fits one of the metrics reader's shapes; the task text is not screened.
+- The three quotes were taken from this change's issue. They have not been checked word for word against the sources yet.
+
 ## Later: keys out of the agent's reach
 
 - "sensitive credentials (such as git credentials or signing keys) are never inside the sandbox with Claude Code." ([Anthropic, sandboxing](https://www.anthropic.com/engineering/claude-code-sandboxing))

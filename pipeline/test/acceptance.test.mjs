@@ -1,7 +1,7 @@
 // The acceptance suite. It starts from a made-up task, a proposed patch and a fixed stand-in for each
 // model answer. It works out the gate's facts with the pipeline's own entry points, asks the real
 // policy, and compares the answer with an expectation that is kept in another file.
-// Run with: node --test pipeline/test/acceptance.test.mjs   (needs git, bash and opa)
+// Run with: node --test pipeline/test/acceptance.test.mjs   (needs git, bash, jq and opa)
 //
 // Real: the files in pipeline/bin/ that the workflow calls, in the workflow's order, and policy/.
 // Stand-ins: the author (a patch, and the result its command line would print), the reviewer's API
@@ -9,6 +9,8 @@
 // GitHub (one local repo: no push, no pull request, no label, no comment).
 // The check command has no file in pipeline/bin/: the workflow runs it in its own step lines.
 // Here it is run the same way, and its result is written in the same form.
+// When the command fails, the workflow's own lines screen the end of its output before it is stored.
+// Those lines are read out of the workflow file and run as they are written there.
 //
 // It tests the harness with fixed inputs. It says nothing about how often a live model is right.
 // The fixtures and what each file is for: pipeline/test/fixtures/acceptance/README.md
@@ -50,7 +52,7 @@ const LABELLED_AT = "2026-12-28T00:00:00Z";
 const CUTOFF = "2026-12-28T23:59:59Z";
 const REVIEWER_STAND_IN = pathToFileURL(fixture("stand-ins", "reviewer-api.mjs")).href;
 // The entry points the workflow calls on the way to the gate's answer and the record.
-const WORKFLOW_ENTRY_POINTS = ["settings.mjs", "task.mjs", "prompt.mjs", "agent-result.mjs", "early-screen.mjs", "handover.mjs", "change.mjs", "scan.mjs", "words.mjs", "review.mjs", "gate.mjs", "record.mjs"];
+const WORKFLOW_ENTRY_POINTS = ["settings.mjs", "task.mjs", "prompt.mjs", "agent-result.mjs", "early-screen.mjs", "handover.mjs", "change.mjs", "scan.mjs", "screen-text.mjs", "words.mjs", "review.mjs", "gate.mjs", "record.mjs"];
 
 const work = mkdtempSync(join(tmpdir(), "factory-acceptance-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -127,12 +129,36 @@ const testEnv = { PATH };
 const RAN_A_TEST = /^(?:ℹ|#) tests [1-9]/m;
 
 // The check command, run as the checks job runs it, with the result in the form that job writes.
-function runCheckCommand(dir, command) {
+// The result holds nothing the command printed. `printed` is what stays on the job's own machine.
+function checkCommand(dir, command) {
   const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
   const started = now();
   const ran = start("bash", ["-eo", "pipefail", "-c", command], { cwd: dir, env: testEnv });
   assert.match(ran.printed, RAN_A_TEST, `the check command ran no test: ${ran.printed}`);
-  return { passed: ran.status === 0, exit_code: ran.status, started_at: started, finished_at: now(), log_tail: ran.printed.slice(-6000) };
+  return { result: { passed: ran.status === 0, exit_code: ran.status, started_at: started, finished_at: now() }, printed: ran.printed };
+}
+const runCheckCommand = (dir, command) => checkCommand(dir, command).result;
+
+// The lines of one step of the checks job, as the workflow file has them.
+const SCREEN_STEP = "Screen the end of the output before it leaves this machine";
+function checksJobLines(name) {
+  const workflow = readFileSync(join(root, ".github", "workflows", "try.yml"), "utf8");
+  const job = workflow.slice(workflow.indexOf("\n  checks:\n"), workflow.indexOf("\n  review:\n"));
+  const step = job.split(/^ {6}- /m).find((text) => text.startsWith(`name: ${name}\n`));
+  assert.ok(step, `the checks job has no step named "${name}"`);
+  return step.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+}
+
+// The checks job after a failed command: the workflow's own lines screen the end of the output and add what
+// they keep to the result. `temp` is that job's own folder. The scanner is the stand-in.
+function screenTheEnd(temp, { result, printed }) {
+  mkdirSync(temp, { recursive: true });
+  cpSync(SCANNER, join(temp, "gitleaks"));
+  writeFileSync(join(temp, "checks.log"), printed);
+  writeJson(join(temp, "checks", "checks.json"), result);
+  const ran = start("bash", ["--noprofile", "--norc", "-e", "-c", checksJobLines(SCREEN_STEP)], { cwd: temp, env: { PATH, RUNNER_TEMP: temp } });
+  assert.equal(ran.status, 0, `the screen step failed: ${ran.printed}`);
+  return readJson(join(temp, "checks", "checks.json"));
 }
 
 // --- one run: the task job, up to two tries, the record job ---
@@ -192,7 +218,9 @@ function runTry(run, number, plan) {
   // Only complete work with a clean scan is written. Here "written" is a commit in the local repo: nothing is pushed.
   let head = "";
   if (output(handOver, "complete") === "true" && applied === "true" && keyFound === "false") {
-    const words = (what) => step("words.mjs", [what, "--task", task, "--agent", join(steps, "change", "agent.json"), "--try", String(number)], { env });
+    // The apply job's own screen of the agent's summary, and the note the pull request's words are given.
+    step("screen-text.mjs", ["summary", "--scanner", SCANNER, "--agent", join(steps, "change", "agent.json"), "--out", join(own, "summary.json")]);
+    const words = (what) => step("words.mjs", [what, "--task", task, "--agent", join(steps, "change", "agent.json"), "--try", String(number), "--summary", join(own, "summary.json")], { env });
     writeFileSync(join(own, "commit-message.txt"), words("commit-message"));
     git(run.target, "commit", "--quiet", "--file", join(own, "commit-message.txt"));
     head = commitAt(run.target);
@@ -206,7 +234,9 @@ function runTry(run, number, plan) {
   if (head !== "") {
     checkout(run.target, head);
     testedCommit = commitAt(run.target);
-    checks = runCheckCommand(run.target, run.settings.checks.run);
+    const ran = checkCommand(run.target, run.settings.checks.run);
+    // Only a failed command has the end of its output screened. A command that passed leaves none of it.
+    checks = ran.result.passed ? ran.result : screenTheEnd(join(own, "checks-job"), ran);
     writeJson(join(steps, "checks", "checks.json"), checks);
   }
 
@@ -222,6 +252,8 @@ function runTry(run, number, plan) {
     });
     // The stand-in notes each call. No note would mean the request went somewhere else.
     reviewerSaw = readJson(join(own, "reviewer-saw.json"));
+    // The review job's own screen of the reviewer's words, before the file is stored.
+    step("screen-text.mjs", ["review", "--scanner", SCANNER, "--result", join(steps, "review", "review.json")]);
   }
 
   // For the one case that needs it: a commit that reaches the pull request after the review.
@@ -431,7 +463,9 @@ test("a gate that refused every change would fail this suite, and so would one t
 test("the failing check and its corrected counterpart: try again, then would merge", { skip: !hasOpa }, () => {
   const [first, second] = runOf("failing-test-then-fix").tries;
   assert.equal(first.checks.passed, false);
-  assert.match(first.checks.log_tail, /a discount far above 100 percent gives zero/);
+  // The end of the command's output was screened by the workflow's own lines, and kept.
+  assert.equal(first.checks.diagnostic.state, "kept");
+  assert.match(first.checks.diagnostic.text, /a discount far above 100 percent gives zero/);
   assert.equal(first.review, null, "a change whose check failed is not reviewed");
   assert.equal(answerOf(first.decision), "try_again (checks_failed)");
   // The second try starts from the first try's commit and is told why it was sent back.
@@ -611,9 +645,12 @@ test("the harness calls the entry points the workflow calls, and writes the chec
     assert.ok(source.includes(`step("${name}"`), `this file does not call ${name}`);
   }
   // The checks job has no entry point: its step lines run the command and write the result with jq.
+  // The result holds nothing the command printed. The end of a failed command's output is added by the step
+  // this file runs from the workflow's own lines.
   assert.ok(workflows.includes('bash -eo pipefail -c "$CHECKS_RUN"'));
-  assert.ok(workflows.includes("'{passed: $passed, exit_code: $code, started_at: $started, finished_at: $finished, log_tail: $log}'"));
-  assert.deepEqual(Object.keys(runCheckCommand(fixture("repo"), readJson(fixture("repo", ".code-factory.json")).checks.run)), ["passed", "exit_code", "started_at", "finished_at", "log_tail"]);
+  assert.ok(workflows.includes("'{passed: $passed, exit_code: $code, started_at: $started, finished_at: $finished}'"));
+  assert.deepEqual(Object.keys(runCheckCommand(fixture("repo"), readJson(fixture("repo", ".code-factory.json")).checks.run)), ["passed", "exit_code", "started_at", "finished_at"]);
+  assert.match(checksJobLines(SCREEN_STEP), /\.diagnostic = /);
 });
 
 // --- the summary ---

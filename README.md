@@ -321,7 +321,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, an architecture section a repo can copy, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the rule for where free text may go, the guide to the metrics reader, an architecture section a repo can copy, and where each design choice came from |
 
 </details>
 
@@ -366,6 +366,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A start that is skipped or stopped before its first try leaves no run record. It leaves a comment on the issue, and its decision as a file with the run's stored task files.
 - The metrics reader is built, but nothing collects most of what it needs. On the two public runs it fills 1 of its 18 rows, and none of its three headline rows. A second row, the replay of the gate's answers, needs the policy files of the version that gave them.
 - From record version 7 the record keeps the reviewer's token counts for each try, and the metrics reader reports each try's model usage and how each run ended. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. No record written so far holds token counts. The reader shows the author's reported spend as author spend only: it has no reviewer cost, and it cannot confirm a timeout.
+- From record version 9 the record keeps no free text. Of the task it keeps the issue's number and a link. Of the agent's result and the review it keeps only fields with a fixed form. The agent's summary, the reviewer's words and the end of a failed check's output are each screened for keys by their own job before they are stored, shown or given to a second try. Each is left out when the scanner finds a possible key or gives no result, and the place it would have gone says so. The check command's output is no longer printed in the job's log. The screen of the check's output runs on a machine where the change's code has run, so it is not proof against the change. The task text is not screened. See [`docs/free-text.md`](docs/free-text.md). It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
 - An acceptance suite, [`pipeline/test/acceptance.test.mjs`](pipeline/test/acceptance.test.mjs), puts made-up changes through the pipeline's own entry points and the real policy, with fixed stand-ins for the two models, the scanner and GitHub. It tests the harness with fixed inputs. It does not show how often a live model is right. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. It names one known gap: a new test that cannot fail gets "would merge" when the check command passes and the reviewer approves.
 - The pipeline's token cannot push a change to workflow files. Such a run ends without a pull request, and the gate still sends it to a person.
 - Automatic merge is not built. The gate only labels.
@@ -397,6 +398,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
+- [`docs/free-text.md`](docs/free-text.md): where the task text, the agent's summary, the reviewer's words and the check command's output may go, and what the record keeps.
 - [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
 - [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, with each try's model usage and how each run ended, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.

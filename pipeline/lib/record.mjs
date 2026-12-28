@@ -1,6 +1,7 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
+import { allow } from "./allowlist.mjs";
 import { readCheckEvidence } from "./checks.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
@@ -24,7 +25,13 @@ import { shapeSize } from "./size.mjs";
 // review limit, the commit it was measured against, the tree that was measured, and whether it was within
 // both limits. Sizes, limits, ids and fixed words only. The result file of a try whose patch was over
 // the ceiling carries one more field, `transfer` (agent.transfer).
-export const RECORD_VERSION = 8;
+// Version 9 keeps less. The task, the agent's result, the check command's result and the review now go
+// through the allowlist (lib/allowlist.mjs): numbers, fixed words, ids and one link. The task's title, the
+// agent's summary and note, and the reviewer's summary are no longer kept. Each of the four blocks gained
+// `left_out`, the names of the fields that held something and were not kept. `checks.output` and
+// `review.words` say what became of the check command's output and of the reviewer's words: passed on,
+// left out and why, or none. The facts the gate read and its answers are kept as before.
+export const RECORD_VERSION = 9;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -67,7 +74,7 @@ export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }
     rehearsal: kept.some((entry) => entry.agent?.mode === "rehearsal"),
     started_by: startedBy,
     factory_commit: factoryCommit || null,
-    task: task ? { issue: task.number, title: task.title, url: task.url } : null,
+    task: allow("task", task),
     tries: kept,
     outcome: ended.outcome,
     last_decision: answered ? { try: answered.try, ...answered.gate.decision } : null,
@@ -123,7 +130,7 @@ function lastPublishedCommit(kept) {
 function shapeTry(entry) {
   return {
     try: entry.try,
-    agent: entry.agent ?? null,
+    agent: allow("agent", entry.agent),
     apply: entry.apply
       ? {
           hand_over: entry.apply.hand_over ?? null,
@@ -136,28 +143,9 @@ function shapeTry(entry) {
           pull_request: entry.apply.pull_request || null,
         }
       : null,
-    checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
+    checks: allow("checks", entry.checks),
     check_evidence: entry.check_evidence ? readCheckEvidence(entry.check_evidence) : null,
-    review: entry.review
-      ? {
-          verdict: entry.review.verdict,
-          commit: entry.review.commit || null,
-          mode: entry.review.mode,
-          model: entry.review.model || null,
-          tokens: tokenCounts(entry.review.tokens),
-          summary: entry.review.summary || "",
-          note: entry.review.note,
-        }
-      : null,
+    review: allow("review", entry.review),
     gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,
   };
-}
-
-// The reviewer's input and output token counts. A count is kept only when it is a whole number of
-// zero or more. Any other value is not known, and that is written as null, never as zero.
-// With neither count known there is nothing to keep.
-function tokenCounts(tokens) {
-  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
-  const kept = { input: count(tokens?.input), output: count(tokens?.output) };
-  return kept.input === null && kept.output === null ? null : kept;
 }

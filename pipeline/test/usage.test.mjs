@@ -124,9 +124,11 @@ test("the record keeps the reviewer's token counts with each try, as the reviewe
   assert.deepEqual(ONE.tries[0].review.tokens, { input: 1200, output: 300 });
   // The first try of the retry had no review. The second had one.
   assert.deepEqual(RETRY.tries.map((entry) => entry.review?.tokens ?? null), [null, { input: 2000, output: 500 }]);
-  // The rest of the review is kept as before.
-  assert.deepEqual(Object.keys(ONE.tries[0].review), ["verdict", "commit", "mode", "model", "tokens", "summary", "note"]);
-  // The model ids, the limits and the stop reason were already in the record: the agent's result is kept as reported.
+  // The rest of the review is what the record's allowlist keeps. Since version 9 the reviewer's summary is not
+  // among it: `words` says what became of the reviewer's words, and `left_out` names what was not kept.
+  assert.deepEqual(Object.keys(ONE.tries[0].review), ["verdict", "commit", "mode", "model", "tokens", "note", "words", "left_out"]);
+  assert.deepEqual(ONE.tries[0].review.left_out, ["summary"]);
+  // The model ids, the limits and the stop reason were already in the record, and they are still kept.
   assert.deepEqual([ONE.tries[0].agent.models, ONE.tries[0].agent.limits, ONE.tries[0].agent.stopped_because, ONE.tries[0].review.model], [[AUTHOR], LIMITS, "completed", REVIEWER]);
 });
 

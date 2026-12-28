@@ -86,7 +86,7 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 - **It cannot show that an upload holds no secret.** It lowers the chance that something that looks like a key is stored in an upload. A scanner finds what its rules describe. A secret in a form no rule describes, or one that is encoded or split up, passes.
 - **It is not proof against the agent.** It runs on the agent's machine, after the agent has ended. Whether the agent can change files outside the repo folder on that machine has not been tested. If it can, it could change the screen. That is why the apply job trusts none of it.
 - **It reads the whole patch.** A key-like string in a line the change removes, or in a line next to one it changes, also ends the run. The apply job's scan reads only the lines a change adds.
-- **It is the only scan of the agent's summary.** The apply job's scan reads the change, not the result file.
+- **It is the only scan of the stored result file.** The apply job's scan reads the change, not the result file. The apply job screens the agent's summary once more before a pull request shows it, and that screen decides only what the pull request shows. See [`free-text.md`](free-text.md).
 - **It has run in rehearsals only.** Eight rehearsals went through it on 27 December 2026. No real run has.
 
 ### What is kept, and for how long
@@ -94,9 +94,9 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 | What | Where | For how long |
 | --- | --- | --- |
 | The hand-over as uploaded | The artifact `factory-change-1`, and `factory-change-2` on a second try | One day. The workflow sets `retention-days: 1`, the shortest time GitHub allows. The apply job and the gate read it within minutes. |
-| The result file, without the patch | Copied into the try's artifact, `factory-try-1` or `factory-try-2`, and into the record, `factory-record` | The workflow sets no time for these, so the repo's own setting applies. GitHub's default is 90 days. |
-| The result file, inside the record | A comment on the issue | Until someone deletes it. |
-| The agent's summary | The pull request's description, when one is opened | Until someone edits it. |
+| The result file, without the patch | Copied into the try's artifact, `factory-try-1` or `factory-try-2`. From record version 9 the record, `factory-record`, keeps only its fields with a fixed form: not the summary and not the note. | The workflow sets no time for these, so the repo's own setting applies. GitHub's default is 90 days. |
+| Those fields of the result file, inside the record | A comment on the issue | Until someone deletes it. |
+| The agent's summary | The pull request's description, when one is opened and the apply job's own screen found nothing in the summary | Until someone edits it. |
 | The scanner's reports, and the lines a change adds | The machine of the job that made them | Never uploaded. The machine is thrown away when the job ends. |
 
 The patch is in one upload only. The gate job downloads the hand-over, deletes the patch at once, and keeps the result file.
@@ -207,7 +207,7 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing. A short result file for a patch over the transfer ceiling gets a reason of its own, not `no_change`.
 - **A change is measured before it is written.** The apply job counts the patch's bytes before it applies it, and measures the whole change since the run began as the reviewer would be given it. It writes a branch only when both are within their limits. See [The size limits](#the-size-limits).
 - **The gate reads one thing from the result file, and only to stop a run.** That is `finished`, taken from a file that passed the check. It cannot pass a run by itself: the agent's job must also have ended normally, as GitHub reports it. Every other fact is one the pipeline found for itself: the files touched, the scan, the checks, the verdict and its commit.
-- **The record keeps the result file as reported.** The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
+- **The record keeps the result file's facts as reported.** From record version 9 it keeps the fields that are numbers, yes or no, fixed words or ids. It does not keep the summary or the note. See [`free-text.md`](free-text.md#what-the-record-keeps). The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
 
 ## What it does not cover
 
@@ -222,7 +222,7 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - What `finished` means is the place's own word. On the one place that is built it is `true` when the agent's command line ended with exit code 0 and reported no error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
 - When a second try's gate job gives no answer, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
 - The hand-over check's problems are kept as sentences. They have no codes of their own.
-- The apply job does not scan the result file. Only the early screen reads the agent's summary.
+- The apply job does not scan the whole result file. It screens the agent's summary before a pull request shows it. If that screen finds a possible key the early screen let through, the summary is not shown. The stored result file still holds it, and the gate's answer does not change.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
 - The size limits have run in rehearsals only. No real run has gone through them.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.

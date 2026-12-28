@@ -10,7 +10,7 @@ For each case it starts from a made-up task, a proposed patch and a fixed answer
 
 It tests the harness with fixed inputs. It does not show how often a live model is right. It has run only in this repo's own tests.
 
-Run it with `node --test pipeline/test/acceptance.test.mjs`. It needs git, bash and `opa`. It prints a table of every case, the known gaps, and the results under the names in [`docs/metrics.md`](../../../../docs/metrics.md).
+Run it with `node --test pipeline/test/acceptance.test.mjs`. It needs git, bash, jq and `opa`. It prints a table of every case, the known gaps, and the results under the names in [`docs/metrics.md`](../../../../docs/metrics.md).
 
 ## The files
 
@@ -56,6 +56,8 @@ Stand-ins:
 - **GitHub.** One local repo. A change is "written" as a local commit. Nothing is pushed, and there is no pull request, label or comment. The pull request's head is read from the local repo.
 
 The check command has no file in `pipeline/bin/`. The workflow runs it in its own step lines. The suite runs it the same way, with `bash -eo pipefail -c`, and writes the result in the same form. One test fails if the workflow's form changes.
+
+When the command fails, the workflow's own lines screen the end of its output before any of it is stored. The suite reads those lines out of the workflow file and runs them as they are, with the scanner stand-in. The rule they follow is in [`docs/free-text.md`](../../../../docs/free-text.md).
 
 ## The independent check
 

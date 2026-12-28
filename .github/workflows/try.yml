@@ -332,6 +332,20 @@ jobs:
           node "$FACTORY/pipeline/bin/scan.mjs" "$RUNNER_TEMP/gitleaks-report.json" "$RUNNER_TEMP/apply/scan.json" "$EARLY_SCREEN"
           rm --force "$RUNNER_TEMP/added-lines.txt"
 
+      # The agent's summary goes into the pull request's description, where anyone can read it.
+      # The early screen read it on the agent's machine. This job trusts none of that, so its own scanner
+      # reads the summary again here. The description shows the summary only when this screen found
+      # nothing in it. With a possible key, or with no result, one line says it is not shown, and why.
+      # The note this step writes stays outside the folder this job uploads. If the step fails there is
+      # no note, and the summary is not shown.
+      - name: Screen the agent's summary before it is shown
+        continue-on-error: true
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+        run: |
+          node "$FACTORY/pipeline/bin/screen-text.mjs" summary --scanner "$RUNNER_TEMP/gitleaks" \
+            --agent "$RUNNER_TEMP/change/agent.json" --out "$RUNNER_TEMP/summary.json"
+
       # An accepted hand-over from an agent run that did not finish is scanned above, and is never written.
       # Neither is a change over a size limit, or one this job could not measure whole. On a second try the
       # pull request from the first try is then left as it is: this is the only step that pushes or comments.
@@ -346,7 +360,7 @@ jobs:
           PR_SO_FAR: ${{ inputs.pr_number }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          words() { node "$FACTORY/pipeline/bin/words.mjs" "$1" --task "$RUNNER_TEMP/task/task.json" --agent "$RUNNER_TEMP/change/agent.json" --try "$TRY"; }
+          words() { node "$FACTORY/pipeline/bin/words.mjs" "$1" --task "$RUNNER_TEMP/task/task.json" --agent "$RUNNER_TEMP/change/agent.json" --try "$TRY" --summary "$RUNNER_TEMP/summary.json"; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           words commit-message > "$RUNNER_TEMP/commit-message.txt"
@@ -435,15 +449,70 @@ jobs:
           code=$?
           set -e
           finished="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
-          tail --lines=80 "$RUNNER_TEMP/checks.log"
           passed=false
           if [ "$code" -eq 0 ]; then passed=true; fi
-          tail --bytes=6000 "$RUNNER_TEMP/checks.log" > "$RUNNER_TEMP/checks-tail.txt"
-          jq --null-input --argjson passed "$passed" --argjson code "$code" --rawfile log "$RUNNER_TEMP/checks-tail.txt" \
+          # The command's output stays in a file on this machine. It is not printed here and it is not put in
+          # the result file: other people can read a log and a stored file. The result file holds facts only:
+          # passed or not, the exit code and two times.
+          jq --null-input --argjson passed "$passed" --argjson code "$code" \
             --arg started "$started" --arg finished "$finished" \
-            '{passed: $passed, exit_code: $code, started_at: $started, finished_at: $finished, log_tail: $log}' > "$RUNNER_TEMP/checks/checks.json"
+            '{passed: $passed, exit_code: $code, started_at: $started, finished_at: $finished}' > "$RUNNER_TEMP/checks/checks.json"
           echo "passed=$passed" >> "$GITHUB_OUTPUT"
           echo "The checks ${passed/true/passed}" | sed 's/false$/failed/'
+          echo "Exit code $code. The command printed $(wc --bytes < "$RUNNER_TEMP/checks.log") bytes. They are not shown here."
+
+      # The next two steps run only when the command failed. They keep the end of its output for the next
+      # try, so that an ordinary compile or test failure can be repaired. Code from the change has run on
+      # this machine by now. So this is a screen against a key that got into the output by accident. It is
+      # not proof against code that sets out to get past it. If either step fails, nothing of the output is
+      # kept, and the gate reads a failed check with nothing beside it as output that was not screened.
+      # The same scanner as the apply job uses, at the same version and checksum.
+      - name: Install the secret scanner
+        if: ${{ steps.run.outputs.passed == 'false' }}
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      # This job holds none of the factory's files, so the screen is these lines and not a program of the
+      # factory's. It takes the last 5,900 bytes of the output, without colour codes and other control
+      # characters, and gives that to the scanner, which starts in an empty folder with an empty
+      # environment and ignores allow comments. The text goes into the result file only when the scanner
+      # ended normally and its report is an empty list. A finding leaves it out as a possible key. Anything
+      # else is no result, and no result leaves it out too. Nothing of the output is printed.
+      - name: Screen the end of the output before it leaves this machine
+        if: ${{ steps.run.outputs.passed == 'false' }}
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/checks.log"
+          end="$RUNNER_TEMP/checks-end.txt"
+          report="$RUNNER_TEMP/checks-end-report.json"
+          test -f "$log"
+          tail --bytes=5900 "$log" | LC_ALL=C sed --regexp-extended 's#\x1b\[[0-9;?]*[ -/]*[@-~]##g' | LC_ALL=C tr --delete '\000-\010\013-\037\177' > "$end"
+          cut="$(( $(wc --bytes < "$log") - $(wc --bytes < "$end") ))"
+          state=left_out
+          reason=no_screen_result
+          empty="$(mktemp --directory)"
+          rm --force "$report"
+          if ( cd "$empty" && env --ignore-environment "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
+                 --report-format json --report-path "$report" < "$end" > /dev/null 2>&1 ); then
+            found="$(jq 'if type == "array" then length else empty end' < "$report" 2> /dev/null || true)"
+            if [ "$found" = "0" ]; then state=kept; elif [[ "$found" =~ ^[0-9]+$ ]]; then reason=possible_key; fi
+          fi
+          rm --force "$report"
+          text=""
+          if [ "$state" = "kept" ]; then
+            text="$(cat "$end")"
+            if [ -z "${text//[[:space:]]/}" ]; then state=none; fi
+          fi
+          rm --force "$end"
+          jq --arg state "$state" --arg reason "$reason" --arg text "$text" --argjson cut "$cut" \
+            '.diagnostic = (if $state == "kept" then {state: $state, text: $text, cut_bytes: $cut} elif $state == "none" then {state: $state} else {state: $state, reason: $reason} end)' \
+            < "$RUNNER_TEMP/checks/checks.json" > "$RUNNER_TEMP/checks-screened.json"
+          mv "$RUNNER_TEMP/checks-screened.json" "$RUNNER_TEMP/checks/checks.json"
+          echo "The end of the output: ${state/_/ }. Nothing of it is shown here."
 
       - name: Keep the result
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -507,6 +576,28 @@ jobs:
             node "$FACTORY/pipeline/bin/review.mjs" --commit "$commit" --out "$RUNNER_TEMP/review/review.json" \
               --task "$RUNNER_TEMP/task/task.json" --diff "$RUNNER_TEMP/change.diff" --model "$MODEL"
           fi
+
+      # The same scanner as the apply job uses, at the same version and checksum. If this step fails there
+      # is no scanner, and the next step leaves the reviewer's words out. The verdict is kept either way.
+      - name: Install the secret scanner
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      # The reviewer's summary and its list of problems are words a model wrote after reading the change.
+      # They go into a stored file, a comment on the pull request and the next try's prompt. So the scanner
+      # reads them here, before the file is stored. They stay in the file only when the scanner found
+      # nothing in them. With a possible key, or with no result, they are taken out and the file says why.
+      # This step is given no key. If it fails, the next step does not run and nothing is stored.
+      - name: Screen the reviewer's words before they leave this machine
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+        run: |
+          node "$FACTORY/pipeline/bin/screen-text.mjs" review --scanner "$RUNNER_TEMP/gitleaks" \
+            --result "$RUNNER_TEMP/review/review.json"
 
       - name: Keep the verdict
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

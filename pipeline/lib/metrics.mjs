@@ -55,18 +55,19 @@ const COST_PARTS = ["reviewer", "runner", "infrastructure", "repair"];
 const MANDATORY_REFERRAL = "higher_risk_tier";
 
 // Every piece of text the scorecard takes from an input has to fit one of these, so free text cannot get into it.
+// The run record's allowlist (lib/allowlist.mjs) uses the same shapes, so the reader and the record hold to one rule.
 const shaped = (pattern) => (value) => typeof value === "string" && pattern.test(value);
 const isRepo = shaped(/^[\w.-]{1,100}\/[\w.-]{1,100}$/);
 const isId = shaped(/^[\w.:-]{1,100}$/);
-const isCommit = shaped(/^[0-9a-f]{7,64}$/);
-const isVersion = shaped(/^[\w.+-]{1,40}$/);
+export const isCommit = shaped(/^[0-9a-f]{7,64}$/);
+export const isVersion = shaped(/^[\w.+-]{1,40}$/);
 const isTime = shaped(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
 // The words the scorecard copies from a record: a plain code, such as a stage or a reason, and a model id.
 // A word in any other form is shown as "other", so a sentence or a link cannot pass as one.
 const isCode = shaped(/^[a-z0-9_]{1,64}$/);
 const isModel = shaped(/^[\w.:@[\]-]{1,100}$/);
-const code = (value) => (isCode(value) ? value : "other");
-const modelId = (value) => (isModel(value) ? value : "other");
+export const code = (value) => (isCode(value) ? value : "other");
+export const modelId = (value) => (isModel(value) ? value : "other");
 const FIELD_FITS = { issue: Number.isInteger, run_id: Number.isInteger, run_attempt: Number.isInteger, try: Number.isInteger, commit: isCommit };
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -132,7 +133,9 @@ function dedupe(items, keyOf) {
 // A field is read where it is found, whatever version the record gives. Where an older record does not hold one,
 // the value is not known. It is never read as zero, and nothing is worked out in its place.
 // Version 8 adds the size of the change to each try and to the saved facts. The reader does not read it.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8];
+// Version 9 keeps less: the record's own allowlist (lib/allowlist.mjs) leaves out the task's title, the agent's
+// summary and note, and the reviewer's words. The reader took none of them. Every field it reads is still there.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -826,7 +829,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 to 8 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 9 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;
