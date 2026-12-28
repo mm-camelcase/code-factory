@@ -2,11 +2,16 @@
 // A fact that is not known is left out. The policy treats a missing fact as missing,
 // never as good news, so nothing here fills a gap with a default.
 
+import { agentFacts } from "./completion.mjs";
+
 // `changedFiles` is what this try changed. `changesFromBase` is the whole change since the commit
 // the run started from, with what happened to each file. On a second try the two differ.
-export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings }) {
+// `agentJob` and `completion` say how the agent step ended. Their block, `agent`, is the one fact
+// that is always written, even when empty: see agentFacts.
+export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings, agentJob, completion }) {
   const facts = {};
   if (Number.isInteger(tryNumber)) facts.tries = tryNumber;
+  facts.agent = agentFacts({ agentJob, completion });
   if (typeof headCommit === "string" && headCommit !== "") facts.head_commit = headCommit;
   if (Array.isArray(changedFiles)) facts.changed_files = changedFiles;
   if (Array.isArray(changesFromBase)) facts.changes_from_base = changesFromBase;

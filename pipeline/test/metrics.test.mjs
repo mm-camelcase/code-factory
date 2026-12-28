@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { HEADLINE, MEASURES, METRICS_VERSION, STATUSES, project, replayPlan, scorecard, scorecardMarkdown } from "../lib/metrics.mjs";
+import { buildRecord, RECORD_VERSION } from "../lib/record.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "fixtures", "metrics");
@@ -509,23 +510,26 @@ test("titles, summaries, account names, reasons and links stay out of the scorec
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3 or version 4 record is read as a version 2 record is, and a later version is not read", () => {
-  // Version 3 adds one gate fact and one settings list. The reader takes neither.
+test("a version 3, 4, 5 or 6 record is read as a version 2 record is, and a later version is not read", () => {
+  // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence.
+  // Version 5 adds how the agent step and the run ended. Version 6 adds the kinds of protected path. The reader takes none of them.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
   assert.equal(read(asVersion(4)), read(PUBLIC));
-  assert.notEqual(read(asVersion(5)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(5), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(5)), read(PUBLIC));
+  assert.equal(read(asVersion(6)), read(PUBLIC));
+  assert.notEqual(read(asVersion(7)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(7), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
-test("what version 4 adds to a record changes nothing the reader takes from it", () => {
-  // Version 4 adds the kinds of protected path to each gate answer, a protected list to the saved
+test("what version 6 adds to a record changes nothing the reader takes from it", () => {
+  // Version 6 adds the kinds of protected path to each gate answer, a protected list to the saved
   // settings, and the file a new file was copied from. The scorecard is the same with and without them.
   const withKinds = PUBLIC.map((record) => ({
     ...record,
-    record_version: 4,
+    record_version: 6,
     outcome: record.outcome && { ...record.outcome, protections: ["repo_list"] },
     tries: record.tries.map((entry) => ({ ...entry, gate: entry.gate && { ...entry.gate, decision: { ...entry.gate.decision, protections: ["repo_list"] } } })),
   }));
@@ -533,6 +537,44 @@ test("what version 4 adds to a record changes nothing the reader takes from it",
   assert.equal(read(withKinds), read(PUBLIC));
   const kept = project(withKinds[0]);
   assert.deepEqual(Object.keys(kept.tries[0].decision), ["result", "reason", "tier", "policy_version"]);
+});
+
+test("a version 6 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
+  const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.5.0" });
+  const head = "c1".repeat(20);
+  const done = { job: "success", hand_over_accepted: true, finished: true, complete: true };
+  // Try 1 was written and sent back. Try 2 was interrupted, so the run's outcome is try 2's answer.
+  const record = buildRecord({
+    run: { id: 2001, attempt: 1, url: "https://example.test/run/2001" },
+    repo: SERVICE,
+    startedBy: "owner",
+    factoryCommit: "f00",
+    task: { number: 60, title: "A made-up task", url: "https://example.test/60" },
+    tries: [
+      { try: 1, agent: { mode: "model" }, apply: { files: ["src/a"], head_commit: head, pull_request: 12, completion: done }, checks: { passed: false }, gate: { facts: { tries: 1, agent: { job: "success", hand_over_accepted: true, finished: true } }, decision: answer("try_again", "checks_failed") } },
+      { try: 2, agent: { mode: "model", finished: false }, apply: { files: [], completion: { ...done, finished: false, complete: false } }, gate: { facts: { tries: 2, agent: { job: "success", hand_over_accepted: true, finished: false } }, decision: answer("needs_person", "agent_run_interrupted") } },
+    ],
+  });
+  assert.equal(record.record_version, RECORD_VERSION);
+  assert.equal(record.record_version, 6);
+  const card = scorecard({ records: [record], observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.deepEqual([card.inputs.records.read, card.inputs.records.skipped, card.inputs.records.unique], [1, 0, 1]);
+  const kept = project(record);
+  assert.deepEqual(kept.tries.map((entry) => [entry.decision.result, entry.decision.reason]), [["try_again", "checks_failed"], ["needs_person", "agent_run_interrupted"]]);
+  assert.deepEqual(kept.tries.map((entry) => entry.head), [head, null]);
+  // What version 5 added to the record is not carried into what the reader keeps.
+  for (const field of ["terminal", "last_decision", "last_published_commit", "outcome"]) assert.equal(field in kept, false, field);
+  assert.equal(replayPlan([record], "0.5.0").length, 2);
+});
+
+test("the check command's result still comes from checks.passed, whatever a version 4 record's evidence says", () => {
+  // Evidence is for the comment and the record. A pass written only there is not counted as a passing check.
+  const evidence = (outcome) => ({ decided_at: "2026-12-27T12:04:48Z", checks: [{ name: "factory_check_command", source: "factory_checks_job", tested_commit: null, started_at: null, finished_at: null, outcome }], repo_ci: "not_read" });
+  const withTry = (change) => PUBLIC.map((record) => ({ ...record, record_version: 4, tries: record.tries.map((entry) => ({ ...entry, ...change })) }));
+  const counted = (records) => scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }).scopes[0].counts.configured_checks;
+  assert.deepEqual(counted(withTry({ check_evidence: evidence("failed") })), counted(PUBLIC));
+  assert.deepEqual(counted(withTry({ checks: null, check_evidence: evidence("passed") })), { passed: 0, failed: 0, not_run: 2 });
+  assert.equal(project(withTry({ checks: null, check_evidence: evidence("passed") })[0]).tries[0].checks, null);
 });
 
 test("a record or observation that does not fit is counted and not read", () => {

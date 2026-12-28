@@ -18,11 +18,13 @@ const tries = [1, 2].map((number) => {
   const scan = step("apply", "scan.json");
   const decision = step("gate", "decision.json");
   const handOver = step("apply", "hand-over.json");
+  const completion = step("apply", "completion.json");
   return {
     try: number,
     agent: step("change", "agent.json"),
-    apply: files || scan || written || handOver ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, ...written } : null,
+    apply: files || scan || written || handOver || completion ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, completion, ...written } : null,
     checks: step("checks", "checks.json"),
+    check_evidence: step("gate", "check-evidence.json"),
     review: step("review", "review.json"),
     gate: decision ? { facts: step("gate", "facts.json"), decision } : null,
   };
@@ -42,4 +44,4 @@ const record = buildRecord({
 });
 writeJson(join(given.out, "record.json"), record);
 writeText(join(given.out, "comment.md"), closingComment({ record }));
-console.log(record.outcome ? `Recorded: ${record.outcome.result} (${record.outcome.reason}).` : "Recorded: the run reached no answer.");
+console.log(record.outcome ? `Recorded: ${record.outcome.result} (${record.outcome.reason}).` : `Recorded: the run reached no answer (${record.terminal.reason}).`);

@@ -51,8 +51,10 @@ You need [OPA](https://www.openpolicyagent.org/docs#running-opa) 1.20 or later a
 To ask the gate a question, give it facts:
 
 ```bash
-echo '{"tries": 1, "head_commit": "a1b2c3d", "changed_files": ["src/app.py"], "scan": {"key_found": false}, "checks": {"passed": true}, "review": {"verdict": "approve", "commit": "a1b2c3d"}, "settings": {"tiers": {"low": ["src/**"]}}}' | opa eval -d policy/ -I --format pretty data.factory.gate.decision
+echo '{"tries": 1, "agent": {"job": "success", "hand_over_accepted": true, "finished": true}, "head_commit": "a1b2c3d", "changed_files": ["src/app.py"], "scan": {"key_found": false}, "checks": {"passed": true}, "review": {"verdict": "approve", "commit": "a1b2c3d"}, "settings": {"tiers": {"low": ["src/**"]}}}' | opa eval -d policy/ -I --format pretty data.factory.gate.decision
 ```
+
+The answer is "would merge". Change `"finished": true` to `false` and it is "needs a person", with the reason `agent_run_interrupted`.
 
 The whole pipeline runs in GitHub Actions, in a repo that has it installed. See [Install it in a repo](#install-it-in-a-repo).
 
@@ -62,7 +64,8 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 - **The agent cannot write to the repo.** Its token is read-only. It proposes a change. A separate small job, with no model in it, scans that change and then writes it.
 - **The agent gets file tools only.** It cannot run commands, and it has no tool that reaches the network.
 - **A key in the change ends the run.** Nothing is written, and the run is not retried.
-- **Code the agent wrote runs without keys.** The repo's checks run in their own job, with a read-only token.
+- **Work from an agent run that did not finish is never written.** It goes to a person, and the run is not retried.
+- **Code the agent wrote runs without keys.** The factory runs the repo's check command in a job of its own, with a read-only token.
 - **The author never marks its own work.** A model from a different vendor reviews the change. It advises. It does not decide.
 - **Code decides, not a model.** The gate reads facts about the run and gives one of four answers.
 - **Two tries, then a person.** The gate can send a run back to the agent once.
@@ -74,7 +77,9 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 | Situation | Answer |
 | --- | --- |
 | A key is found in the change | refused |
-| The run proposes no change | needs a person |
+| The agent run did not finish, or there is no proof that it did | needs a person |
+| The agent's hand-over fails its check | needs a person |
+| The run finishes and proposes no change | needs a person |
 | Low risk, checks pass, the reviewer approves this exact commit, first or second try | would merge |
 | Low risk, first try, checks fail or the reviewer objects | try again |
 | The same on the second try | needs a person |
@@ -84,6 +89,10 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 | A fact is missing, or nothing matches | needs a person |
 
 The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`](policy/tier.rego), written in Rego for Open Policy Agent. Every row above has a test, and the tests reach every line of the policy.
+
+In this table "checks" means the factory check command: the one command in the target repo's settings file, which the factory runs in a job of its own. It is not the target repo's own CI. The gate does not read that CI, and no answer says anything about it.
+
+The gate's comment calls the result "Factory check command" and shows the commit its job checked out. Next to it is the pull request's head when the gate decided. A commit that cannot be established is shown as "unknown". The answer is a snapshot, with a date and a time on it. The comment links to the pull request's checks page, where the repo's own CI has to be read. The record keeps the same things for each try, under `check_evidence`.
 
 "Would merge" is all the gate will say at first. In practice mode it labels the pull request and a person merges by hand. Automatic merge is not built.
 
@@ -99,10 +108,10 @@ This repo went public on 26 December 2026. Since then a rule on `main` sends eve
 | 1. Task | practice mode | A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. |
 | 2. Agent run | practice mode | Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. |
 | 3. Scan and apply | practice mode | Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. |
-| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. |
+| 4. Checks | practice mode | Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. |
 | 5. Review | practice mode | The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. |
-| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. |
-| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. |
+| 6. Policy gate | practice mode | Has answered four real runs, two of them public. "Would merge" twice, when the checks passed and the reviewer approved. "Needs a person" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. |
+| The record | practice mode | Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. Only rehearsals have written one. |
 <!-- status:end -->
 
 The table is written from `factory/stages.json` by the build. A step cannot show a status other than "not done" unless the files that build it exist.
@@ -143,9 +152,9 @@ The owner merged the second run's change by hand. The first run's pull request w
 
 ## Rehearsals
 
-The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears. It is not a run.
+The pipeline can run with fixture files in place of the two models. Everything else is real: the owner check, the scan, the repo's own build and tests, the gate, the labels and the record. A rehearsal is marked as one wherever it appears, with one exception that is listed under [Limits](#limits). It is not a run.
 
-Ten cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, and three on 27 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer.
+Eleven cases have been rehearsed in a private practice repo: six on 25 December 2026, one a day later, after policy 0.3.0, three on 27 December and one on 28 December. On that day eight went through the scan before the upload. Then all ten ran under policy 0.4.0, in a repo that listed `src/test/**` under `tiers.add_only`. Each gave the expected answer. On 28 December eight of the first ten ran again, with the factory check command named and the commit it tested shown in each comment and record. Each gave the same answer as before. Then nine ran under policy 0.5.0: those eight, and one whose agent job stopped before it handed anything over. Each gave the expected answer.
 
 | Fixture | The gate answered |
 | --- | --- |
@@ -159,8 +168,13 @@ Ten cases have been rehearsed in a private practice repo: six on 25 December 202
 | A binary file in the change | needs a person, and nothing was written |
 | A new test file, on a path where only a new file is low risk | would merge |
 | An edit to a test file that was already there, on that path | needs a person |
+| An agent job that stops before it hands anything over | needs a person, and nothing was written |
 
 In the rehearsals of 27 December the upload for the made-up key held one short result file and no patch. The made-up key was in none of the stored files and none of the logs. In the edit case the checks passed and the fixture review approved, so the edit alone sent it to a person. In the second-try case the second try edited the file the first try had added. It still counted as new, because a try is judged on the whole change since the run began.
+
+In the rehearsals of 28 December the commit the check command noted was the commit the apply job had pushed, in every case with a pull request. The failing check read "failed, for commit", with that commit. The four cases with no pull request read "not run" and carried no link.
+
+In the case with the stopped agent job nothing was handed over, and no branch and no pull request were written. The gate's reason was `agent_run_interrupted`. In the binary case the agent job also ended as failed. Its answer stayed "needs a person" for the missing scan result, because that rule comes first. Every other case's comment had the row "Agent run: finished".
 
 The label trigger was tried once too, in a repo that holds no keys. The run started, stopped at the agent step because there was no key, and the gate sent it to a person.
 
@@ -229,7 +243,7 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
    With this, a new test under `src/test/` is still low risk. The five protected entries are the architecture tests, the settings that say which tests are found, a list of exceptions to the architecture rules, and two build files. A change that adds, edits, deletes, renames or copies one of them goes to a person, even when the checks pass and the reviewer approves. So does a change to its file mode. Such a change gets no second try. On a second try the list is checked against the whole change since the run began.
 
-   The list adds to the paths the factory protects in every repo: the `.github/` and `policy/` folders, the files that steer the agent and this settings file. It cannot take one of those away, and neither `low` nor `add_only` overrides it. A pattern names a path from the top of the repo, in the same letters and capitals: `pom.xml` is the build file at the top only, and `**/pom.xml` is every one below it. The two build files are on no low-risk path here, so they already go to a person. Listing them keeps that true if `low` grows. The list needs a pinned commit with policy 0.5.0 or later. A commit with policy 0.4.0 refuses a settings file that holds the list, and an older one ignores the list.
+   The list adds to the paths the factory protects in every repo: the `.github/` and `policy/` folders, the files that steer the agent and this settings file. It cannot take one of those away, and neither `low` nor `add_only` overrides it. A pattern names a path from the top of the repo, in the same letters and capitals: `pom.xml` is the build file at the top only, and `**/pom.xml` is every one below it. The two build files are on no low-risk path here, so they already go to a person. Listing them keeps that true if `low` grows. The list needs a pinned commit with policy 0.6.0 or later. A commit with policy 0.4.0 or 0.5.0 refuses a settings file that holds the list, and an older one ignores the list.
 
    To propose a change to a protected file, ask for it like any other change. A run opens its pull request as usual. The gate labels it "needs a person", and the owner reads it and decides. To change the list itself, the owner edits `.code-factory.json` on the default branch. The factory reads the settings from there and never from the change it is judging, so a change cannot remove its own protection.
 
@@ -263,7 +277,11 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
 It also needs one repo setting: allow GitHub Actions to create pull requests.
 
+**The repo's own pull request workflows wait for an approval.** The pipeline opens its pull request with the workflow's own token, `GITHUB_TOKEN`. GitHub documents what follows. An event from that token starts no workflow run, with some exceptions. A pull request that a workflow opens or updates with it is one of them: its `pull_request` workflow runs are created "in an approval-required state". The pull request shows a banner in the merge box, and a user with write access can start the runs by selecting "Approve workflows to run". The factory keeps to that token. It does not approve the runs, and it does not read their result. The gate answers for the factory check command only, so read the repo's own CI on the pull request's checks page before you merge.
+
 A rule change in the factory never changes a target repo by itself. The target moves to a new commit when its owner changes the pin.
+
+Optional: a repo can also tell contributors where a change belongs. [`docs/architecture-section.md`](docs/architecture-section.md) has a short section to copy into the repo's own guide, with two filled-in examples. The factory does not read it, run it or enforce it, and a repo works the same without it.
 
 ## How it fits together
 
@@ -286,7 +304,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the guide to the metrics reader, an architecture section a repo can copy, and where each design choice came from |
 
 </details>
 
@@ -297,7 +315,12 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A run's facts in `factory/runs.json` are copied by hand from its public record. The build checks that the policy gives the recorded answer. It does not fetch the record.
 - The owner check has only been seen to let the owner's account in. Seeing it refuse someone else needs a second account. It reads the account, not who was at the keyboard.
 - The agent runs in one place only, a GitHub-hosted machine. It is designed so the agent can run in other places. No other place is built.
-- A hand-over that fails its check has no gate reason of its own. It is not applied, and the gate answers "needs a person" with the reason "no change".
+- The rules for an agent run that did not finish, and for a hand-over that fails its check, are new in policy 0.5.0. One rehearsal has reached the first: its agent job stopped before it handed anything over. No rehearsal has had a hand-over that fails its check, an accepted hand-over that says the run did not finish, or a second try that stopped. Those have run only in tests on one machine, which take the workflow's own step lines and run them with stand-ins for the scanner and for GitHub. No real run has reached any of these rules.
+- A rehearsal whose agent job stops before the hand-over is not marked as a rehearsal in its record or its closing comment. The mark is read from the result file, and such a run leaves none. One rehearsal showed this.
+- A run counts as finished when the agent's job ended normally and its result file says so. On the one place that is built, the result file says so when the agent's command line ended without an error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
+- Facts with no `agent` block are read as written before policy 0.5.0. They get the older rules' answers, so the public runs replay as recorded. From 0.5.0 the pipeline writes the block on every run.
+- A finished run whose change does not apply still gets the reason "no change". Nothing is written, but the reason is not exact.
+- When a second try ends with no answer from the gate, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
 - Both scans for keys use the scanner's built-in rules. A repo's own scanner settings and allow comments are ignored, so a false alarm ends the run.
 - The scan before the upload runs on the agent's machine, so it is not proof against the agent. It has run in rehearsals only, and so has the second scan in its new form, started outside the repo folder. No real run has gone through either. No rehearsal had the scanner fail to install, or a change that carries scanner settings.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
@@ -317,6 +340,10 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - Automatic merge is not built. The gate only labels.
 - Installing does not set a branch protection rule. The public repo has one, set by hand: a change needs a pull request and a passing CI check.
 - A pull request the pipeline opens did not get the target repo's own CI by itself. On both public runs GitHub held it, to be started by someone with write access.
+- The gate does not read the target repo's own CI. Its answer covers the factory check command, at the time on the comment. A "would merge" label says nothing about that CI.
+- The comment shows the commit the check command tested, and no rule reads it. The policy compares the reviewer's commit with the pull request's head, as before.
+- The checks job notes its commit before the check command runs. The pass or fail result and the two times are written after the command, by the same job on the same machine.
+- Naming the factory check command, showing the commit it tested and keeping `check_evidence` in the record are new. They have run in rehearsals only: eight cases on 28 December 2026. No real run has gone through them.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
@@ -339,6 +366,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 
 - [`docs/provenance.md`](docs/provenance.md): every design choice, listed with its public source. "Code factory" is a common name for this kind of system.
 - [`docs/hand-over.md`](docs/hand-over.md): the contract between the agent step and everything after it.
+- [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
 - [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 

@@ -204,7 +204,7 @@ test("the protected list reaches the gate as it was read, and is not made up", (
   const settings = { ...guarded, checks: { run: "make" } };
   const copy = { ...newFile("scripts/quick-tests.sh"), copy_of: "scripts/run-tests.sh" };
   const known = gateFacts({ tryNumber: 1, changedFiles: ["scripts/quick-tests.sh"], changesFromBase: [copy], settings });
-  assert.deepEqual(known, { tries: 1, changed_files: ["scripts/quick-tests.sh"], changes_from_base: [copy], settings: guarded });
+  assert.deepEqual(known, { tries: 1, agent: {}, changed_files: ["scripts/quick-tests.sh"], changes_from_base: [copy], settings: guarded });
   assert.deepEqual(gateFacts({ tryNumber: 1, changedFiles: ["src/a"], settings: noList }).settings, noList);
   // A list of an odd form is passed on too. The policy reads it as a reason to call nothing low risk.
   const odd = gateFacts({ tryNumber: 1, settings: { tiers: { low: ["src/**"], protected: "pom.xml" } } });
@@ -215,7 +215,7 @@ test("the protected list reaches the gate as it was read, and is not made up", (
 // --- the answer and the record ---
 
 const opaPrinted = (value) => ({ result: [{ expressions: [{ value }] }] });
-const answer = { result: "needs_person", reason: "higher_risk_tier", tier: "high", policy_version: "0.5.0" };
+const answer = { result: "needs_person", reason: "higher_risk_tier", tier: "high", policy_version: "0.6.0" };
 
 test("the answer keeps the kinds of protection, and only short plain words", () => {
   assert.deepEqual(readDecision(opaPrinted({ ...answer, protections: ["policy", "repo_list"] })).protections, ["policy", "repo_list"]);
@@ -225,7 +225,7 @@ test("the answer keeps the kinds of protection, and only short plain words", () 
   assert.deepEqual(readDecision(opaPrinted({ ...answer, protections: odd })).protections, ["repo_list"]);
 });
 
-test("the record keeps the kinds of protection with every answer, and is version 4", () => {
+test("the record keeps the kinds of protection with every answer, and is version 6", () => {
   const decision = { ...answer, protections: ["repo_list"] };
   const facts = { tries: 1, changed_files: ["pom.xml"], changes_from_base: [{ ...newFile("pom.xml"), status: "M", old_mode: "100644" }], settings: guarded };
   const record = buildRecord({
@@ -236,7 +236,7 @@ test("the record keeps the kinds of protection with every answer, and is version
     task: { number: 7, title: "Change the build", url: "https://example.test/7" },
     tries: [{ try: 1, gate: { facts, decision } }],
   });
-  assert.equal(record.record_version, 4);
+  assert.equal(record.record_version, 6);
   assert.deepEqual(record.tries[0].gate.decision.protections, ["repo_list"]);
   assert.deepEqual(record.outcome.protections, ["repo_list"]);
   assert.deepEqual(record.tries[0].gate.facts.settings, guarded);
@@ -296,7 +296,8 @@ function settingsAtTheStart({ dir, base }) {
 
 // Lists the staged change as the apply job does, then asks the policy as the gate job does.
 // Unless a test says otherwise, everything else about the run is clear: no key, checks passed,
-// and the reviewer approved this commit. So a "needs a person" below comes from the paths alone.
+// the reviewer approved this commit, and the agent run finished with an accepted hand-over.
+// So a "needs a person" below comes from the paths alone.
 function judge({ root, dir, base, start = base, settings, tryNumber = 1, name = "steps", scan = { key_found: false }, checks = { passed: true, log_tail: "" } }) {
   const steps = join(root, name);
   const listing = [changeBin, "--out", join(steps, "apply")];
@@ -304,9 +305,10 @@ function judge({ root, dir, base, start = base, settings, tryNumber = 1, name = 
   execFileSync(process.execPath, listing, { cwd: dir, env: gitEnv, stdio: ["ignore", "pipe", "pipe"] });
   writeJson(join(steps, "task", "settings.json"), settings ?? settingsAtTheStart({ dir, base }));
   writeJson(join(steps, "apply", "scan.json"), scan);
+  writeJson(join(steps, "apply", "completion.json"), { job: "success", hand_over_accepted: true, finished: true, complete: true });
   writeJson(join(steps, "checks", "checks.json"), checks);
   writeJson(join(steps, "review", "review.json"), { verdict: "approve", commit, summary: "Fine.", problems: [] });
-  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", steps, "--policy", policy, "--head", commit, "--out", join(steps, "gate")], {
+  execFileSync(process.execPath, [gateBin, "--try", String(tryNumber), "--in", steps, "--policy", policy, "--head", commit, "--agent-job", "success", "--out", join(steps, "gate")], {
     env: { ...gitEnv, OPA: opa },
     stdio: ["ignore", "pipe", "pipe"],
   });

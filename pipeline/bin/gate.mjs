@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // Gathers the facts, asks the policy, and writes down the answer.
-// Usage: gate.mjs --try <n> --in <dir> --policy <dir> --head <sha or empty> --out <dir>
+// Usage: gate.mjs --try <n> --in <dir> --policy <dir> --head <sha or empty> --agent-job <result> --out <dir>
+//          [--pr <number or empty>] [--checks-job <result or empty>] [--tested-commit <sha or empty>]
 // <in> holds what earlier steps left: task/settings.json, change/agent.json,
-// apply/changed-files.json, apply/scan.json, checks/checks.json, review/review.json. Any may be missing.
+// apply/changed-files.json, apply/completion.json, apply/scan.json, checks/checks.json, review/review.json. Any may be missing.
+// --agent-job is how GitHub says the agent's job ended: success, failure, cancelled or skipped.
+// Without it, or without the apply job's completion file, the gate has no proof that the run finished.
+// --checks-job is what GitHub says about the checks job. --tested-commit is the commit that job noted
+// when it had checked out, before the check command ran. Neither is a fact the policy reads.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { checkEvidence } from "../lib/checks.mjs";
 import { feedbackFor, LABELS, readDecision } from "../lib/decision.mjs";
 import { gateFacts } from "../lib/facts.mjs";
 import { gateComment } from "../lib/render.mjs";
@@ -18,6 +24,7 @@ const agent = from("change", "agent.json");
 const applied = from("apply", "changed-files.json");
 const checks = from("checks", "checks.json");
 const review = from("review", "review.json");
+const completion = from("apply", "completion.json");
 const facts = gateFacts({
   tryNumber,
   headCommit: given.head,
@@ -27,8 +34,24 @@ const facts = gateFacts({
   checks,
   review,
   settings: from("task", "settings.json"),
+  agentJob: given["agent-job"],
+  completion,
 });
 writeJson(join(given.out, "facts.json"), facts);
+
+// What the comment and the record say about the check command. Written before the policy is asked,
+// so it is kept even when the policy gives no answer. The time is this job's clock, in UTC.
+const evidence = checkEvidence({
+  checks,
+  jobResult: given["checks-job"],
+  testedCommit: given["tested-commit"],
+  headCommit: given.head,
+  pullRequest: given.pr,
+  serverUrl: process.env.GITHUB_SERVER_URL,
+  repo: process.env.GITHUB_REPOSITORY,
+  decidedAt: new Date().toISOString(),
+});
+writeJson(join(given.out, "check-evidence.json"), evidence);
 
 let decision;
 try {
@@ -42,7 +65,7 @@ try {
   fail(`The policy gate gave no answer: ${error.message}`);
 }
 writeJson(join(given.out, "decision.json"), decision);
-writeText(join(given.out, "comment.md"), gateComment({ tryNumber, decision, facts, checks, review, agent }));
+writeText(join(given.out, "comment.md"), gateComment({ tryNumber, decision, facts, evidence, review, agent, completion }));
 const feedback = feedbackFor({ decision, checks, review });
 if (feedback) writeJson(join(given.out, "feedback.json"), feedback);
 

@@ -1,6 +1,8 @@
 // The words the pipeline writes on GitHub: the pull request, the gate's comment
 // and the closing comment on the issue. Plain statements of what happened.
 
+import { FACTORY_CHECK_LABEL, factoryCheck, readCheckEvidence } from "./checks.mjs";
+import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
 import { clip, fence, oneLine, plain, shortCommit } from "./text.mjs";
 
@@ -40,14 +42,19 @@ export function prBody({ task, agent, runUrl }) {
   return `${lines.join("\n")}\n`;
 }
 
-export function gateComment({ tryNumber, decision, facts, checks, review, agent }) {
+// `evidence` is what lib/checks.mjs built when the gate decided: the factory check command's result,
+// the commit it tested, the pull request's head at that moment and the time. The comment says no more than that.
+// `completion` is the apply job's note on how the agent step ended.
+export function gateComment({ tryNumber, decision, facts, evidence, review, agent, completion }) {
+  const known = readCheckEvidence(evidence);
   const rows = [
+    ["Agent run", agentLine(facts.agent)],
     ["Changed files", facts.changed_files ? String(facts.changed_files.length) : "not known"],
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
-    ["The repo's own checks", checks ? (checks.passed ? "passed" : "failed") : "not run"],
+    [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
     ["Reviewer", reviewLine(review)],
-    ["Head commit", facts.head_commit ? `\`${shortCommit(facts.head_commit)}\`` : "none"],
+    [HEAD_LABEL, headLine(known)],
   ];
   const lines = [
     `### Policy gate: ${ANSWER_WORDS[decision.result]}`,
@@ -58,9 +65,12 @@ export function gateComment({ tryNumber, decision, facts, checks, review, agent 
     "| --- | --- |",
     ...rows.map(([name, value]) => `| ${name} | ${value} |`),
     "",
+    evidenceNotes(known).join("\n\n"),
+    "",
     PRACTICE,
   ];
   if (agent?.mode === "rehearsal") lines.push("", "This is a rehearsal. No model was called, and this is not a real run.");
+  if (AGENT_STOPS[decision.reason]) lines.push("", agentStopNote({ decision, facts, completion }));
   if (review?.summary) {
     const problems = (review.problems ?? []).map((problem) => `- ${problem.file}: ${problem.note}`).join("\n");
     lines.push("", "<details><summary>The reviewer's notes. They advise. They do not decide.</summary>", "", fence([review.summary, problems].filter(Boolean).join("\n\n")), "", "</details>");
@@ -70,14 +80,17 @@ export function gateComment({ tryNumber, decision, facts, checks, review, agent 
 
 export function closingComment({ record }) {
   const outcome = record.outcome;
+  // The evidence belongs to the try that gave the last answer. A try without any reads as unknown.
+  const known = outcome ? readCheckEvidence([...record.tries].reverse().find((entry) => entry.gate?.decision)?.check_evidence) : null;
   const lines = [
     outcome ? `### code-factory: ${ANSWER_WORDS[outcome.result]}` : "### code-factory: the run did not reach an answer",
     "",
     outcome
       ? `Reason: ${plain(outcome.reason)}. Policy ${outcome.policy_version}. Tries used: ${record.tries.length}.`
-      : "The policy gate gave no answer. A person needs to look.",
-    record.pull_request ? `Pull request: #${record.pull_request}` : "No pull request was opened.",
+      : noAnswerLine(record),
+    ...endingLines(record),
     `Run: ${record.run.url}`,
+    ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known).join("\n\n")] : []),
     "",
     record.rehearsal ? "This was a rehearsal. No model was called, and this is not a real run." : PRACTICE,
     "",
@@ -92,10 +105,128 @@ export function closingComment({ record }) {
   return `${lines.join("\n")}\n`;
 }
 
+// The two reasons that mean the agent step stopped the try, and what each says.
+const AGENT_STOPS = {
+  agent_run_interrupted: "The agent run did not finish, or there is no proof that it did.",
+  hand_over_not_accepted: "The agent's hand-over did not pass its check, or no check is on record.",
+};
+
+// What a person is told when the agent step stopped a try: what was written, and where the pull request stands.
+// It says that nothing was written only when the apply job's own note says so.
+function agentStopNote({ decision, facts, completion }) {
+  const written = completion?.complete === false ? "Nothing from this try was written." : "The apply job left no note, so whether this try wrote anything is not known.";
+  const stands = facts.head_commit ? `The pull request still ends at commit \`${shortCommit(facts.head_commit)}\`.` : "There is no pull request.";
+  return `${AGENT_STOPS[decision.reason]} ${written} ${stands} This is never sent back to the agent.`;
+}
+
+function agentLine(agent) {
+  if (!agent || typeof agent !== "object") return "not recorded";
+  if (agent.job !== "success") return JOB_RESULTS.includes(agent.job) ? `its job did not end normally (${agent.job})` : "how its job ended is not known";
+  if (agent.hand_over_accepted !== true) return agent.hand_over_accepted === false ? "hand-over not accepted" : "no hand-over check on record";
+  if (agent.finished !== true) return agent.finished === false ? "did not finish" : "not known to have finished";
+  return "finished";
+}
+
+const STAGE_WORDS = {
+  agent: "the agent run",
+  apply: "scan and apply",
+  checks: "the repo's own checks",
+  review: "the review",
+  gate: "the policy gate",
+  not_known: "a step that is not known",
+};
+
+const NEXT_WORDS = {
+  merge_by_hand: "a person reads the pull request and merges it by hand.",
+  decide_on_pull_request: "a person reads the pull request as it stands and decides what happens to it.",
+  start_again_or_take_over: "no pull request is on record. A person reads the reason, then starts a new run or does the task by hand.",
+  none: "nothing. A refusal ends the run.",
+};
+
+// A run whose last try left no answer. A first try's "try again" is named as what it is: not the final answer.
+function noAnswerLine(record) {
+  const last = record.last_decision;
+  if (record.terminal?.reason !== "second_try_left_no_answer" || !last) return "The policy gate gave no answer. A person needs to look.";
+  return `The second try left no answer from the policy gate. A person needs to look. The gate's last answer was "${ANSWER_WORDS[last.result]}" (${plain(last.reason)}), on try ${last.try}. That is not the final answer.`;
+}
+
+// Where the run ended, where the pull request stands, and what a person does next.
+function endingLines(record) {
+  const { terminal } = record;
+  const lines = [];
+  if (terminal) {
+    const why = record.outcome ? "" : ` (${plain(terminal.reason)})`; // with an outcome, the reason is already in the line above
+    lines.push(`Ended at: ${STAGE_WORDS[terminal.stage] ?? STAGE_WORDS.not_known}, on try ${terminal.try}${why}.`);
+  }
+  if (record.pull_request) {
+    const head = record.last_published_commit ? ` Its last published commit on record is \`${shortCommit(record.last_published_commit)}\`.` : "";
+    lines.push(`Pull request: #${record.pull_request}.${head}${secondTryNote(record)}`);
+  } else {
+    lines.push("No pull request was opened.");
+  }
+  if (terminal && NEXT_WORDS[terminal.next]) lines.push(`Next: ${NEXT_WORDS[terminal.next]}`);
+  return lines;
+}
+
+// What a second try added to the pull request. "Nothing" is said only on evidence of one of the three
+// things that keep the write step from running: work that is not complete, a key, or no change at all.
+function secondTryNote(record) {
+  if (record.terminal?.try !== 2) return "";
+  const apply = record.tries.find((entry) => entry.try === 2)?.apply;
+  if (apply?.head_commit) return "";
+  const kept = apply && (apply.completion?.complete === false || apply.scan?.key_found === true || record.outcome?.reason === "no_change");
+  return kept ? " The second try wrote nothing to it." : " Whether the second try wrote to it is not on record.";
+}
+
 function author(agent) {
   if (agent?.mode === "rehearsal") return "Rehearsal: no model was called. The change is a fixture.";
   const models = agent?.models?.length ? agent.models.join(", ") : "model not recorded";
   return `Written by a coding agent (${models}).`;
+}
+
+// --- the factory check command, the commit it tested, and what the answer does not cover ---
+
+const HEAD_LABEL = "Pull request head when the gate decided";
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const CHECK_WORDS = { passed: "passed", failed: "failed", not_run: "not run", no_result: "no result", unknown: "unknown" };
+
+// Only a result that was observed is given a commit. A commit that cannot be established is shown as unknown.
+function checkLine(check) {
+  const words = CHECK_WORDS[check.outcome] ?? CHECK_WORDS.unknown;
+  if (!["passed", "failed"].includes(check.outcome)) return words;
+  return check.tested_commit ? `${words}, for commit \`${shortCommit(check.tested_commit)}\`` : `${words}, tested commit unknown`;
+}
+
+function headLine(known) {
+  if (known.pull_request.head_commit) return `\`${shortCommit(known.pull_request.head_commit)}\``;
+  return known.pull_request.opened === false ? "none, no pull request was opened" : "unknown";
+}
+
+// The sentences under the facts. They say when the answer was taken, whether the check command tested the
+// pull request's head, and that the repo's own CI is a separate thing the factory did not read.
+// The same words follow a pass and a failure: nothing about that CI is worked out from the command's result.
+function evidenceNotes(known) {
+  const check = factoryCheck(known);
+  const { opened, head_commit: head, checks_page: page } = known.pull_request;
+  const taken = known.decided_at ? `This answer is a snapshot, taken on ${utcWords(known.decided_at)}.` : "This answer is a snapshot. The time it was taken was not recorded.";
+  const notes = [opened === false ? taken : `${taken} It does not cover a later push.`];
+  if (["passed", "failed"].includes(check.outcome) && head) {
+    if (!check.tested_commit) {
+      notes.push("The commit the factory check command tested is unknown. Nothing shows that it tested the pull request head.");
+    } else if (check.tested_commit !== head) {
+      notes.push(`The factory check command tested \`${shortCommit(check.tested_commit)}\`. The pull request head was \`${shortCommit(head)}\` when the gate decided, and the command did not test that commit.`);
+    }
+  }
+  const command = "The factory check command is the one command in this repo's settings file. The factory runs it in a job of its own. It is not the repo's own CI.";
+  if (opened === false) notes.push(`${command} The factory did not read that CI. No pull request was opened, so there is no checks page to read.`);
+  else notes.push(`${command} The factory did not read that CI, and this answer says nothing about it. Read it on the ${page ? `[pull request's checks page](${page})` : "pull request's checks page"}.`);
+  return notes;
+}
+
+// "2026-12-27T12:04:48Z" -> "27 December 2026 at 12:04 UTC"
+function utcWords(time) {
+  const [, year, month, day, hour, minute] = time.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return `${Number(day)} ${MONTHS[Number(month) - 1]} ${year} at ${hour}:${minute} UTC`;
 }
 
 function reviewLine(review) {

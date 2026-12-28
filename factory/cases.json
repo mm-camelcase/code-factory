@@ -18,6 +18,7 @@
           "t": "Code, not a model, decides. Low-risk files, checks passed, reviewer approved this commit, first try.",
           "facts": {
             "tries": 1,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "a1b2c3d",
             "changed_files": ["src/forecast.py", "tests/test_forecast.py"],
             "scan": {"key_found": false},
@@ -46,6 +47,7 @@
           "t": "The gate decides. Low-risk files and one try left, so the answer is \"try again\".",
           "facts": {
             "tries": 1,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "d4e5f6a",
             "changed_files": ["src/cities.py", "tests/test_cities.py"],
             "scan": {"key_found": false},
@@ -63,6 +65,7 @@
           "t": "Low-risk files, checks passed, reviewer approved this commit, second try. That is inside the limit of two.",
           "facts": {
             "tries": 2,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "7a8b9c0",
             "changed_files": ["src/cities.py", "tests/test_cities.py"],
             "scan": {"key_found": false},
@@ -91,6 +94,7 @@
           "t": "Review is skipped, because nothing passed. The gate decides: low-risk files and one try left, so \"try again\".",
           "facts": {
             "tries": 1,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "c0ffee1",
             "changed_files": ["src/client.py", "src/config.py", "tests/test_client.py"],
             "scan": {"key_found": false},
@@ -107,6 +111,7 @@
           "t": "No tries left. The rule: two tries, then a person.",
           "facts": {
             "tries": 2,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "c0ffee2",
             "changed_files": ["src/client.py", "src/config.py", "tests/test_client.py"],
             "scan": {"key_found": false},
@@ -133,6 +138,7 @@
           "t": "Everything passed, and it still goes to a person. The policy folder is always high risk.",
           "facts": {
             "tries": 1,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "head_commit": "9f8e7d6",
             "changed_files": ["policy/gate.rego"],
             "scan": {"key_found": false},
@@ -159,6 +165,7 @@
           "t": "Checks and review are skipped. The gate refuses, and a refusal is never retried.",
           "facts": {
             "tries": 1,
+            "agent": {"job": "success", "hand_over_accepted": true, "finished": true},
             "changed_files": ["docs/example-config.md"],
             "scan": {"key_found": true}
           },

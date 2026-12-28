@@ -84,6 +84,13 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 
 - Fail-safe defaults: "Base access decisions on permission rather than exclusion." ([Saltzer and Schroeder, 1975](https://web.mit.edu/Saltzer/www/publications/protection/Basic.html))
 
+## Interrupted work is not an empty change
+
+- Missing evidence is kept apart from a real verdict. Of its replay script, an OpenAI Cookbook guide says: "It exits successfully when a recorded answer fails an assertion." And then: "It rejects execution errors, duplicate evaluation IDs, and incomplete rubric grades." ([OpenAI Cookbook, replay an agent evaluation](https://developers.openai.com/cookbook/examples/agents_sdk/agent_improvement/readme))
+- Partial support: the source is about evaluation reports, not about a hand-over between jobs. It tells a failed answer from a report that cannot be trusted. Applying that to the agent step's hand-over is this project's own choice.
+- How it is done here: three facts are kept apart. They are how the agent's job ended, whether its hand-over passed the check, and whether the hand-over says the run finished. The gate has a reason for each kind of stop: `agent_run_interrupted`, `hand_over_not_accepted` and `no_change`.
+- This project's own choices, with no public source: the job's result comes before the hand-over's own word; neither stop is sent back to the agent; work that is not complete is never written, and an accepted hand-over is still scanned; facts written before policy 0.5.0 are read as saying nothing about how the agent step ended; and the record names the stage and the reason a run ended at, apart from the gate's last answer.
+
 ## Two tries, then a person
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))
@@ -131,6 +138,15 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - A rule in the map that must hold is a test, not a sentence. "we enforce these rules with custom linters and structural tests" (same post)
 - How it is done here: one test, `pipeline/test/layering.test.mjs`, fails when a file under `pipeline/lib/` imports from `pipeline/bin/`. It is two regular expressions, not a parser, and it lists what it does not cover. The other directions in `AGENTS.md` are not checked by a test.
 
+## An architecture section in the repo guide
+
+- The guide stays short and points to the rule: a short `AGENTS.md` "serves primarily as a map, with pointers to deeper sources of truth elsewhere." ([OpenAI, harness engineering](https://openai.com/index/harness-engineering/))
+- A failure says how to fix it: "we write the error messages to inject remediation instructions into agent context." (same post)
+- Both quotes were read on 27 December 2026.
+- How it is done here: [`architecture-section.md`](architecture-section.md) is a short section that a repo's owner may copy into the repo's own guide and fill in. It asks for each rule to be marked as checked or as written down only. The two examples are this repo's `pipeline/` folder and `weather-bridge-mcp`.
+- Partial support: the post describes one team's own repo, with a fixed set of layers. It does not describe a section for other repos to copy. The factory does not read the section, run it or enforce it.
+- This project's own choices, with no public source: the six fields, and the word "unconfigured" for a rule that no check runs.
+
 ## Designed to be installed in other repos, at a pinned version
 
 - A reusable workflow is called from another repo by reference: "{ref} can be a SHA, a release tag, or a branch name." ([GitHub, reuse workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows))
@@ -145,6 +161,16 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - "events triggered by the GITHUB_TOKEN will not create a new workflow run, with the following exceptions." ([GitHub, GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token))
 - So the factory runs the target repo's check command itself, in a job with a read-only token and no keys.
 - Installing needs one setting, because "when you create a new repository in your personal account, workflows are not allowed to create or approve pull requests." ([GitHub, Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository))
+
+## The gate's comment says which check ran and which commit it covered
+
+- A result is shown with the evidence of what ran. Codex "provides verifiable evidence of its actions through citations of terminal logs and test outputs". ([OpenAI, introducing Codex](https://openai.com/index/introducing-codex/))
+- The factory's check command is not the target repo's own CI, and the two can differ. When a workflow opens or updates a pull request with its own token, "the resulting `pull_request` event creates workflow runs in an approval-required state." The pull request shows a banner, and "a user with write access to the repository can start the runs by selecting Approve workflows to run." ([GitHub, triggering a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow))
+- Seen on the second public run, on 27 December 2026: the factory's check command passed, and GitHub's API gave the repo's own CI run on the same pull request the conclusion `action_required`. ([the CI run](https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52105599938))
+- How it is done here: the checks job notes the commit it checked out before the check command runs. The gate shows that commit next to the pull request's head, which it reads from GitHub when it decides, and puts a date and a time on its answer. Its comment links to the pull request's checks page. The gate never reads the repo's own CI. The record keeps the same for each try under `check_evidence`, with one entry for each check. Today there is one check.
+- Partial support: the OpenAI source is about evidence of what an agent did. It does not describe this comment or this record.
+- This project's own choices, with no public source: a commit that is not a full commit id is shown as unknown; a missing result file is never a pass, and reads "no result", or "not run" when GitHub says the job was skipped; a record without the new fields reads as unknown; and no rule reads the tested commit.
+- Both pages were read on 27 December 2026, for exact wording, not in full.
 
 ## The pipeline does not depend on where the agent ran
 
@@ -180,3 +206,4 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - The threat detection reference was read in full only for its first part.
 - The Google source is an abstract. The paper behind it was not read.
 - One source in the first reading list, a vendor post about a software factory, redirected to an unrelated page. It was not read and nothing here depends on it.
+- The OpenAI Cookbook page was read on 27 December 2026, for exact wording, not in full.

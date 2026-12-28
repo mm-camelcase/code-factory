@@ -297,7 +297,7 @@ const node = (script, args, cwd) => spawnSync(process.execPath, [bin(script), ..
 // scanner's report into the scan result. `ownReport` is what its own scanner run left behind.
 function applyJob(handOver, { ownReport = "[]", files = [] } = {}) {
   const steps = mkdtempSync(join(tmpdir(), "factory-apply-"));
-  const checked = node("handover.mjs", ["--result", join(handOver, "agent.json"), "--base", baseCommit, "--places", join(root, "factory", "places.json"), "--out", join(steps, "apply", "hand-over.json")]);
+  const checked = node("handover.mjs", ["--result", join(handOver, "agent.json"), "--base", baseCommit, "--places", join(root, "factory", "places.json"), "--agent-job", "success", "--completion", join(steps, "apply", "completion.json"), "--out", join(steps, "apply", "hand-over.json")]);
   const early = /^early_screen=(.*)$/m.exec(checked.stdout)[1];
   writeJson(join(steps, "apply", "changed-files.json"), { files });
   writeFileSync(join(steps, "report.json"), ownReport);
@@ -311,7 +311,7 @@ function gateAfter(applied, { checks = null, review = null, head = "" } = {}) {
   writeJson(join(applied.steps, "task", "settings.json"), { tiers: { low: ["src/**"] }, checks: { run: "make" } });
   if (checks) writeJson(join(applied.steps, "checks", "checks.json"), checks);
   if (review) writeJson(join(applied.steps, "review", "review.json"), review);
-  const gated = node("gate.mjs", ["--try", "1", "--in", applied.steps, "--policy", join(root, "policy"), "--head", head, "--out", join(applied.steps, "gate")]);
+  const gated = node("gate.mjs", ["--try", "1", "--in", applied.steps, "--policy", join(root, "policy"), "--head", head, "--agent-job", "success", "--out", join(applied.steps, "gate")]);
   assert.equal(gated.status, 0, gated.stderr);
   return { decision: applied.read("gate", "decision.json"), facts: applied.read("gate", "facts.json") };
 }

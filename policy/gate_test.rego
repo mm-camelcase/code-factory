@@ -279,6 +279,209 @@ test_add_only_path_without_proof_needs_person if {
 	reason_of(facts) == "higher_risk_tier"
 }
 
+# --- how the agent step ended ---
+
+# What the pipeline says from 0.5.0 on, when all is well.
+done := {"job": "success", "hand_over_accepted": true, "finished": true}
+
+with_agent(agent) := with_changes({"agent": agent})
+
+without(agent, name) := object.remove(agent, [name])
+
+test_finished_run_with_an_accepted_hand_over_would_merge if {
+	facts := with_agent(done)
+	result_of(facts) == "would_merge"
+	reason_of(facts) == "low_risk_all_clear"
+}
+
+test_agent_job_that_failed_is_interrupted_work if {
+	facts := with_agent(object.union(done, {"job": "failure"}))
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_agent_job_that_did_not_succeed_is_interrupted_work if {
+	every job in ["failure", "cancelled", "skipped", "", "SUCCESS", true, null] {
+		reason_of(with_agent(object.union(done, {"job": job}))) == "agent_run_interrupted"
+	}
+}
+
+test_missing_job_result_is_interrupted_work if {
+	facts := with_agent(without(done, "job"))
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_run_that_did_not_finish_is_interrupted_work if {
+	facts := with_agent(object.union(done, {"finished": false}))
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_missing_finished_is_never_read_as_finished if {
+	facts := with_agent(without(done, "finished"))
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_finished_that_is_not_true_or_false_is_not_finished if {
+	every said in ["true", "yes", 1, null] {
+		reason_of(with_agent(object.union(done, {"finished": said}))) == "agent_run_interrupted"
+	}
+}
+
+test_rejected_hand_over_needs_person if {
+	facts := with_agent({"job": "success", "hand_over_accepted": false})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "hand_over_not_accepted"
+}
+
+test_missing_hand_over_check_needs_person if {
+	facts := with_agent({"job": "success"})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "hand_over_not_accepted"
+}
+
+test_hand_over_check_that_is_not_true_or_false_is_not_accepted if {
+	every said in ["true", "accepted", 1, null] {
+		reason_of(with_agent(object.union(done, {"hand_over_accepted": said}))) == "hand_over_not_accepted"
+	}
+}
+
+test_rejected_hand_over_that_claims_to_be_finished_is_still_rejected if {
+	facts := with_agent(object.union(done, {"hand_over_accepted": false}))
+	reason_of(facts) == "hand_over_not_accepted"
+}
+
+test_failed_job_comes_before_its_hand_over if {
+	facts := with_agent({"job": "failure", "hand_over_accepted": false})
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_empty_agent_block_needs_person if {
+	facts := with_agent({})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_agent_block_that_is_not_an_object_needs_person if {
+	every block in [null, true, "finished", 1, []] {
+		result_of(with_agent(block)) == "needs_person"
+		reason_of(with_agent(block)) == "agent_run_interrupted"
+	}
+}
+
+# --- an empty change, an interrupted run and a rejected hand-over are three different reasons ---
+
+test_finished_run_with_no_change_is_no_change if {
+	facts := object.union(with_agent(done), {"changed_files": [], "checks": {}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "no_change"
+}
+
+test_interrupted_run_with_no_change_is_not_called_no_change if {
+	facts := object.union(with_agent(object.union(done, {"finished": false})), {"changed_files": [], "checks": {}, "review": {}})
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_rejected_hand_over_with_no_change_is_not_called_no_change if {
+	facts := object.union(with_agent({"job": "success", "hand_over_accepted": false}), {"changed_files": [], "checks": {}, "review": {}})
+	reason_of(facts) == "hand_over_not_accepted"
+}
+
+# --- neither reason is retried, on either try ---
+
+test_interrupted_run_is_never_retried if {
+	facts := object.union(with_agent(object.union(done, {"finished": false})), {"checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_rejected_hand_over_is_never_retried if {
+	facts := object.union(with_agent({"job": "success", "hand_over_accepted": false}), {"checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "hand_over_not_accepted"
+}
+
+test_interrupted_second_try_needs_person_for_that_reason if {
+	facts := object.union(with_agent({"job": "failure"}), {"tries": 2, "changed_files": [], "checks": {}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_second_try_that_did_not_finish_is_not_called_two_tries_used if {
+	facts := object.union(with_agent(object.union(done, {"finished": false})), {"tries": 2, "checks": {"passed": false}, "review": {}})
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+test_interrupted_run_never_would_merge_whatever_else_is_clear if {
+	every agent in [{}, {"job": "failure"}, without(done, "finished"), object.union(done, {"finished": false}), object.union(done, {"hand_over_accepted": false})] {
+		every tries in [1, 2] {
+			result_of(object.union(with_agent(agent), {"tries": tries})) == "needs_person"
+		}
+	}
+}
+
+# --- the key and the missing scan result still come first ---
+
+test_key_found_wins_over_an_interrupted_run if {
+	facts := object.union(with_agent({"job": "failure"}), {"scan": {"key_found": true}})
+	result_of(facts) == "refused"
+	reason_of(facts) == "key_in_change"
+}
+
+test_key_found_wins_over_a_rejected_hand_over if {
+	facts := object.union(with_agent({"job": "success", "hand_over_accepted": false}), {"scan": {"key_found": true}})
+	result_of(facts) == "refused"
+	reason_of(facts) == "key_in_change"
+}
+
+test_missing_scan_wins_over_an_interrupted_run if {
+	facts := object.remove(with_agent({"job": "failure"}), ["scan"])
+	result_of(facts) == "needs_person"
+	reason_of(facts) == "scan_result_missing"
+}
+
+test_interrupted_run_comes_before_the_risk_tier if {
+	facts := object.union(with_agent(object.union(done, {"finished": false})), {"changed_files": ["deploy/prod.yaml"]})
+	reason_of(facts) == "agent_run_interrupted"
+}
+
+# --- facts written before 0.5.0 hold no agent block ---
+
+test_facts_with_no_agent_block_are_answered_by_the_older_rules if {
+	not "agent" in object.keys(base)
+	result_of(base) == "would_merge"
+	result_of(with_changes({"checks": {"passed": false}, "review": {}})) == "try_again"
+	reason_of(with_changes({"changed_files": [], "checks": {}, "review": {}})) == "no_change"
+}
+
+test_finished_run_gets_the_same_answers_as_facts_with_no_agent_block if {
+	every changes in [
+		{},
+		{"tries": 2},
+		{"checks": {"passed": false}, "review": {}},
+		{"tries": 2, "checks": {"passed": false}, "review": {}},
+		{"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}},
+		{"review": {"verdict": "approve", "commit": "0000000"}},
+		{"changed_files": ["deploy/prod.yaml"]},
+		{"changed_files": [], "checks": {}, "review": {}},
+		{"tries": 3},
+		{"review": {}},
+	] {
+		before := gate.decision with input as with_changes(changes)
+		after := gate.decision with input as object.union(with_changes(changes), {"agent": done})
+		before == after
+	}
+}
+
+test_answer_is_one_of_four_however_the_agent_step_ended if {
+	every agent in [done, {}, null, {"job": "failure"}, {"job": "success", "hand_over_accepted": false}, object.union(done, {"finished": false})] {
+		result_of(with_agent(agent)) in {"try_again", "would_merge", "needs_person", "refused"}
+	}
+}
+
 # --- the target repo's own protected paths ---
 
 guarded := with_changes({
