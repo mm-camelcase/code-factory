@@ -6,7 +6,7 @@ It answers one kind of question: across this pipeline's own runs, what was deliv
 
 The reader is built. The evidence most rows need is not collected yet. Nothing in the pipeline writes an intake decision, an owner's assessment or a merge observation today, so most rows say "unavailable" and name what is missing. That is the intended result of a first baseline.
 
-Metrics version 1 is separate from the record version. The reader reads version 2 and version 3 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
+Metrics version 1 is separate from the record version. The reader reads version 2, version 3 and version 4 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
 
 ## Run it
 
@@ -21,7 +21,7 @@ node pipeline/bin/metrics.mjs \
 
 | Option | Meaning |
 | --- | --- |
-| `--records` | A folder of version 2 or version 3 record files, or one file. Every `.json` file in the folder is read. |
+| `--records` | A folder of version 2, version 3 or version 4 record files, or one file. Every `.json` file in the folder is read. |
 | `--cutoff` | A UTC time. Observations after it are left out. It is required, so the same inputs and cutoff always give the same scorecard. |
 | `--out` | Where `scorecard.json` and `scorecard.md` are written. It cannot be the records folder. |
 | `--observations` | Optional. A JSON Lines file of observations. See [Observations](#observations). |
@@ -40,7 +40,8 @@ The two public runs are kept as a worked example in [`pipeline/test/fixtures/met
 - It never assumes a rate for human time. Human time has a cost only when an agreed rate is given as an observation.
 - It does not replay a recorded answer under a different policy version. See [Policy replay](#policy-replay).
 - It does not split a scope by repo or by risk tier. Each scope lists its mix of repos and tiers instead.
-- It reads version 2 and version 3 records only. Any other file is counted as skipped.
+- It reads version 2, version 3 and version 4 records only. Any other file is counted as skipped.
+- It does not read `check_evidence`, which version 4 adds to each try. A passing check is still counted from `checks.passed`. The commit a check tested is in no row.
 - It keeps no earlier policy files. To replay an answer from an earlier policy version, point `--policy` at that version's files.
 - It does not show that time was saved. That needs similar tasks done under a recorded baseline.
 - It has no database, dashboard or background service.

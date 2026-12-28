@@ -509,14 +509,25 @@ test("titles, summaries, account names, reasons and links stay out of the scorec
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3 record is read as a version 2 record is, and a later version is not read", () => {
-  // Version 3 adds one gate fact and one settings list. The reader takes neither.
+test("a version 3 or 4 record is read as a version 2 record is, and a later version is not read", () => {
+  // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence. The reader takes none of them.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
-  assert.notEqual(read(asVersion(4)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(4), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(4)), read(PUBLIC));
+  assert.notEqual(read(asVersion(5)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(5), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
+});
+
+test("the check command's result still comes from checks.passed, whatever a version 4 record's evidence says", () => {
+  // Evidence is for the comment and the record. A pass written only there is not counted as a passing check.
+  const evidence = (outcome) => ({ decided_at: "2026-12-27T12:04:48Z", checks: [{ name: "factory_check_command", source: "factory_checks_job", tested_commit: null, started_at: null, finished_at: null, outcome }], repo_ci: "not_read" });
+  const withTry = (change) => PUBLIC.map((record) => ({ ...record, record_version: 4, tries: record.tries.map((entry) => ({ ...entry, ...change })) }));
+  const counted = (records) => scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }).scopes[0].counts.configured_checks;
+  assert.deepEqual(counted(withTry({ check_evidence: evidence("failed") })), counted(PUBLIC));
+  assert.deepEqual(counted(withTry({ checks: null, check_evidence: evidence("passed") })), { passed: 0, failed: 0, not_run: 2 });
+  assert.equal(project(withTry({ checks: null, check_evidence: evidence("passed") })[0]).tries[0].checks, null);
 });
 
 test("a record or observation that does not fit is counted and not read", () => {
