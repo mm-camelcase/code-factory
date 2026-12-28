@@ -263,6 +263,10 @@ A target repo adds three things: a settings file, one workflow file that calls t
      issues:
        types: [labeled]
    permissions: {}
+   # One run at a time for an issue. A later start waits until the earlier run has ended.
+   concurrency:
+     group: factory-issue-${{ github.event.issue.number }}
+     cancel-in-progress: false
    jobs:
      factory:
        if: ${{ github.event.label.name == 'factory' && github.event.sender.login == github.repository_owner }}
@@ -344,8 +348,8 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - A copy of a protected file is found by Git's own measure of likeness, so that part is a best guess. A copy Git does not see as one counts as a new file under its new name. The search reads every file in the repo, which Git's documentation calls very expensive for a large project. It has only been tried on small made-up repos and, in the rehearsals, on one small real repo. There it found one exact copy. No rehearsal had a copy that was changed after it was made.
 - On a second try the repo's own protected list is checked against the whole change since the run began. The paths the factory protects in every repo are checked against that try's own files, as before. The pipeline starts no second try after a first try that touched one.
 - The record says which kind of protected path a change met. The gate's comment on the pull request does not show it yet.
-- The check for an earlier run's open pull request is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. The tests use a stand-in for GitHub, so the real call that lists the pull requests has never been made.
-- That check sees only a pull request the factory itself opened, on its own branch. It does not see a pull request opened by hand for the same issue, a branch with no pull request, or a run that is still going. Two starts close together can both find nothing. Holding a later start back until the earlier one has ended is for the calling workflow to do, and the example on this page does not show how.
+- The check for an earlier run's open pull request is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. The tests use a stand-in for GitHub. Outside the tests, the listing call was made by hand on 28 December 2026 and the new code read what it printed: a repo with no open pull request, and one with 35 on one page and on 18. All 39 pull requests the factory had opened by that day name the workflow's own account as their opener. None of this has run inside the workflow.
+- That check sees only a pull request the factory itself opened, on its own branch. It does not see a pull request opened by hand for the same issue, a branch with no pull request, or a run that is still going. Two starts at the same time can both find nothing. Holding a later start back until the earlier run has ended is for the calling workflow to do: the `concurrency` group in the example above does it, and the three repos that call the factory each have that group. Two starts at once for one issue have not been tried.
 - A workflow run that is started again from GitHub keeps its run number. The check takes a pull request with that number as the run's own, so such a start goes on, as it did before the check.
 - The check also runs in a rehearsal. An open pull request from a rehearsal stops the next start for the same issue, and an open pull request from a real run stops a rehearsal.
 - A start that is skipped or stopped before its first try leaves no run record. It leaves a comment on the issue, and its decision as a file with the run's stored task files.
