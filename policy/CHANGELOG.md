@@ -4,6 +4,20 @@ Every rule change gets a new version and a line here. The version is recorded wi
 
 Each entry says what changed and what caused it. Once real runs exist, the cause is a link to the run.
 
+## 0.8.0
+
+- The gate reads one new block of facts, `size_budget`. The apply job counts the lines added and removed since the run began, for the whole change, and splits them into handwritten production code, tests, documentation, generated code and lockfiles. Which path is which comes from the target repo's settings on its default branch. A path on no list counts as production. The pipeline then reads a band from the production lines: `small` up to 100, `standard` up to 200, `explain` up to 400, `split` up to 800, and `oversize` above that. A repo may set its own four thresholds. The band is worked out when the facts are gathered, from the counts and the settings, so a note cannot claim one.
+- By default the block says `mode: "guidance"`. The numbers are shown to the reviewer, and no rule reads them. No answer changes.
+- A repo may opt in with `"size_budget": { "mode": "enforce" }` in its settings. Two new reasons then exist, both with the answer "needs a person". `over_size_budget`: the band is `explain`, `split` or `oversize`. `size_budget_not_known`: the band is not one of the five, because the lines could not be counted whole. A count that is not known is never read as a small one. The bands `small` and `standard` go on to the rules below, unchanged.
+- The order. The new rule comes after every older rule that sends a change to a person, and all of those are unchanged: a key, a missing scan result, the agent step, the two hard size limits, no change, the risk tier and the try count all answer first. So the budget waives none of them. A protected path still gets `higher_risk_tier`, whatever the size. The new rule comes before "would merge" and before "try again".
+- It is never sent back to the agent, on the first try or the second. On a second try the count is of both tries together, so a second try can only add to it or take its own lines out again. A person reads the pull request and decides.
+- The budget stops nothing from being written. The change is on a branch, with a pull request, when the gate answers. The two hard limits of 0.7.0 are separate and unchanged, and no setting moves them.
+- The risk tier does not read the size. A small change to a protected path is still high risk, and a large change inside the low-risk paths is still low risk.
+- A missing fact is not read as good news. Once the block is there, it is held to the budget unless it says `mode: "guidance"`, exactly. A block that cannot be read is not guidance.
+- Facts with no `size_budget` block at all were written before 0.8.0. They say nothing about a budget, so the new rule is skipped, and they get the same answers as under 0.7.0. A settings file without the new block gets the same answers as under 0.7.0.
+- There is no new answer. There is no way to grant an exception for one commit: nothing in the pipeline can carry the owner's word for a commit today, so none was built.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 17](https://github.com/mm-camelcase/code-factory/issues/17)). No run caused this. Neither public run's answer changes. No run and no rehearsal has gone through this rule.
+
 ## 0.7.0
 
 - The gate reads one new block of facts, `size`, about how large the change is. The apply job writes it before it writes a branch. It measures two things. One is the bytes of the patch the agent's job handed over, against a transfer ceiling of 500,000 bytes. The other is the whole change since the run began, as the reviewer would be given it, against the reviewer's limit of 60,000 characters. On a second try that is the first try's change and the second try's together.

@@ -1,7 +1,9 @@
 // The target repo's settings file, .code-factory.json.
 // It is read from the default branch, never from the change being judged.
 
-const TOP_KEYS = new Set(["tiers", "checks"]);
+import { checkSizeBudget, keptSizeBudget } from "./size-budget.mjs";
+
+const TOP_KEYS = new Set(["tiers", "checks", "size_budget"]);
 const TIER_KEYS = new Set(["low", "add_only", "protected"]);
 const CHECK_KEYS = new Set(["run", "java", "node"]);
 const VERSION = /^[0-9]+(\.[0-9]+)*$/;
@@ -75,6 +77,9 @@ export function parseSettings(text) {
     }
   }
 
+  // Optional. A size budget for a change: see lib/size-budget.mjs. It is kept only when the file sets it.
+  if (raw.size_budget !== undefined) checkSizeBudget(raw.size_budget, problems);
+
   if (problems.length > 0) return { settings: null, problems };
   const tiers = { low: [...low] };
   if (addOnly !== undefined) tiers.add_only = [...addOnly];
@@ -83,6 +88,7 @@ export function parseSettings(text) {
     settings: {
       tiers,
       checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "" },
+      ...(raw.size_budget !== undefined ? { size_budget: keptSizeBudget(raw.size_budget) } : {}),
     },
     problems,
   };

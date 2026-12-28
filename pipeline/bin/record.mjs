@@ -20,10 +20,11 @@ const tries = [1, 2].map((number) => {
   const handOver = step("apply", "hand-over.json");
   const completion = step("apply", "completion.json");
   const size = step("apply", "size.json");
+  const sizeBudget = step("apply", "size-budget.json");
   return {
     try: number,
     agent: step("change", "agent.json"),
-    apply: files || scan || written || handOver || completion || size ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, completion, size, ...written } : null,
+    apply: files || scan || written || handOver || completion || size || sizeBudget ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, completion, size, size_budget: sizeBudget, ...written } : null,
     checks: step("checks", "checks.json"),
     check_evidence: step("gate", "check-evidence.json"),
     review: step("review", "review.json"),
