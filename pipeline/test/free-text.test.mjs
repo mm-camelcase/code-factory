@@ -657,7 +657,7 @@ test("the closing comment shows the record whole or not at all, and the stored r
   const jsonIn = (comment) => /```json\n([\s\S]*?)\n```/.exec(comment)?.[1] ?? null;
   // Small: shown with its line breaks, as before.
   const small = recordWith(3);
-  assert.match(closingComment({ record: small }), /<details><summary>The record of this run<\/summary>\n\n```json\n\{\n  "record_version": 9,/);
+  assert.match(closingComment({ record: small }), /<details><summary>The record of this run<\/summary>\n\n```json\n\{\n  "record_version": 10,/);
   assert.deepEqual(JSON.parse(jsonIn(closingComment({ record: small }))), small);
   // Too long with line breaks: shown on one line, and still whole.
   const medium = recordWith(1200);

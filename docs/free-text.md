@@ -100,7 +100,7 @@ When the details are left out, the second try still has the reason, the exit cod
 
 ## What the record keeps
 
-The run record is stored as `factory-record` and posted as a comment on the issue. From record version 9 it is built through one function, `allow`, in [`pipeline/lib/allowlist.mjs`](../pipeline/lib/allowlist.mjs). A word is copied only when it fits a fixed shape. The shapes are the metrics reader's own, so the record and the reader follow one rule: a commit id, a version, a plain code and a model id. A code or a model id in any other form is written as `other`.
+The run record is stored as `factory-record` and posted as a comment on the issue. From record version 10 it is built through one function, `allow`, in [`pipeline/lib/allowlist.mjs`](../pipeline/lib/allowlist.mjs). A word is copied only when it fits a fixed shape. The shapes are the metrics reader's own, so the record and the reader follow one rule: a commit id, a version, a plain code and a model id. A code or a model id in any other form is written as `other`.
 
 | Of | The record keeps | Left out |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ Not changed: what the apply job found, the check evidence, and the facts the gat
 
 `node scripts/build.mjs --check` still runs the policy on the facts of the two public runs and gets the recorded answers. A test builds each of the two public records again through the allowlist and checks that the facts are the same, and that the policy gives the recorded result, reason and tier for them.
 
-The metrics reader reads version 9 records as it reads version 2 to 8. It takes the same fields as before.
+The metrics reader reads version 10 records as it reads version 2 to 9. It takes the same fields as before.
 
 ### A record inside a comment
 
@@ -165,5 +165,6 @@ The author asking for tests before a pull request is opened is not built. When i
 - **It does not screen the task text.** The task text goes to both models, into `factory-task` and, as a title, into the pull request. It comes from the issue, and whoever can read the repo can read the issue.
 - **It does not take the summary out of the stored result file.** A summary the apply job's screen leaves out of the pull request is still in the hand-over and in the try's stored files, after the early screen. The gate's answer does not change.
 - **It does not read file paths or the settings' patterns.** They are in the gate's facts and so in the record.
+- **It shows a plan to split a task nowhere.** For a task that is too large the agent is asked to change nothing and give a plan to split it. The plan is part of its summary. With no change there is no pull request to show a summary, and from record version 10 the record does not keep one. The plan is in the stored result file, in `factory-change-1` and `factory-try-1`, and a person has to open it there.
 - **It prints nothing of the check output.** A person who wants to see why a check failed has the stored file, when the end was kept, or has to run the command.
 - **It has not run on GitHub.** The checks job's lines were run on one machine, with stand-ins for the scanner. No rehearsal has gone through any of it.

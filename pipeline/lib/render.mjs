@@ -8,6 +8,7 @@ import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
 import { LEFT_OUT, readReviewWords, readSummary, recordInComment } from "./free-text.mjs";
 import { isOwnNote } from "./review.mjs";
+import { budgetNotes, budgetRows } from "./size-budget.mjs";
 import { fence, oneLine, plain, shortCommit } from "./text.mjs";
 
 const PRACTICE = "Practice mode: the policy gate only labels. A person reads the change and merges it.";
@@ -61,6 +62,8 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     ["Changed files", facts.changed_files ? String(facts.changed_files.length) : "not known"],
     // Shown when the apply job left a note on the size of the change. Facts with no note have no such row.
     ...(facts.size ? [["Size", sizeLine(facts.size)]] : []),
+    // The size budget: lines changed since the run began, by category of file. Shown when the facts hold its block.
+    ...budgetRows(facts.size_budget),
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
@@ -83,6 +86,7 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
   if (agent?.mode === "rehearsal") lines.push("", "This is a rehearsal. No model was called, and this is not a real run.");
   if (AGENT_STOPS[decision.reason]) lines.push("", agentStopNote({ decision, facts, completion }));
   if (decision.reason === SIZE_REASON) lines.push("", sizeStopNote(facts));
+  for (const note of budgetNotes(facts.size_budget, decision.reason)) lines.push("", note);
   // The reviewer's words are shown only when the review job wrote down that its screen found nothing in them.
   const words = readReviewWords(review);
   if (words.state === "kept") {

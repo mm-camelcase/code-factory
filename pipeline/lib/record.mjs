@@ -5,6 +5,7 @@ import { allow } from "./allowlist.mjs";
 import { readCheckEvidence } from "./checks.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
+import { shapeBudgetNote } from "./size-budget.mjs";
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
@@ -25,13 +26,17 @@ import { shapeSize } from "./size.mjs";
 // review limit, the commit it was measured against, the tree that was measured, and whether it was within
 // both limits. Sizes, limits, ids and fixed words only. The result file of a try whose patch was over
 // the ceiling carries one more field, `transfer` (agent.transfer).
-// Version 9 keeps less. The task, the agent's result, the check command's result and the review now go
+// Version 9 added the size budget to each try (apply.size_budget, and gate.facts.size_budget): the lines
+// changed since the run began, split into handwritten production code, tests, documentation, generated
+// code and lockfiles, the commit and the tree they were counted for, and, in the facts, the budget in
+// force and the band the change fell in. Counts, ids and fixed words only.
+// Version 10 keeps less. The task, the agent's result, the check command's result and the review now go
 // through the allowlist (lib/allowlist.mjs): numbers, fixed words, ids and one link. The task's title, the
 // agent's summary and note, and the reviewer's summary are no longer kept. Each of the four blocks gained
 // `left_out`, the names of the fields that held something and were not kept. `checks.output` and
 // `review.words` say what became of the check command's output and of the reviewer's words: passed on,
 // left out and why, or none. The facts the gate read and its answers are kept as before.
-export const RECORD_VERSION = 9;
+export const RECORD_VERSION = 10;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -138,6 +143,7 @@ function shapeTry(entry) {
           changed_files: entry.apply.files ?? [],
           lines: entry.apply.lines ?? null,
           size: entry.apply.size === undefined || entry.apply.size === null ? null : shapeSize(entry.apply.size),
+          size_budget: entry.apply.size_budget === undefined || entry.apply.size_budget === null ? null : shapeBudgetNote(entry.apply.size_budget),
           scan: entry.apply.scan ?? null,
           head_commit: entry.apply.head_commit || null,
           pull_request: entry.apply.pull_request || null,
