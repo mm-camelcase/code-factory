@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.6.0"
+policy_version := "0.7.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -25,6 +25,8 @@ decision := answer("refused", "key_in_change") if {
 	not scan_is_clean
 } else := answer("needs_person", reason) if {
 	reason := agent_step_stop
+} else := answer("needs_person", "change_not_reviewable_whole") if {
+	size_stops_the_run
 } else := answer("needs_person", "no_change") if {
 	count(input.changed_files) == 0
 } else := answer("needs_person", "higher_risk_tier") if {
@@ -83,6 +85,29 @@ agent_job_succeeded if input.agent.job == "success"
 hand_over_accepted if input.agent.hand_over_accepted == true
 
 agent_run_finished if input.agent.finished == true
+
+# METADATA
+# title: Why the size of a change stops a run
+# description: >-
+#   Before it writes a branch, the apply job counts the bytes of the patch it was handed and
+#   measures the whole change since the run began, in the form the reviewer is given. It writes
+#   nothing unless both are within their limits. This rule gives that stop its reason. It comes
+#   after the agent step: interrupted work is interrupted whatever its size. It comes before
+#   "no change": a patch that was not handed over leaves no changed files, and that is not a
+#   run that changed nothing. It is never retried. Nothing was written for a second try to
+#   start from, and a person has to make the task smaller.
+size_stops_the_run if {
+	size_is_on_record
+	not change_is_within_limits
+}
+
+# From 0.7.0 the apply job says how large the change is, in `input.size`, before it writes anything.
+# Facts with no such block were written before that. They say nothing about size either way,
+# so nothing is read into them: the rule above is skipped and the older rules answer as before.
+# Once the block is there, in any form, the fact has to be present and exactly right.
+size_is_on_record if "size" in object.keys(input)
+
+change_is_within_limits if input.size.within_limits == true
 
 checks_passed if input.checks.passed == true
 

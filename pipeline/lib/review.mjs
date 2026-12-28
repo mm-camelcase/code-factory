@@ -1,12 +1,14 @@
 // The review: one request to a model from a different vendor than the author.
 // It reads the task and the change and gives a verdict. It advises. It does not decide.
 
+import { REVIEW_LIMIT, reviewSize } from "./size.mjs";
 import { clip } from "./text.mjs";
 
 export const VERDICTS = ["approve", "changes_requested"];
 
 // A change too large to send whole is not reviewed at all. No verdict goes to a person.
-export const DIFF_MAX = 60000;
+// The limit and the way the change is measured are in lib/size.mjs, which the apply job uses too.
+export const DIFF_MAX = REVIEW_LIMIT;
 
 const INSTRUCTIONS = `You review one code change. A coding agent from another vendor wrote it. You did not write it.
 
@@ -46,7 +48,7 @@ const SCHEMA = {
 };
 
 export function tooLarge(diff) {
-  return String(diff ?? "").length > DIFF_MAX;
+  return reviewSize(diff).characters > REVIEW_LIMIT;
 }
 
 // The body of the request, for the Responses API with a strict JSON schema.

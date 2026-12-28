@@ -4,6 +4,7 @@
 // With --fixture no model is called: the verdict comes from a rehearsal file.
 import { checkAnswer, noVerdict, parseReview, refusalNote, reviewRequest, tooLarge } from "../lib/review.mjs";
 import { fail, options, readJson, readText, setOutput, warn, writeJson } from "../lib/io.mjs";
+import { reviewSize, reviewStop } from "../lib/size.mjs";
 
 const given = options(process.argv.slice(2));
 const commit = given.commit;
@@ -27,7 +28,10 @@ async function askModel() {
   const task = readJson(given.task);
   const diff = readText(given.diff, "");
   if (!task || diff === "") return noVerdict("there was no change to review");
+  // The apply job holds a change to the same limits before it writes a branch. This is the same check, made again
+  // on the text this job was given. The diff is sent whole or not at all: it is never cut short to fit.
   if (tooLarge(diff)) return noVerdict("the change is too large to review whole");
+  if (reviewStop(reviewSize(diff)) === "file_not_shown") return noVerdict("the diff names a file and does not show what is in it");
   const key = process.env.OPENAI_API_KEY;
   if (!key) return noVerdict("the reviewer has no key");
   try {

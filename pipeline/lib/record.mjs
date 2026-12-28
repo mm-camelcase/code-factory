@@ -3,6 +3,7 @@
 
 import { readCheckEvidence } from "./checks.mjs";
 import { shapeCompletion } from "./completion.mjs";
+import { shapeSize } from "./size.mjs";
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
@@ -16,7 +17,12 @@ import { shapeCompletion } from "./completion.mjs";
 // second try stopped.
 // Version 6 added the kinds of protected path a change met, to every gate answer (protections),
 // the target repo's protected list, when it has one, and the file a new file was copied from (copy_of).
-export const RECORD_VERSION = 6;
+// Version 7 added the size of the change to each try (apply.size, and gate.facts.size): the bytes of the
+// patch against the transfer ceiling, the length of the whole change as the reviewer's diff against the
+// review limit, the commit it was measured against, the tree that was measured, and whether it was within
+// both limits. Sizes, limits, ids and fixed words only. The result file of a try whose patch was over
+// the ceiling carries one more field, `transfer` (agent.transfer).
+export const RECORD_VERSION = 7;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -36,6 +42,7 @@ const STAGE_OF_REASON = {
   key_in_change: "apply",
   scan_result_missing: "apply",
   hand_over_not_accepted: "apply",
+  change_not_reviewable_whole: "apply",
   checks_failed: "checks",
   reviewer_objection: "review",
   no_review: "review",
@@ -121,6 +128,7 @@ function shapeTry(entry) {
           completion: shapeCompletion(entry.apply.completion),
           changed_files: entry.apply.files ?? [],
           lines: entry.apply.lines ?? null,
+          size: entry.apply.size === undefined || entry.apply.size === null ? null : shapeSize(entry.apply.size),
           scan: entry.apply.scan ?? null,
           head_commit: entry.apply.head_commit || null,
           pull_request: entry.apply.pull_request || null,

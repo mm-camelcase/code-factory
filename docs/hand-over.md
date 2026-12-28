@@ -15,7 +15,7 @@ Two files in one folder.
 
 Nothing else in the folder is read.
 
-There is one other shape. When the early screen finds a key, or cannot give a result, the folder holds one file only: a short `agent.json`, and no patch. See [The early screen](#the-early-screen).
+There is one other shape. The folder then holds one file only: a short `agent.json`, and no patch. That happens when the early screen finds a key or cannot give a result, and when the patch is over the transfer ceiling. See [The early screen](#the-early-screen) and [The size limits](#the-size-limits).
 
 ## The result file
 
@@ -44,6 +44,7 @@ These fields are optional. They are what the place says about the run.
 | `summary` | The agent's own summary, as text. |
 | `note` | A short note from the place. |
 | `early_screen` | Only in the short result file. What the early screen answered. See [The early screen](#the-early-screen). |
+| `transfer` | Only in the short result file for a patch over the transfer ceiling. See [The size limits](#the-size-limits). |
 
 ## The early screen
 
@@ -57,7 +58,9 @@ The agent job uses the same scanner as the apply job, at the same version and ch
 
 The scanner runs in an empty folder, with an empty environment, and it does not honour "allow" comments. So it uses its built-in rules and nothing else. It reads no settings file and no ignore file from the repo, because the agent could have written one.
 
-There are three outcomes.
+The agent job counts the patch's bytes before any of this. A patch over the transfer ceiling is not scanned and not uploaded. See [The size limits](#the-size-limits).
+
+For a patch within the ceiling there are three outcomes.
 
 | Outcome | What is uploaded | What happens next |
 | --- | --- | --- |
@@ -100,6 +103,72 @@ The patch is in one upload only. The gate job downloads the hand-over, deletes t
 
 The early screen's lines in the job log say which outcome it was, whether a key was in the patch or the result file, and the name of the scanner rule. They do not repeat the text that was found.
 
+## The size limits
+
+A change has two hard limits. Both are held before a branch is written. A change over either is never cut short to fit: it is not written, and it goes to a person.
+
+| Limit | What it counts | The number |
+| --- | --- | --- |
+| The transfer ceiling | The bytes of `change.patch`, as the file is stored | 500,000 bytes |
+| The review limit | The characters of the whole change, as the reviewer is given it | 60,000 characters |
+
+The two count different things. A patch is a file, and its size is in bytes. The reviewer is given text, and its program counts the length of that text. Text outside plain English takes more bytes than characters: "é" is two bytes and one character, and an emoji is four bytes and two. So neither number stands in for the other, and each limit reads its own count.
+
+**The review limit** is measured on one diff: `git diff --no-color --no-ext-diff --full-index`, against the commit the run started from. The review job asks Git for the same diff with the same options, so the apply job measures the text the reviewer would be given. On a second try that is the whole change so far, not the second try's part. `--full-index` is there so that both jobs get the same text. Without it Git shortens the ids on each `index` line to a length that depends on how much history a copy holds, and the two jobs hold different amounts.
+
+A diff can also name a file without showing what is in it. Git writes one line for such a file, "Binary files ... differ". It does that for a binary file, and for a text file that a `.gitattributes` line in the change tells it not to show. A change with such a file cannot be given whole to the reviewer, so it is not written either, however small it is.
+
+**The transfer ceiling** is held twice.
+
+- On the agent's machine, before the upload. A patch over the ceiling is not scanned and not uploaded. The folder to upload gets one short `agent.json`: the five required fields, each only if it has its fixed form, and `transfer`, which holds `"result": "refused"`, the patch's bytes and the ceiling. The agent job still ends normally, so the short file is uploaded and the gate can say why nothing was written.
+- In the apply job, before the patch is applied. The agent's machine is not trusted to have kept to the ceiling, so the apply job counts the bytes of the file it downloaded, without reading it. A patch over the ceiling is removed from that machine before anything reads it. The apply job believes the agent's machine in one direction only: anything a result file says under `transfer` is read as a refusal.
+
+Then the apply job applies the patch on its own machine, measures the whole change for the reviewer, and writes a branch only when both limits hold. A size it cannot work out is never read as a small one.
+
+| What happened | What the apply job does | What the gate answers |
+| --- | --- | --- |
+| Within both limits | Applies it, scans it, and writes the branch and the pull request. | Whatever the later rules say. |
+| The agent's job did not hand the patch over, or the apply job counts it over the ceiling | Applies nothing. Writes nothing. | "needs a person", with the reason `change_not_reviewable_whole` |
+| Over the review limit, or a file the diff does not show | Applies it on its own machine and scans it. Writes nothing. | The same. A key found by the scan is still refused first. |
+| The size could not be measured | Writes nothing. | The same. |
+
+The reason is never sent back to the agent, on the first try or the second. Nothing was written for a second try to start from, and a person has to make the task smaller. On a second try the pull request from the first try stays as it is: the apply job pushes nothing and comments nothing. The gate job labels the pull request and comments on it, as it does on every try, and its comment says that the second try wrote nothing.
+
+The apply job writes what it measured to `size.json`. The gate reads it as the `size` block of its facts, and the record keeps it for each try under `apply.size`.
+
+| Field | Meaning |
+| --- | --- |
+| `within_limits` | `true` only when both limits hold. It is worked out again from the numbers wherever the note is read. |
+| `stopped_by` | Only when it is not: `transfer_refused_by_agent_job`, `transfer_over_ceiling`, `not_measured`, `file_not_shown` or `review_over_limit`. |
+| `base_commit` | The commit the run started from. Every cumulative number is measured against it. |
+| `candidate` | What was measured: the id of the tree that was staged, and the commit it would be added to. |
+| `transfer` | The patch's bytes, as the apply job counted them, and the ceiling. `agent_job` is there when the agent's job said it refused, with that job's own count. |
+| `review` | The whole change since the run began: its characters, its bytes, the limit, and the number of files the diff does not show. |
+| `cumulative` | Files that differ and lines added and removed since the run began, as Git counts them. |
+
+It holds sizes, limits, ids and fixed words. It never holds a path or a line of the change. No setting moves either limit, and a repo's settings file needs nothing new. The numbers in `base_commit`, `candidate` and `cumulative` are there for a later size budget that a repo could set for itself. That budget is not built, and it would not move the two hard limits.
+
+### How the ceiling was chosen
+
+The ceiling is a local choice. No outside source gives the number.
+
+The reasoning is this. A change the reviewer can be given is at most 60,000 characters. A character counted that way is at most 3 bytes, so its text is at most 180,000 bytes. A second try can take out what the first try wrote and write as much again, so its patch can be twice that: 360,000 bytes. The ceiling is set above that. By this reckoning a patch of text that is over the ceiling could not have been reviewed whole anyway.
+
+What could be measured in this repo, on 28 December 2026:
+
+- The ordinary made-up change in this repo's tests, one added line, is 225 bytes as a patch.
+- The sixteen pull requests merged into this repo were measured as patches. They are not factory runs: a person wrote them with coding assistants, and most are far larger than one factory task. They run from 3,590 to 175,772 bytes. Half are under 22,000. The largest is about a third of the ceiling. Seven of the sixteen are over 60,000 characters as the reviewer's diff, so the review limit would have stopped them, not the ceiling.
+- For all sixteen the patch and the reviewer's diff are the same number of bytes, because none holds a binary file. The characters are at most 36 fewer than the bytes.
+- The two public runs changed 39 lines in one file, and 220 lines in eight files. Their patches are not kept in this repo, so their bytes are not known here. Each got a verdict from the reviewer, so each was within 60,000 characters.
+
+### What the size limits do not do
+
+- **They have run only in this repo's own tests.** No rehearsal and no real run has gone through them.
+- **They do not bound the result file.** The ceiling counts `change.patch` only.
+- **A patch over the ceiling is not scanned for keys.** It is not uploaded, not applied and not written, so there is nothing to scan it for. The scan result the gate reads for such a try says only that nothing applied on the apply job's machine held a key.
+- **They do not judge a change.** A change within both limits can still be too much for one review. An advisory size budget is a separate thing and is not built.
+- **In a rehearsal the reviewer's program is not given the diff.** The fixture gives the verdict. The apply job's measure is the same in a rehearsal as in a run.
+
 ## Accepted is not finished
 
 The pipeline keeps three facts about the agent step apart. One never stands in for another.
@@ -116,7 +185,8 @@ The apply job writes them to `completion.json`, with one more value, `complete`.
 
 | What happened | What the apply job does | What the gate answers |
 | --- | --- | --- |
-| Complete, with a change | Applies it, scans it, and writes the branch and the pull request. | Whatever the later rules say. |
+| Complete, with a change within the [size limits](#the-size-limits) | Applies it, scans it, and writes the branch and the pull request. | Whatever the later rules say. |
+| Complete, with a change that is not within them | Scans what it applied. Writes nothing. | "needs a person", with the reason `change_not_reviewable_whole` |
 | Complete, with no change | Nothing to write. | "needs a person", with the reason `no_change` |
 | Accepted, but the job did not end normally, or the file says `finished: false` | Applies it on its own machine and scans it. Writes nothing. | "needs a person", with the reason `agent_run_interrupted` |
 | Not accepted, or no hand-over at all | Applies nothing. Writes nothing. | "needs a person", with the reason `hand_over_not_accepted`. When the agent's job did not end normally, the reason is `agent_run_interrupted`. |
@@ -134,7 +204,8 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - **It checks the result file first.** The apply job checks the required fields before it reads the change. It compares `base_commit` with the commit it checked out for itself. It accepts only a place that is built.
 - **A hand-over that fails the check is not applied.** The check's result is kept in the record, under `apply.hand_over`. The gate answers "needs a person", with the reason `hand_over_not_accepted`.
 - **Work that is not complete is never written.** An accepted hand-over from a run that did not finish is applied on the apply job's machine and scanned, so a key in it is still found. No branch and no pull request are written from it.
-- **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing.
+- **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing. A short result file for a patch over the transfer ceiling gets a reason of its own, not `no_change`.
+- **A change is measured before it is written.** The apply job counts the patch's bytes before it applies it, and measures the whole change since the run began as the reviewer would be given it. It writes a branch only when both are within their limits. See [The size limits](#the-size-limits).
 - **The gate reads one thing from the result file, and only to stop a run.** That is `finished`, taken from a file that passed the check. It cannot pass a run by itself: the agent's job must also have ended normally, as GitHub reports it. Every other fact is one the pipeline found for itself: the files touched, the scan, the checks, the verdict and its commit.
 - **The record keeps the result file as reported.** The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
 
@@ -153,6 +224,7 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - The hand-over check's problems are kept as sentences. They have no codes of their own.
 - The apply job does not scan the result file. Only the early screen reads the agent's summary.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
+- The size limits have run only in this repo's own tests. No rehearsal and no real run has gone through them.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
 - Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.
@@ -160,4 +232,4 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 
 ## Changing it
 
-A change to the required fields is a new version. The check accepts one version at a time. The code is in [`pipeline/lib/handover.mjs`](../pipeline/lib/handover.mjs). The early screen is in [`pipeline/lib/early-screen.mjs`](../pipeline/lib/early-screen.mjs).
+A change to the required fields is a new version. The check accepts one version at a time. The code is in [`pipeline/lib/handover.mjs`](../pipeline/lib/handover.mjs). The early screen is in [`pipeline/lib/early-screen.mjs`](../pipeline/lib/early-screen.mjs). The size limits are in [`pipeline/lib/size.mjs`](../pipeline/lib/size.mjs).

@@ -91,6 +91,13 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - How it is done here: three facts are kept apart. They are how the agent's job ended, whether its hand-over passed the check, and whether the hand-over says the run finished. The gate has a reason for each kind of stop: `agent_run_interrupted`, `hand_over_not_accepted` and `no_change`.
 - This project's own choices, with no public source: the job's result comes before the hand-over's own word; neither stop is sent back to the agent; work that is not complete is never written, and an accepted hand-over is still scanned; facts written before policy 0.5.0 are read as saying nothing about how the agent step ended; and the record names the stage and the reason a run ended at, apart from the gate's last answer.
 
+## A change is held to a size before a branch is written
+
+- "Limits git patch size for PR operations" ([GitHub Agentic Workflows, safe outputs reference](https://github.github.com/gh-aw/reference/safe-outputs/))
+- How it is done here: the bytes of the patch are counted on the agent's machine before the upload, and again in the apply job before the patch is applied. The apply job then measures the whole change since the run began, as the reviewer would be given it, before it writes a branch. The details are in [`docs/hand-over.md`](hand-over.md#the-size-limits).
+- Partial support: the source supports a limit on the size of a patch. It gives none of this repo's numbers, and it does not describe a second limit on what a reviewer is given.
+- This project's own choices, with no public source: the ceiling of 500,000 bytes and the reasoning behind it; the review limit of 60,000 characters, which was already the reviewer's own; counting characters the way the reviewer's program counts them; measuring a second try together with the first; treating a file the diff does not show as a change that cannot be reviewed whole; never cutting a diff short; one reason for all of these, which goes to a person and is never sent back to the agent; and no setting for either limit.
+
 ## Two tries, then a person
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))
@@ -207,3 +214,4 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - The Google source is an abstract. The paper behind it was not read.
 - One source in the first reading list, a vendor post about a software factory, redirected to an unrelated page. It was not read and nothing here depends on it.
 - The OpenAI Cookbook page was read on 27 December 2026, for exact wording, not in full.
+- The safe outputs reference was checked on 27 December 2026, for the exact wording of the one line quoted from it. It was not read in full.

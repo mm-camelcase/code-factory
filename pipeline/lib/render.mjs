@@ -50,6 +50,8 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
   const rows = [
     ["Agent run", agentLine(facts.agent)],
     ["Changed files", facts.changed_files ? String(facts.changed_files.length) : "not known"],
+    // Shown when the apply job left a note on the size of the change. Facts with no note have no such row.
+    ...(facts.size ? [["Size", sizeLine(facts.size)]] : []),
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
@@ -71,6 +73,7 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
   ];
   if (agent?.mode === "rehearsal") lines.push("", "This is a rehearsal. No model was called, and this is not a real run.");
   if (AGENT_STOPS[decision.reason]) lines.push("", agentStopNote({ decision, facts, completion }));
+  if (decision.reason === SIZE_REASON) lines.push("", sizeStopNote(facts));
   if (review?.summary) {
     const problems = (review.problems ?? []).map((problem) => `- ${problem.file}: ${problem.note}`).join("\n");
     lines.push("", "<details><summary>The reviewer's notes. They advise. They do not decide.</summary>", "", fence([review.summary, problems].filter(Boolean).join("\n\n")), "", "</details>");
@@ -117,6 +120,40 @@ function agentStopNote({ decision, facts, completion }) {
   const written = completion?.complete === false ? "Nothing from this try was written." : "The apply job left no note, so whether this try wrote anything is not known.";
   const stands = facts.head_commit ? `The pull request still ends at commit \`${shortCommit(facts.head_commit)}\`.` : "There is no pull request.";
   return `${AGENT_STOPS[decision.reason]} ${written} ${stands} This is never sent back to the agent.`;
+}
+
+// The gate's one reason for a change that is over a size limit, or that could not be measured or shown whole.
+const SIZE_REASON = "change_not_reviewable_whole";
+
+const count = (number) => (Number.isSafeInteger(number) ? String(number).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "an unknown number of");
+
+// Why the apply job stopped, from the sizes in its note. Numbers and fixed words only.
+function sizeWhy(size) {
+  const { transfer, review } = size ?? {};
+  switch (size?.stopped_by) {
+    case "transfer_refused_by_agent_job":
+      return `the agent's job did not hand its patch over, because it was over the transfer ceiling${Number.isSafeInteger(transfer?.agent_job?.bytes) ? `. That job counted ${count(transfer.agent_job.bytes)} bytes, and the ceiling is ${count(transfer?.limit)}` : ""}`;
+    case "transfer_over_ceiling":
+      return `its patch is ${count(transfer?.bytes)} bytes, and the transfer ceiling is ${count(transfer?.limit)}`;
+    case "file_not_shown":
+      return `the reviewer's diff names ${count(review?.files_not_shown)} file(s) without showing what is in them, as it does for a binary file`;
+    case "review_over_limit":
+      return `it is ${count(review?.characters)} characters as the reviewer's diff, and the limit is ${count(review?.limit)}`;
+    default:
+      return "its size could not be measured";
+  }
+}
+
+function sizeLine(size) {
+  if (size.within_limits !== true) return `not within the limits: ${sizeWhy(size)}`;
+  return `${count(size.review?.characters)} of ${count(size.review?.limit)} characters as the reviewer's diff. The patch is ${count(size.transfer?.bytes)} of ${count(size.transfer?.limit)} bytes`;
+}
+
+// What a person is told when the size of a change stopped a try. The apply job writes a branch only for a
+// change it measured and found within both limits, so its note is the evidence that nothing was written.
+function sizeStopNote(facts) {
+  const stands = facts.head_commit ? `The pull request still ends at commit \`${shortCommit(facts.head_commit)}\`.` : "There is no pull request.";
+  return `The whole change cannot be given to the reviewer: ${sizeWhy(facts.size)}. It was not cut short to fit. Nothing from this try was written. ${stands} This is never sent back to the agent. A person can split the task into smaller ones, or do it by hand.`;
 }
 
 function agentLine(agent) {
@@ -168,13 +205,14 @@ function endingLines(record) {
   return lines;
 }
 
-// What a second try added to the pull request. "Nothing" is said only on evidence of one of the three
-// things that keep the write step from running: work that is not complete, a key, or no change at all.
+// What a second try added to the pull request. "Nothing" is said only on evidence of one of the four
+// things that keep the write step from running: work that is not complete, a key, no change at all,
+// or a change that is not within the size limits.
 function secondTryNote(record) {
   if (record.terminal?.try !== 2) return "";
   const apply = record.tries.find((entry) => entry.try === 2)?.apply;
   if (apply?.head_commit) return "";
-  const kept = apply && (apply.completion?.complete === false || apply.scan?.key_found === true || record.outcome?.reason === "no_change");
+  const kept = apply && (apply.completion?.complete === false || apply.scan?.key_found === true || apply.size?.within_limits === false || record.outcome?.reason === "no_change");
   return kept ? " The second try wrote nothing to it." : " Whether the second try wrote to it is not on record.";
 }
 

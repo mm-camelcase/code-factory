@@ -121,7 +121,8 @@ function dedupe(items, keyOf) {
 // It takes each try's own gate answer, never the record's `outcome`, whose meaning changed in version 5.
 // Version 6 adds the kinds of protected path a change met to each gate answer, and two more things to the saved facts.
 // The reader takes none of them.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6];
+// Version 7 adds the size of the change to each try and to the saved facts. The reader does not read it.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
