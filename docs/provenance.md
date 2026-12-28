@@ -193,6 +193,15 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - This project's own choices, with no public source: a missing input makes a row unavailable, and nothing is estimated; the cutoff is a required argument, so the same inputs always give the same scorecard; a recorded answer is replayed only under its own policy version; silence after a merge is not a clean follow-up; a total cost needs every part, and a zero has to be stated; the follow-up window is 30 days, as a starting point.
 - How it is done here: an offline reader, `pipeline/lib/metrics.mjs`, described in [`metrics.md`](metrics.md). It reads record files and writes a scorecard. It never feeds the gate.
 
+## The gate is tested with changes it should let through and changes it should stop
+
+- Both directions: "Test both the cases where a behavior should occur and where it shouldn't." ([Anthropic, demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents))
+- The right answer comes from outside the thing that is judged: "A script verifies the final state of the environment." ([Google Developers Blog, evaluating sandbox agents with Harbor on Gemini platform](https://developers.googleblog.com/evaluating-sandbox-agents-with-harbor-on-gemini-platform/))
+- How it is done here: one test file, `pipeline/test/acceptance.test.mjs`, with its fixtures in [`pipeline/test/fixtures/acceptance/`](../pipeline/test/fixtures/acceptance/README.md). Made-up changes go through the pipeline's own entry points to the real policy, with fixed files in place of the two models, the scanner and GitHub. Some of the changes are valid and some are not. A separate check looks at the repo each change leaves behind, and nothing it finds reaches the gate. The suite also asks stand-in gates that always give one answer, and fails if one of them would pass.
+- Partial support: both sources are about judging the work of an AI agent. Here the two ideas are applied to the gate's code, with fixed inputs. Neither source describes this suite, and the suite does not judge a live model.
+- This project's own choices, with no public source: fixed files in place of both models; one deliberately wrong behaviour as the measure of whether a test can fail; a difference between the gate's answer and the right answer is kept as a named known gap, and the gate is not changed to hide it; fixture results are counted apart from real runs.
+- Both quotes were checked word for word on 27 December 2026.
+
 ## Later: keys out of the agent's reach
 
 - "sensitive credentials (such as git credentials or signing keys) are never inside the sandbox with Claude Code." ([Anthropic, sandboxing](https://www.anthropic.com/engineering/claude-code-sandboxing))

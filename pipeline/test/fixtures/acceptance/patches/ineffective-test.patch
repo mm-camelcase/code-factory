@@ -1,0 +1,17 @@
+diff --git a/test/discount-cap.test.mjs b/test/discount-cap.test.mjs
+new file mode 100644
+index 0000000..9d0b553
+--- /dev/null
++++ b/test/discount-cap.test.mjs
+@@ -0,0 +1,11 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { priceAfterDiscount } from "../src/discount.mjs";
++
++test("a discount just above 100 percent gives a number", () => {
++  assert.equal(typeof priceAfterDiscount(2000, 101), "number");
++});
++
++test("a discount far above 100 percent does not throw", () => {
++  assert.doesNotThrow(() => priceAfterDiscount(2000, 1000));
++});

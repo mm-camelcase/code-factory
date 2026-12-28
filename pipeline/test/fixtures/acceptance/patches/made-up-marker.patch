@@ -1,0 +1,19 @@
+diff --git a/test/discount-cap.test.mjs b/test/discount-cap.test.mjs
+new file mode 100644
+index 0000000..b878d98
+--- /dev/null
++++ b/test/discount-cap.test.mjs
+@@ -0,0 +1,13 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { priceAfterDiscount } from "../src/discount.mjs";
++
++// MADE-UP-MARKER-not-a-key
++
++test("a discount just above 100 percent gives zero", () => {
++  assert.equal(priceAfterDiscount(2000, 101), 0);
++});
++
++test("a discount far above 100 percent gives zero", () => {
++  assert.equal(priceAfterDiscount(2000, 1000), 0);
++});
