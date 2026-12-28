@@ -88,7 +88,7 @@ const MISSING = recordOf(7007, 77, [
 const REHEARSAL = recordOf(7008, 78, [
   { try: 1, agent: { hand_over_version: 1, place: "github-hosted", mode: "rehearsal", finished: true, note: "no model was called" }, apply: applied(commit("f1"), 38), checks: passed, review: { verdict: "approve", summary: "Fine.", problems: [], mode: "rehearsal", commit: commit("f1") }, gate: gated(1, answer("would_merge", "low_risk_all_clear")) },
 ]);
-const REAL = [ONE, RETRY, STOPPED, NO_ANSWER, AT_TURNS, AT_SPEND, MISSING];
+const WITH_MODELS = [ONE, RETRY, STOPPED, NO_ANSWER, AT_TURNS, AT_SPEND, MISSING];
 
 // What the owner observed afterwards. Issue 71 was assessed and merged as it was recommended.
 // On issue 72 the owner pushed one more commit, merged that one, and assessed that one.
@@ -108,7 +108,7 @@ const total = (amounts) => Number(amounts.reduce((sum, usd) => sum + usd, 0).toF
 const tryRow = (scope, key) => scope.usage.tries.find((row) => row.try === `${REPO}#${key}`);
 const runRow = (scope, key) => scope.endings.by_run.find((row) => row.run === `${REPO}#${key}`);
 const proposalRow = (scope, key) => scope.endings.by_run.flatMap((row) => row.proposals).find((row) => row.try === `${REPO}#${key}`);
-const real = (observations = OWNER) => scopeOf(read([...REAL, REHEARSAL], observations), "practice/undated");
+const withModels = (observations = OWNER) => scopeOf(read([...WITH_MODELS, REHEARSAL], observations), "practice/undated");
 
 test("the borrowed amounts are enough to tell the made-up tries apart", () => {
   assert.ok(SPENT.length >= 3);
@@ -265,11 +265,11 @@ test("missing usage is not known, a reported zero is a zero, and the two never r
 });
 
 test("the totals over every made-up run are worked out from what the records hold, and say what is missing", () => {
-  const { usage, counts } = real();
+  const { usage, counts } = withModels();
   // Nine author tries. Seven reported a spend. The cut-off try and the try with missing usage did not.
   assert.deepEqual([usage.author.tries, usage.author.tries_with_spend, usage.author.partial], [9, 7, true]);
-  assert.equal(spentIn(REAL).length, 7);
-  assert.equal(usage.author.spend_usd, total(spentIn(REAL)));
+  assert.equal(spentIn(WITH_MODELS).length, 7);
+  assert.equal(usage.author.spend_usd, total(spentIn(WITH_MODELS)));
   assert.equal(counts.recorded_author_spend_usd, usage.author.spend_usd);
   // Four reviews by a model. Three came with counts: 1200 + 2000 + 1500 in, and 300 + 500 + 400 out.
   assert.deepEqual(usage.reviewer, { reviews: 4, reviews_with_tokens: 3, input_tokens: 4700, output_tokens: 1200, partial: true, models: [REVIEWER] });
@@ -279,7 +279,7 @@ test("the totals over every made-up run are worked out from what the records hol
 // --- how a run ended ---
 
 test("the stage and the reason a run ended at are reported apart from the last answer the gate gave", () => {
-  const scope = real();
+  const scope = withModels();
   // One try, recommended: the run ended at the gate, with the gate's own reason.
   assert.deepEqual(runRow(scope, "7001#1"), {
     run: `${REPO}#7001#1`,
@@ -306,7 +306,7 @@ test("the stage and the reason a run ended at are reported apart from the last a
 });
 
 test("the runs of one scope are counted by how they ended, with retries and stopped runs", () => {
-  const { endings } = real();
+  const { endings } = withModels();
   assert.deepEqual(endings.runs, { with_final_record: 7, no_final_record: 0, retried: 3, stopped: 4, ending_not_recorded: 0 });
   assert.deepEqual(endings.ended_at, { agent: 3, gate: 2, not_known: 1, review: 1 });
   assert.deepEqual(endings.ended_because, { agent_run_interrupted: 3, low_risk_all_clear: 2, no_review: 1, second_try_left_no_answer: 1 });
@@ -314,7 +314,7 @@ test("the runs of one scope are counted by how they ended, with retries and stop
 });
 
 test("recommended, merged later, commit changed and not assessed are separate observations of the exact commit", () => {
-  const card = read([...REAL, REHEARSAL], OWNER);
+  const card = read([...WITH_MODELS, REHEARSAL], OWNER);
   const scope = scopeOf(card, "practice/undated");
   // Six tries had their change written as a commit. The gate recommended two of them.
   assert.deepEqual(scope.endings.proposals, { total: 6, recommended: 2, merged_later: 3, merge_not_observed: 3, commit_changed: 2, assessed: 1, not_assessed: 5 });
@@ -328,13 +328,13 @@ test("recommended, merged later, commit changed and not assessed are separate ob
   assert.deepEqual([proposalRow(scope, "7003#1#1").merged_later, proposalRow(scope, "7003#1#1").commit_changed, proposalRow(scope, "7003#1#1").assessed], [null, null, false]);
   // An observation made after the cutoff changes nothing in a report made for that cutoff.
   const late = OWNER.map((one) => ({ ...one, at: "2026-12-28T00:00:00Z" }));
-  assert.deepEqual(real(late).endings.proposals, { total: 6, recommended: 2, merged_later: 0, merge_not_observed: 6, commit_changed: 0, assessed: 0, not_assessed: 6 });
+  assert.deepEqual(withModels(late).endings.proposals, { total: 6, recommended: 2, merged_later: 0, merge_not_observed: 6, commit_changed: 0, assessed: 0, not_assessed: 6 });
   // No rate is worked out from these counts.
   assert.equal(JSON.stringify(scope.endings).includes("rate"), false);
 });
 
-test("rehearsals are kept apart from real runs, and a rehearsal shows no model usage", () => {
-  const card = read([...REAL, REHEARSAL], OWNER);
+test("a rehearsal is kept apart from the runs written as runs with models, and shows no model usage", () => {
+  const card = read([...WITH_MODELS, REHEARSAL], OWNER);
   assert.deepEqual(card.scopes.map((scope) => scope.scope), ["practice/undated", "rehearsal/undated"]);
   const rehearsal = scopeOf(card, "rehearsal/undated");
   assert.deepEqual(rehearsal.usage.author, { tries: 0, tries_with_spend: 0, spend_usd: null, partial: false, starts_with_no_record: 0, models: [] });
@@ -342,7 +342,7 @@ test("rehearsals are kept apart from real runs, and a rehearsal shows no model u
   assert.deepEqual(rehearsal.usage.tries, [{ try: `${REPO}#7008#1#1`, issue: 78, author: null, reviewer: null }]);
   assert.deepEqual(rehearsal.endings.runs, { with_final_record: 1, no_final_record: 0, retried: 0, stopped: 0, ending_not_recorded: 0 });
   assert.deepEqual(rehearsal.endings.proposals, { total: 1, recommended: 1, merged_later: 0, merge_not_observed: 1, commit_changed: 0, assessed: 0, not_assessed: 1 });
-  // The rehearsal's try and its proposal are in no count of the real runs.
+  // The rehearsal's try and its proposal are in no count of the other runs.
   assert.equal(scopeOf(card, "practice/undated").usage.tries.some((row) => row.try.includes("#7008#")), false);
   assert.equal(scopeOf(card, "practice/undated").endings.runs.with_final_record, 7);
 });
@@ -350,7 +350,7 @@ test("rehearsals are kept apart from real runs, and a rehearsal shows no model u
 // --- the budget measure ---
 
 test("M13 counts a try that completed, a try stopped at a limit and a try with no stop reason apart", () => {
-  const scope = real();
+  const scope = withModels();
   // Nine author tries. Five completed. One stopped at the turn limit and one at the spend limit: their own results say so.
   // Two have no stop reason: the try whose job was cut off, and the try whose result gave none.
   const m13 = rowOf(scope, "M13");
@@ -458,7 +458,7 @@ test("only plain codes and model ids are copied from a record, so free text cann
 });
 
 test("the Markdown summary shows the usage and the endings of each scope, and says what the spend is not", () => {
-  const card = read([...REAL, REHEARSAL], OWNER);
+  const card = read([...WITH_MODELS, REHEARSAL], OWNER);
   const text = scorecardMarkdown(card);
   assert.equal(text.match(/^### Model usage$/gm).length, 2);
   assert.equal(text.match(/^### How the runs ended$/gm).length, 2);
@@ -477,7 +477,7 @@ test("the Markdown summary shows the usage and the endings of each scope, and sa
 test("the worked summary in docs/metrics.md is what the reader writes for these made-up records", () => {
   const doc = readFileSync(join(here, "..", "..", "docs", "metrics.md"), "utf8");
   const section = doc.slice(doc.indexOf("\n## A worked summary\n"), doc.indexOf("\n## Counting rules\n"));
-  const written = scorecardMarkdown(read([...REAL, REHEARSAL], OWNER)).split("\n");
+  const written = scorecardMarkdown(read([...WITH_MODELS, REHEARSAL], OWNER)).split("\n");
   const rows = section.split("\n").filter((line) => line.startsWith(`| ${REPO}#`));
   const totals = section.split("\n").filter((line) => /^- (Runs with a final record|Reviewer tokens|Proposals): /.test(line));
   // Seven runs and six proposals, and the three lines of totals. No amount is among them.
@@ -499,11 +499,11 @@ test("the command writes the same usage and endings, and input files in another 
     execFileSync(process.execPath, [metricsBin, "--records", folder, "--observations", join(folder, "observations.jsonl"), "--cutoff", CUTOFF, "--out", out], { env: { ...process.env, OPA: join(out, "no-such-opa") }, stdio: "pipe" });
     return { json: readFileSync(join(out, "scorecard.json"), "utf8"), text: readFileSync(join(out, "scorecard.md"), "utf8") };
   };
-  const straight = run(write([...REAL, REHEARSAL], OWNER));
+  const straight = run(write([...WITH_MODELS, REHEARSAL], OWNER));
   const card = JSON.parse(straight.json);
   assert.deepEqual([scopeOf(card, "practice/undated").usage.author.tries, scopeOf(card, "practice/undated").endings.runs.stopped], [9, 4]);
-  assert.deepEqual(scopeOf(card, "practice/undated").usage, real().usage);
-  assert.deepEqual(scopeOf(card, "practice/undated").endings, real().endings);
-  assert.equal(straight.text, scorecardMarkdown(read([...REAL, REHEARSAL], OWNER)));
-  assert.deepEqual(run(write([...REAL, REHEARSAL].reverse(), [...OWNER].reverse())), straight);
+  assert.deepEqual(scopeOf(card, "practice/undated").usage, withModels().usage);
+  assert.deepEqual(scopeOf(card, "practice/undated").endings, withModels().endings);
+  assert.equal(straight.text, scorecardMarkdown(read([...WITH_MODELS, REHEARSAL], OWNER)));
+  assert.deepEqual(run(write([...WITH_MODELS, REHEARSAL].reverse(), [...OWNER].reverse())), straight);
 });
