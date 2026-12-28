@@ -1204,7 +1204,7 @@ test("a binary file is never a small change: the count is not known, and the har
 });
 
 // The apply job's two size commands, run by hand in a made-up repo with something staged.
-function countStaged({ stage, settings = trusted({ mode: "enforce", paths: PATHS }), afterMeasure = () => {} }) {
+function countStaged({ stage, settings = trusted({ mode: "enforce", paths: PATHS }), afterMeasure = () => {}, noteAt = (dir) => join(dir, "size-budget.json") }) {
   const dir = mkdtempSync(join(tmpdir(), "factory-budget-count-"));
   const work = join(dir, "work");
   mkdirSync(work);
@@ -1220,8 +1220,8 @@ function countStaged({ stage, settings = trusted({ mode: "enforce", paths: PATHS
   const measured = spawnSync(process.execPath, [bin("size.mjs"), "review", "--base", base, "--note", join(dir, "size.json")], { cwd: work, encoding: "utf8", env });
   assert.equal(measured.status, 0, measured.stderr);
   afterMeasure(work, dir);
-  const ran = spawnSync(process.execPath, [bin("size-budget.mjs"), "--settings", join(dir, "settings.json"), "--size", join(dir, "size.json"), "--note", join(dir, "size-budget.json")], { cwd: work, encoding: "utf8", env });
-  return { status: ran.status, printed: `${ran.stdout}${ran.stderr}`, note: readJson(join(dir, "size-budget.json")), size: readJson(join(dir, "size.json")), base, work };
+  const ran = spawnSync(process.execPath, [bin("size-budget.mjs"), "--settings", join(dir, "settings.json"), "--size", join(dir, "size.json"), "--note", noteAt(dir)], { cwd: work, encoding: "utf8", env });
+  return { status: ran.status, printed: `${ran.stdout}${ran.stderr}`, note: readJson(noteAt(dir)), size: readJson(join(dir, "size.json")), base, work };
 }
 
 test("a submodule is not counted: it is one line whatever it brings, and the hard limits do not stop it", { skip: !tools }, () => {
@@ -1263,6 +1263,12 @@ test("the count command never stops the job, and says not known for anything it 
   // A size note with a total that is not this change's.
   const padded = countStaged({ stage, afterMeasure: (work, dir) => writeJson(join(dir, "size.json"), { ...readJson(join(dir, "size.json")), cumulative: { files: 2, lines: { added: 10, removed: 0 } } }) });
   assert.deepEqual([padded.status, padded.note.counted, padded.note.why], [0, false, "listing_differs"]);
+
+  // A note that cannot be written down: the command still ends normally, and says so. There is then no note,
+  // and a repo that holds the budget gets "not known" at the gate.
+  const unwritten = countStaged({ stage, noteAt: (dir) => join(dir, "size.json", "note.json") });
+  assert.deepEqual([unwritten.status, unwritten.note], [0, null]);
+  assert.match(unwritten.printed, /^::warning::The count for the size budget could not be made or written down, so it is not known\.$/m);
 
   // A call it cannot read is a mistake in the workflow, and that does stop.
   const bare = spawnSync(process.execPath, [bin("size-budget.mjs"), "--note", join(tmpdir(), "nowhere.json")], { encoding: "utf8" });

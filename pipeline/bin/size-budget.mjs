@@ -21,15 +21,15 @@ const given = options(process.argv.slice(2));
 if (!given.settings || !given.size || !given.note) fail("size-budget.mjs needs --settings, --size and --note.");
 
 const settings = readJson(given.settings);
-const note = counted();
 try {
+  const note = counted();
   writeJson(given.note, note);
   const line = budgetLine(budgetFacts({ note, settings }));
   if (note.counted) console.log(line);
   else warn(line);
 } catch {
   // The job goes on to its scan. With no note, a repo that holds the budget gets "not known" at the gate.
-  warn("The note for the size budget could not be written, so the count is not known.");
+  warn("The count for the size budget could not be made or written down, so it is not known.");
 }
 
 function counted() {
