@@ -7,7 +7,7 @@ This page keeps two things apart in every section:
 - **Declared**: what the repo's settings file on the default branch asks for.
 - **Observed**: what the factory's checks job reported about one run of the command.
 
-It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+Twelve rehearsals went through it on 29 December 2026, on GitHub's machines, ten of them with a check declared. A rehearsal calls no model. No real run has gone through it.
 
 ## What a repo declares
 
@@ -168,8 +168,8 @@ A record written by the newer commit is version 11. The metrics reader of an old
 
 ## Limits
 
-- It has run only in this repo's own tests. Those take the workflow's own step lines and run them on one machine, with stand-ins for GitHub and for the secret scanner. No rehearsal and no real run has gone through it.
-- The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. GitHub's page on variables says each step has an output file of its own. It does not say when the runner reads that file. This has not been watched on GitHub for this step.
+- **No real run has gone through it.** Twelve rehearsals have, on GitHub's machines, in one private repo: two with nothing declared, eight with a required check and two with an advisory one. They showed a pass, a failure that was sent back once, a failure on both tries, both commands failing, an output with a made-up key-shaped value that was left out, and a result file rewritten by code from the change, which went to a person. The rehearsals did not reach a checks job that is skipped or does not end normally, a run with one of the two accounts missing, or a scanner that cannot be fetched or that fails. Those are in this repo's own tests, which take the workflow's own step lines and run them on one machine, with stand-ins for GitHub and for the secret scanner.
+- The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. GitHub's page on variables says each step has an output file of its own. It does not say when the runner reads that file. In the rehearsals the step's output reached the gate as the command had ended, and in one of them it still did after a test rewrote the result file. No rehearsal tried to write to the step's own output file from a later step, so that has not been watched on GitHub.
 - The exit status is written by the same job that runs the command, on the same machine. Hiding the output file from the command, as the workflow does, is not proof against a process that goes looking for it. The second account, and the rule that both must agree, are there for that reason. A process the command leaves running is not covered.
 - The reviewer still reads a change whose required check failed, when the check command passed. The gate then sends it back, or to a person. Skipping the review in that case is not built.
 - When both commands fail, the reason names the architecture check. The agent is told that the check command failed as well, and is given the end of both outputs, each from its own screened block and in half the room. One that was left out is named, with the reason.
