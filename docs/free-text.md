@@ -2,7 +2,7 @@
 
 Five kinds of free text travel through a run. This page says where each may go, what the run record keeps, and what a second try is told.
 
-It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+Seven rehearsals went through it on 29 December 2026, on GitHub's machines. A rehearsal calls no model. No real run has gone through it. Those seven were of a repo that declares no architecture check, so the architecture output has not been through a rehearsal.
 
 ## The five kinds of text
 
@@ -189,5 +189,5 @@ The author asking for tests before a pull request is opened is not built. When i
 - **It does not read file paths or the settings' patterns.** They are in the gate's facts and so in the record.
 - **It shows a plan to split a task nowhere.** For a task that is too large the agent is asked to change nothing and give a plan to split it. The plan is part of its summary. With no change there is no pull request to show a summary, and from record version 10 the record does not keep one. The plan is in the stored result file, in `factory-change-1` and `factory-try-1`, and a person has to open it there.
 - **It prints nothing of the check output or the architecture output.** A person who wants to see why a check failed has the stored file, when the end was kept, or has to run the command.
-- **It has not run on GitHub.** The checks job's lines were run on one machine, with stand-ins for the scanner. No rehearsal has gone through any of it.
-- **The architecture command's screen has not run on GitHub either.** Its lines were run on one machine: in this repo's own tests, with a stand-in for the scanner, and by hand with the pinned scanner. By hand, an ordinary output was kept, and an output with a made-up key-shaped value was left out. No rehearsal and no real run has gone through it.
+- **No real run has gone through it.** Seven rehearsals have, on GitHub's machines, with the pinned scanner. The checks job's step kept the end of a failed check's output in one and left it out in another, where a test printed a made-up value with the shape of a key. The reviewer's screen kept clean words and left out words that held such a value. Three things have run only in this repo's own tests: a summary with words in it, because a rehearsal's result has none; the notes as a second try's prompt shows them, because a rehearsal calls no model; and a scanner that cannot be fetched, that fails or that leaves no usable report.
+- **The architecture command's screen has not run on GitHub.** The seven rehearsals were of a repo that declares no architecture check. This screen's lines were run on one machine: in this repo's own tests, with a stand-in for the scanner, and by hand with the pinned scanner. By hand, an ordinary output was kept, and an output with a made-up key-shaped value was left out. No rehearsal and no real run has gone through it.
