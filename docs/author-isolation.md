@@ -17,7 +17,7 @@ The public sources were read on 29 December 2026. Quotes are short and exact. No
 
 ## 1. The current set-up
 
-This part comes from the files in this repo, at the lines given. "The workflow" is [`.github/workflows/try.yml`](../.github/workflows/try.yml).
+This part comes from the files in this repo, at the lines given. The line numbers are those of commit `4ea39b4`, and they move as the files change. "The workflow" is [`.github/workflows/try.yml`](../.github/workflows/try.yml).
 
 ### What tools the agent has
 
@@ -304,7 +304,7 @@ A try of it on a local machine is not a run and not a rehearsal of the factory. 
    cat "$T/current/mock.log"
    ```
 
-4. Try the control: the same calls with the limits taken away.
+4. Try the control: the same calls with the limits taken away. This switches the command line's own limits off. Run it only as written here: inside `offline`, with the made-up key, the stand-in provider and the trial folder.
 
    ```sh
    offline bash "$T/try.sh" control --bare --permission-mode bypassPermissions
@@ -335,7 +335,7 @@ These three steps were written from the runtime's README and its settings schema
    cat "$T/sandbox/mock.log"
    ```
 
-8. Try the control inside the runtime: the command line's own limits off, so that the runtime alone stands between the calls and the files.
+8. Try the control inside the runtime: the command line's own limits off, so that the runtime alone stands between the calls and the files. As in step 4, run it only as written here.
 
    ```sh
    WRAP="srt --settings $T/sandbox-control/srt-settings.json --" offline bash "$T/try.sh" sandbox-control --bare --permission-mode bypassPermissions
