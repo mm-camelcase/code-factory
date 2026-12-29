@@ -276,6 +276,8 @@ jobs:
       pr_number: ${{ steps.write.outputs.pr_number }}
       author_test: ${{ steps.request.outputs.due }}
       candidate_tree: ${{ steps.request.outputs.tree }}
+      task_sha256: ${{ steps.request.outputs.task_sha256 }}
+      agent_sha256: ${{ steps.request.outputs.agent_sha256 }}
     steps:
       - name: Check out the target repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -395,7 +397,8 @@ jobs:
           BASE_SHA: ${{ inputs.base_sha }}
         run: |
           node "$FACTORY/pipeline/bin/author-test.mjs" decide --settings "$RUNNER_TEMP/task/settings.json" \
-            --agent "$RUNNER_TEMP/change/agent.json" --writable "$WRITABLE" --try "$TRY" \
+            --agent "$RUNNER_TEMP/change/agent.json" --task "$RUNNER_TEMP/task/task.json" \
+            --writable "$WRITABLE" --try "$TRY" \
             --base "$BASE_SHA" --base-tree "$(git rev-parse --quiet --verify "$BASE_SHA^{tree}" || true)" \
             --start "$(git rev-parse HEAD)" --tree "$(git write-tree)" \
             --out "$RUNNER_TEMP/apply/author-test.json"
@@ -599,14 +602,19 @@ jobs:
           mv "$RUNNER_TEMP/author-test-screened.json" "$RUNNER_TEMP/author-test/result.json"
           echo "The end of the output: ${state/_/ }. Nothing of it is shown here."
 
+      # One file leaves this machine: the result. Code from the change ran here and can write into the
+      # folder the result is in, so the folder is not uploaded.
       - name: Keep the result
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: factory-author-test-${{ inputs.try }}
-          path: ${{ runner.temp }}/author-test
+          path: ${{ runner.temp }}/author-test/result.json
           if-no-files-found: error
 
   # Publishes a candidate whose requested test passed, and does nothing else. It runs only then.
+  # It needs two things of the test job: GitHub says the job ended normally, and the job's own step said
+  # the command passed. A test job that failed, was cancelled or was cut off publishes nothing, whatever
+  # its step output says.
   # It builds the candidate once more, on its own machine, and writes it only when its tree is the tree the
   # apply job measured and the tree the test ran on. The step that writes is the apply job's own write step,
   # word for word, and a test holds the two together. A candidate whose test failed, or left no result,
@@ -614,7 +622,7 @@ jobs:
   publish:
     name: Publish the tested change
     needs: [apply, pretest]
-    if: ${{ !cancelled() && needs.apply.outputs.author_test == 'true' && needs.pretest.outputs.passed == 'true' }}
+    if: ${{ !cancelled() && needs.apply.outputs.author_test == 'true' && needs.pretest.result == 'success' && needs.pretest.outputs.passed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -650,6 +658,28 @@ jobs:
         with:
           name: factory-change-${{ inputs.try }}
           path: ${{ runner.temp }}/change
+
+      # Both downloads above happen after code from the change ran in the test job. The patch is held to
+      # the tree in the next step. The other two files this job reads are held here, before any step reads
+      # them: the task, and the agent's result file, whose words go into the commit message and the pull
+      # request. Each must have the sha256 digest the apply job took of the file it read. A difference, or
+      # a digest that is not there in full, is an error, and nothing is written.
+      - name: Hold the task and the result file to the ones the apply job read
+        env:
+          TASK_SHA256: ${{ needs.apply.outputs.task_sha256 }}
+          AGENT_SHA256: ${{ needs.apply.outputs.agent_sha256 }}
+        run: |
+          for digest in "$TASK_SHA256" "$AGENT_SHA256"; do
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::The apply job gave no sha256 digest for the task or for the result file. Nothing is written."
+              exit 1
+            fi
+          done
+          if ! printf '%s  %s\n' "$TASK_SHA256" "$RUNNER_TEMP/task/task.json" "$AGENT_SHA256" "$RUNNER_TEMP/change/agent.json" | sha256sum --check --strict; then
+            echo "::error::A file this job fetched is not the one the apply job read. Nothing is written."
+            exit 1
+          fi
+          echo "The task and the result file are the ones the apply job read."
 
       - name: Build the candidate and hold it to the tree that was tested
         env:
@@ -1139,12 +1169,20 @@ jobs:
             --author-test-job "$AUTHOR_TEST_JOB" --author-test-passed "$AUTHOR_TEST_PASSED" --author-test-tree "$AUTHOR_TEST_TREE" \
             --pr "$PR" --checks-job "$CHECKS_JOB" --tested-commit "$TESTED_COMMIT"
 
+      # The label and the comment go on the pull request, or on the issue when there is none.
+      # One case leaves a label behind that is no longer true. A test the author asked for failed on the first
+      # try, so nothing was published and the issue was labelled "try again". This second try then opened the
+      # pull request, and the labels above go there. The issue's "try again" is taken off here, in that case
+      # only: this is try 2, it was given no pull request, and there is one now. In every other case this step
+      # makes the calls it always made.
       - name: Label and comment, nothing more
         env:
           GH_TOKEN: ${{ github.token }}
           LABEL: ${{ steps.gate.outputs.label }}
           PR: ${{ needs.apply.outputs.pr_number || needs.publish.outputs.pr_number || inputs.pr_number }}
           ISSUE: ${{ inputs.issue_number }}
+          TRY: ${{ inputs.try }}
+          PR_BEFORE: ${{ inputs.pr_number }}
         run: |
           target="${PR:-$ISSUE}"
           make_label() { gh label create "$1" --repo "$GITHUB_REPOSITORY" --color "$2" --description "$3" --force > /dev/null; }
@@ -1157,6 +1195,9 @@ jobs:
               gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$target/labels/${old// /%20}" > /dev/null 2>&1 || true
             fi
           done
+          if [ "$TRY" = "2" ] && [ -z "$PR_BEFORE" ] && [ -n "$PR" ]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/factory:%20try%20again" > /dev/null 2>&1 || true
+          fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$target/labels" -f "labels[]=$LABEL" > /dev/null
           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$target/comments" -F "body=@$RUNNER_TEMP/steps/gate/comment.md" > /dev/null
 

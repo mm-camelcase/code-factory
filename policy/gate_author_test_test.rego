@@ -25,12 +25,13 @@ answer_of(facts) := [decision.result, decision.reason] if {
 
 with_test(facts, block) := object.union(facts, {"author_test": block})
 
-# What the pipeline writes when nothing was asked for, or when what was asked for was refused.
+# What the pipeline writes when nothing was asked for, or when what was asked for was refused: the fixed
+# word for why nothing ran is part of the block (pipeline/lib/author-test.mjs).
 nothing_ran := [
-	{"request": "none", "execution": "none", "published": true},
-	{"request": "none", "execution": "none", "published": false},
-	{"request": "refused", "execution": "none", "published": true},
-	{"request": "refused", "execution": "none", "published": false},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": false},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": true},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": false},
 ]
 
 passed := {"request": "check", "execution": "ran", "result": "passed", "published": true}
@@ -145,6 +146,88 @@ test_anything_unsettled_needs_a_person_on_either_try if {
 			}
 		}
 	}
+}
+
+# --- each fact in a block has to be there and exactly right ---
+
+# Nothing was asked, or the request was refused, and the block still says how a command ended.
+# No such block is written by the pipeline. It must not pass as settled.
+nothing_asked_with_a_result := [
+	{"request": "none", "execution": "none", "result": "failed", "published": true},
+	{"request": "none", "execution": "none", "result": "passed", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request", "result": "failed", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request", "result": "passed", "published": false},
+	{"request": "refused", "execution": "none", "result": "failed", "published": true},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "result": "failed", "published": true},
+]
+
+test_nothing_asked_with_a_result_beside_it_is_not_settled if {
+	every block in nothing_asked_with_a_result {
+		every tries in [1, 2] {
+			every facts in [clear, unpublished] {
+				answer_of(with_test(object.union(facts, {"tries": tries}), block)) == not_verified_answer
+			}
+		}
+	}
+}
+
+# The pipeline says why nothing ran, in one fixed word for each case, and whether this try published, as yes or no.
+# A block with no reason, another case's reason, no "published", or one that is not yes or no is not one it writes.
+nothing_asked_and_one_fact_off := [
+	{"request": "none", "execution": "none", "published": true},
+	{"request": "none", "execution": "none", "published": false},
+	{"request": "refused", "execution": "none", "published": true},
+	{"request": "refused", "execution": "none", "published": false},
+	{"request": "none", "execution": "none", "reason": "request_refused", "published": true},
+	{"request": "refused", "execution": "none", "reason": "no_request", "published": true},
+	{"request": "none", "execution": "none", "reason": "time_limit", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request"},
+	{"request": "refused", "execution": "none", "reason": "request_refused"},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": "true"},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": 1},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": true, "note": "anything"},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": false, "refused_because": "not_a_name"},
+]
+
+test_nothing_asked_needs_its_own_reason_and_a_yes_or_no_and_no_other_fact if {
+	every block in nothing_asked_and_one_fact_off {
+		every tries in [1, 2] {
+			every facts in [clear, unpublished] {
+				answer_of(with_test(object.union(facts, {"tries": tries}), block)) == not_verified_answer
+			}
+		}
+	}
+}
+
+# A pass or a failure with one more fact beside it, or with "published" in another form.
+ran_and_one_fact_off := [
+	{"request": "check", "execution": "ran", "result": "passed", "reason": "time_limit", "published": true},
+	{"request": "check", "execution": "ran", "result": "passed", "published": true, "exit_code": 1},
+	{"request": "check", "execution": "ran", "result": "passed", "published": "true"},
+	{"request": "check", "execution": "ran", "result": "failed", "reason": "time_limit", "published": false},
+	{"request": "check", "execution": "ran", "result": "failed", "reason": "conflicting", "published": false},
+	{"request": "check", "execution": "ran", "result": "failed", "published": false, "exit_code": 0},
+	{"request": "check", "execution": "ran", "result": "failed", "published": "false"},
+]
+
+test_a_pass_or_a_failure_with_one_more_fact_is_not_verified_and_never_sent_back if {
+	every block in ran_and_one_fact_off {
+		every tries in [1, 2] {
+			every facts in [clear, unpublished] {
+				answer_of(with_test(object.union(facts, {"tries": tries}), block)) == not_verified_answer
+			}
+		}
+	}
+}
+
+# The four blocks the pipeline writes when nothing ran, the one it writes for a published pass and the one it
+# writes for a failure are still read as before.
+test_the_blocks_the_pipeline_writes_are_read_as_they_were if {
+	count(nothing_ran) == 4
+	every block in array.concat(nothing_ran, [passed]) {
+		answer_of(with_test(clear, block)) == ["would_merge", "low_risk_all_clear"]
+	}
+	answer_of(with_test(unpublished, failed)) == ["try_again", "author_test_failed"]
 }
 
 # --- the older rules keep their place ---

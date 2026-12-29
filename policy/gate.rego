@@ -189,24 +189,24 @@ size_budget_band_is_known if input.size_budget.band in size_budget_bands
 #   held size budget keep their place and their reasons, and none of them is retried. They come
 #   before the architecture check's rules: after a failure nothing was published, so that check
 #   did not run, and its "not verified" would answer for a failure the author can repair.
-author_test_is_settled if {
-	input.author_test.request in {"none", "refused"}
-	input.author_test.execution == "none"
+author_test_is_settled if input.author_test in author_test_settled_blocks
+
+author_test_failed if input.author_test == author_test_failed_block
+
+# The whole block is compared, so a fact that is missing, one that is there and should not be, and a
+# value in another form each make a block that is neither settled nor a failure. These are the blocks
+# the pipeline writes, word for word: nothing was asked or the request was refused, so nothing ran,
+# whether or not this try published; and the one name was asked, ran, passed, and this try published.
+author_test_settled_blocks := {
+	{"request": "none", "execution": "none", "reason": "no_request", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": false},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": true},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": false},
+	{"request": "check", "execution": "ran", "result": "passed", "published": true},
 }
 
-author_test_is_settled if {
-	input.author_test.request == "check"
-	input.author_test.execution == "ran"
-	input.author_test.result == "passed"
-	input.author_test.published == true
-}
-
-author_test_failed if {
-	input.author_test.request == "check"
-	input.author_test.execution == "ran"
-	input.author_test.result == "failed"
-	input.author_test.published == false
-}
+# The one name was asked, ran and failed, and this try published nothing.
+author_test_failed_block := {"request": "check", "execution": "ran", "result": "failed", "published": false}
 
 # From 0.10.0 the pipeline says what came of a test the author asked for, in `input.author_test`,
 # for a repo whose settings on the default branch switch such requests on. Facts with no such block

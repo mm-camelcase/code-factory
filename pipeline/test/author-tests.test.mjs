@@ -17,6 +17,7 @@
 // The marker is an inert made-up string. It is not a credential and does not look like one.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -229,6 +230,21 @@ test("the facts the policy reads are fixed words and one yes or no, and the entr
   assert.deepEqual(authorTestFacts(entry), { request: "check", execution: "ran", result: "failed", published: false });
   assert.deepEqual(gateFacts({ tryNumber: 1, settings: ON, authorTest: entry }).author_test, authorTestFacts(entry));
   assert.deepEqual(authorTestFacts(evidence({ jobResult: "failure" })), { request: "check", execution: "interrupted", reason: "no_result", published: false });
+  // The policy compares the whole block. These are the blocks it names, written the way the policy file writes them:
+  // nothing asked or a refused request, published or not, a published pass, and a failure with nothing published.
+  const nothingAsked = (published) => evidence({ note: { request: "none", due: false }, published });
+  const refused = (published) => evidence({ note: { request: "refused", refused_because: "unknown_name", due: false }, published });
+  const named = [nothingAsked(true), nothingAsked(false), refused(true), refused(false), evidence({ reportedPassed: "true", file: PASSED, published: true }), entry].map(authorTestFacts);
+  assert.deepEqual(named, [
+    { request: "none", execution: "none", reason: "no_request", published: true },
+    { request: "none", execution: "none", reason: "no_request", published: false },
+    { request: "refused", execution: "none", reason: "request_refused", published: true },
+    { request: "refused", execution: "none", reason: "request_refused", published: false },
+    { request: "check", execution: "ran", result: "passed", published: true },
+    { request: "check", execution: "ran", result: "failed", published: false },
+  ]);
+  const gateRego = readFileSync(join(root, "policy", "gate.rego"), "utf8");
+  for (const block of named) assert.ok(gateRego.includes(JSON.stringify(block).replaceAll('":', '": ').replaceAll(',"', ', "')), JSON.stringify(block));
   assert.deepEqual(entry.output, { state: "passed_on", characters: 18, cut_bytes: 0 });
   assert.equal(JSON.stringify(entry).includes("not ok"), false);
   assert.equal(JSON.stringify(shapeAuthorTest(entry)).includes("not ok"), false);
@@ -390,6 +406,9 @@ const WRITE_STEP = "Write the branch and the pull request";
 const SUMMARY_STEP = "Screen the agent's summary before it is shown";
 const HELD_STEP = "Build the candidate and hold it to the tree that was tested";
 const PUT_BACK_STEP = "Put the first try's change back, as it was tested";
+const DIGEST_STEP = "Hold the task and the result file to the ones the apply job read";
+const KEEP_STEP = "Keep the result";
+const LABEL_STEP = "Label and comment, nothing more";
 
 test("the job that runs the candidate gets a read-only token and nothing else it does not need", () => {
   const job = jobNamed("pretest");
@@ -406,7 +425,11 @@ test("the job that runs the candidate gets a read-only token and nothing else it
   assert.deepEqual(stepNames("pretest"), ["Check out the commit the change was made against", "Get the proposal", CANDIDATE_STEP, "Install Java", "Install Node", TEST_STEP, SCANNER_STEP, SCREEN_STEP, "Keep the result"]);
   // Every action is pinned to a full commit id, and the one upload is the result folder.
   for (const used of text.matchAll(/^ {8}uses: (.*)$/gm)) assert.match(used[1], /^actions\/[a-z-]+@[0-9a-f]{40} # v[\d.]+$/);
-  assert.deepEqual([...text.matchAll(/^ {10}path: (.*)$/gm)].map((found) => found[1]), ["${{ runner.temp }}/change", "${{ runner.temp }}/author-test"]);
+  // What leaves the machine is one file. The folder it sits in is on a machine where code from the change ran.
+  assert.deepEqual([...text.matchAll(/^ {10}path: (.*)$/gm)].map((found) => found[1]), ["${{ runner.temp }}/change", "${{ runner.temp }}/author-test/result.json"]);
+  // The gate job puts that one file where its program looks for it.
+  assert.match(jobText("gate"), /name: Get the result of the test the author asked for\n {8}if: \$\{\{ needs\.pretest\.result == 'success' \}\}\n {8}continue-on-error: true\n {8}uses: .*\n {8}with:\n {10}name: factory-author-test-\$\{\{ inputs\.try \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/steps\/author-test\n/);
+  assert.ok(readFileSync(bin("gate.mjs"), "utf8").includes('const authorTestFile = from("author-test", "result.json");'));
 });
 
 test("the command is the one from the default branch, with the checks job's own wrapper, a time limit, and no output in the log or the result", () => {
@@ -439,7 +462,8 @@ test("nothing is written before the test passed, and only for the tree that was 
   assert.ok(decideLines.includes('--settings "$RUNNER_TEMP/task/settings.json"'));
   assert.equal(decideLines.includes(".code-factory.json"), false);
   const publish = jobNamed("publish");
-  assert.equal(publish.condition, "${{ !cancelled() && needs.apply.outputs.author_test == 'true' && needs.pretest.outputs.passed == 'true' }}");
+  // It needs both: a test job that ended normally, and that job's own word that the command passed.
+  assert.equal(publish.condition, "${{ !cancelled() && needs.apply.outputs.author_test == 'true' && needs.pretest.result == 'success' && needs.pretest.outputs.passed == 'true' }}");
   assert.equal(publish.needs, "[apply, pretest]");
   // The publish job holds what the apply job holds and no more, and writes with the apply job's own lines.
   assert.deepEqual(publish.permissions, jobNamed("apply").permissions);
@@ -450,6 +474,22 @@ test("nothing is written before the test passed, and only for the tree that was 
   assert.deepEqual(publishWrite, applyWrite);
   assert.deepEqual(stepNamed("publish", SUMMARY_STEP), stepNamed("apply", SUMMARY_STEP));
   assert.ok(stepNames("publish").indexOf(HELD_STEP) < stepNames("publish").indexOf(WRITE_STEP));
+  // The task and the result file are fetched again by the publish job, after code from the change ran in the test job.
+  // They are held to the digests the apply job took, in the job's first step of its own: no step before it runs a line.
+  const names = stepNames("publish");
+  const held = stepNamed("publish", DIGEST_STEP);
+  for (const later of [HELD_STEP, SCANNER_STEP, SUMMARY_STEP, WRITE_STEP]) assert.ok(names.indexOf(DIGEST_STEP) < names.indexOf(later), later);
+  assert.deepEqual(stepsOf("publish").slice(0, names.indexOf(DIGEST_STEP)).filter((step) => /^ {8}run: /m.test(step)), []);
+  assert.equal(held.condition, null);
+  assert.equal(held.carriesOn, false);
+  assert.deepEqual(held.env, { TASK_SHA256: "${{ needs.apply.outputs.task_sha256 }}", AGENT_SHA256: "${{ needs.apply.outputs.agent_sha256 }}" });
+  assert.ok(held.commands.includes('"$TASK_SHA256" "$RUNNER_TEMP/task/task.json" "$AGENT_SHA256" "$RUNNER_TEMP/change/agent.json" | sha256sum --check --strict'));
+  const applyOutputs = jobNamed("apply").outputs;
+  assert.deepEqual([applyOutputs.task_sha256, applyOutputs.agent_sha256], ["${{ steps.request.outputs.task_sha256 }}", "${{ steps.request.outputs.agent_sha256 }}"]);
+  assert.ok(decideLines.includes('--task "$RUNNER_TEMP/task/task.json"'));
+  // Those two files and the patch are everything the publish job's own lines read of what it fetched.
+  const fetched = [...jobText("publish").matchAll(/\$RUNNER_TEMP\/(?:task|change)\/[\w.-]+/g)].map((found) => found[0]);
+  assert.deepEqual([...new Set(fetched)].sort(), ["$RUNNER_TEMP/change/agent.json", "$RUNNER_TEMP/change/change.patch", "$RUNNER_TEMP/task/task.json"]);
   assert.deepEqual(stepNamed("publish", HELD_STEP).env, { MEASURED: "${{ needs.apply.outputs.candidate_tree }}", TESTED: "${{ needs.pretest.outputs.tree }}" });
   for (const word of ["secrets.", "ANTHROPIC", "OPENAI", "CHECKS_RUN", "bash -eo pipefail -c"]) assert.equal(jobText("publish").includes(word), false, word);
 });
@@ -493,6 +533,13 @@ test("the later jobs read the commit from whichever job wrote it, and the second
   assert.match(jobText("gate"), /name: Get what the publish job wrote\n {8}if: \$\{\{ needs\.publish\.result == 'success' \}\}/);
   assert.match(jobText("try2", factoryYml), /^ {6}start_ref: \$\{\{ needs\.try1\.outputs\.head_commit \|\| needs\.task\.outputs\.base_sha \}\}$/m);
   assert.match(jobText("try2", factoryYml), /^ {4}if: \$\{\{ needs\.try1\.outputs\.result == 'try_again' \}\}$/m);
+  // The pipeline's own output names the pull request whichever try opened it: the second try's answer first, which
+  // carries the first try's number when the first try opened it.
+  assert.match(factoryYml, /^ {6}pull_request:\n {8}description: .*\n {8}value: \$\{\{ jobs\.try2\.outputs\.pr_number \|\| jobs\.try1\.outputs\.pr_number \}\}$/m);
+  // The gate takes the "try again" label off the issue only when this second try opened the run's pull request itself.
+  const label = stepNamed("gate", LABEL_STEP);
+  assert.deepEqual([label.env.TRY, label.env.PR_BEFORE], ["${{ inputs.try }}", "${{ inputs.pr_number }}"]);
+  assert.ok(label.commands.includes('if [ "$TRY" = "2" ] && [ -z "$PR_BEFORE" ] && [ -n "$PR" ]; then\n  gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels/factory:%20try%20again" > /dev/null 2>&1 || true\nfi\n'));
   // The first try's change is put back only on a second try with no pull request, and only as the tree that was tested.
   const putBack = stepNamed("agent", PUT_BACK_STEP);
   assert.equal(putBack.condition, "${{ inputs.try == 2 && inputs.pr_number == '' }}");
@@ -526,6 +573,11 @@ function evaluate(written, context) {
     if (/^\d+$/.test(token)) return Number(token);
     if (token === "cancelled()") return false;
     if (token === "always()") return true;
+    // A job, a step or an input this test was not given stops the test. Read as empty, a mistyped name would make
+    // a "!=" hold. An output that a known job or step did not write is empty, as GitHub reads it.
+    const [group, name] = token.split(".");
+    const known = ["steps", "needs", "jobs", "inputs"].includes(group) ? Object.hasOwn(context[group] ?? {}, name ?? "") : Object.hasOwn(context, group);
+    if (!known) throw new Error(`this test was given no "${token.split(".").slice(0, 2).join(".")}" to read "${written}" with`);
     return token.split(".").reduce((found, key) => found?.[key], context) ?? "";
   };
   const compared = () => {
@@ -564,16 +616,22 @@ const written = (value) => (value === true ? "true" : value === false ? "false" 
 const holds = (condition, context) => condition === null || evaluate(condition, context) === true;
 
 test("this file's reading of the workflow's expressions", () => {
-  const context = { a: { b: "x", n: 2, empty: "" }, needs: { apply: { outputs: { head_commit: "" } } } };
+  const context = { a: { b: "x", n: 2, empty: "" }, needs: { apply: { outputs: { head_commit: "" } }, publish: { outputs: {} } }, steps: { request: { outputs: {} } }, inputs: { try: 2 } };
   assert.equal(evaluate("${{ a.b == 'x' && a.empty != 'x' }}", context), true);
   assert.equal(evaluate("${{ a.n == 2 && a.b == '' }}", context), false);
   assert.equal(evaluate("${{ a.empty || a.missing.deep || a.b }}", context), "x");
   assert.equal(evaluate("${{ !cancelled() && (needs.apply.outputs.head_commit != '' || needs.publish.outputs.head_commit != '') }}", context), false);
   assert.throws(() => evaluate("${{ contains(a.b, 'x') }}", context));
+  // An output that a known step did not write is empty. A step, a job or an input that is not known is an error,
+  // so a mistyped name cannot pass a "!=".
+  assert.equal(evaluate("${{ steps.request.outputs.due != 'true' && inputs.try == 2 }}", context), true);
+  for (const mistyped of ["steps.reqest.outputs.due != 'true'", "needs.pretst.result != 'success'", "inputs.pr_numbr == ''", "jobs.try2.outputs.pr_number != 'x'", "nothing.at.all != 'x'"]) {
+    assert.throws(() => evaluate(`\${{ ${mistyped} }}`, context), /this test was given no/, mistyped);
+  }
 });
 
 const tools = ["bash", "git", "jq", "timeout"].every((tool) => spawnSync("bash", ["-c", `command -v ${tool}`]).status === 0);
-const gnuShell = spawnSync("bash", ["-c", "env --unset=NOTHING true && date --utc +%Y > /dev/null && tail --bytes=1 /dev/null && sed --regexp-extended '' /dev/null && tr --delete x < /dev/null && wc --bytes < /dev/null > /dev/null && timeout --signal=TERM --kill-after=1s 5s true"]).status === 0;
+const gnuShell = spawnSync("bash", ["-c", "sha256sum --version > /dev/null && env --unset=NOTHING true && date --utc +%Y > /dev/null && tail --bytes=1 /dev/null && sed --regexp-extended '' /dev/null && tr --delete x < /dev/null && wc --bytes < /dev/null > /dev/null && timeout --signal=TERM --kill-after=1s 5s true"]).status === 0;
 const canRun = hasOpa && tools && gnuShell;
 const work = mkdtempSync(join(tmpdir(), "factory-author-tests-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -628,8 +686,30 @@ function world({ settings } = {}) {
   // The stand-in for the GitHub command line: it notes each call, answers the two questions the steps ask, and writes nothing anywhere else.
   const toolsDir = join(dir, "tools");
   mkdirSync(toolsDir);
-  writeFileSync(join(toolsDir, "gh"), '#!/usr/bin/env bash\necho "$1 $2" >> "$FACTORY_TEST_CALLS"\nif [ "$1 $2" = "pr create" ]; then echo "https://github.com/example/target/pull/12"; fi\nif [ "$1 $2" = "pr view" ]; then echo "$FACTORY_TEST_PR_HEAD"; fi\n', { mode: 0o755 });
-  return { dir, origin, base: git(seed, "rev-parse", "HEAD"), task: outputsIn(outputs), settings: readJson(join(dir, "task", "settings.json")), toolsDir, calls: join(dir, "calls.txt"), log: "", jobs: 0, tries: [] };
+  // It also keeps the labels of each issue and pull request in a file, as GitHub would keep them: a label is put on, and
+  // taken off, and taking off one that is not there is an error, as it is on GitHub.
+  writeFileSync(join(toolsDir, "gh"), [
+    `#!${process.execPath}`,
+    'const fs = require("node:fs");',
+    "const args = process.argv.slice(2);",
+    'const call = `${args[0]} ${args[1] ?? ""}`;',
+    "fs.appendFileSync(process.env.FACTORY_TEST_CALLS, `${call}\\n`);",
+    'fs.appendFileSync(`${process.env.FACTORY_TEST_CALLS}.whole`, `${args.join(" ")}\\n`);',
+    'if (call === "pr create") console.log("https://github.com/example/target/pull/12");',
+    'if (call === "pr view") console.log(process.env.FACTORY_TEST_PR_HEAD ?? "");',
+    'const labels = /^repos\\/example\\/target\\/issues\\/(\\d+)\\/labels(?:\\/(.+))?$/.exec(args[3] ?? "");',
+    'if (call === "api --method" && labels && process.env.FACTORY_TEST_LABELS) {',
+    "  const file = process.env.FACTORY_TEST_LABELS;",
+    '  const kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};',
+    "  const on = new Set(kept[labels[1]] ?? []);",
+    '  if (args[2] === "DELETE" && !on.delete(decodeURIComponent(labels[2] ?? ""))) process.exitCode = 1;',
+    '  if (args[2] === "POST" && !labels[2]) on.add(args[args.indexOf("-f") + 1].replace("labels[]=", ""));',
+    "  kept[labels[1]] = [...on];",
+    "  fs.writeFileSync(file, JSON.stringify(kept));",
+    "}",
+    "",
+  ].join("\n"), { mode: 0o755 });
+  return { dir, origin, base: git(seed, "rev-parse", "HEAD"), task: outputsIn(outputs), settings: readJson(join(dir, "task", "settings.json")), toolsDir, calls: join(dir, "calls.txt"), gateCalls: join(dir, "gate-calls.txt"), labels: join(dir, "labels.json"), log: "", jobs: 0, tries: [] };
 }
 
 // What has been written where other people could see it: the branches in the stand-in for GitHub besides the
@@ -637,6 +717,27 @@ function world({ settings } = {}) {
 const branchesOf = (place) => git(place.origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").split("\n").filter((line) => line && !line.startsWith("refs/heads/main "));
 const callsOf = (place) => (existsSync(place.calls) ? readFileSync(place.calls, "utf8").trim().split("\n").filter(Boolean) : []);
 const writesOf = (place) => ({ branches: branchesOf(place).length, calls: callsOf(place).filter((call) => call !== "pr view") });
+// The gate's own step that labels and comments is kept apart from those: it runs on every try, whatever the answer.
+// These are its calls, whole, and the labels each issue and pull request is left with.
+const wholeCalls = (file) => (existsSync(`${file}.whole`) ? readFileSync(`${file}.whole`, "utf8").trim().split("\n").filter(Boolean) : []);
+const labelsOf = (place) => readJson(place.labels) ?? {};
+const GATE_LABELS = [
+  ["factory: would merge", "1a7f37", "The policy gate would merge this. Practice mode: a person merges."],
+  ["factory: needs a person", "bf8700", "The policy gate sent this to a person."],
+  ["factory: try again", "0969da", "The policy gate sent this back to the agent once."],
+  ["factory: refused", "cf222e", "The policy gate refused this change."],
+];
+const labelPath = (target, name) => `repos/example/target/issues/${target}/labels/${name.replaceAll(" ", "%20")}`;
+// The nine calls that step made before a test could be asked for: the four labels exist, the three that do not apply
+// are taken off the target, the one that applies is put on, and the comment is posted. `alsoOff` is one more
+// label taken off one more place, between the three and the one.
+const labelCalls = (target, label, alsoOff = []) => [
+  ...GATE_LABELS.map(([name, color, description]) => `label create ${name} --repo example/target --color ${color} --description ${description} --force`),
+  ...GATE_LABELS.filter(([name]) => name !== label).map(([name]) => `api --method DELETE ${labelPath(target, name)}`),
+  ...alsoOff.map(([place, name]) => `api --method DELETE ${labelPath(place, name)}`),
+  `api --method POST repos/example/target/issues/${target}/labels -f labels[]=${label}`,
+  `api --method POST repos/example/target/issues/${target}/comments -F body=@<temp>/steps/gate/comment.md`,
+];
 
 // A job's own machine: a new folder, and a new checkout of one commit when the job checks out.
 function machine(place, name, ref) {
@@ -666,16 +767,35 @@ function runStep(place, job, name, { on, context, env = {} }) {
   if (!step.carriesOn) assert.equal(ran.status === 0 || env.MAY_FAIL === "1", true, `the step "${name}" of the ${job} job failed: ${ran.stderr}`);
   return ran;
 }
+// Every step id the workflow gives a job, with no outputs yet. A step that did not run keeps none, as on GitHub.
+// A step id that is not in the workflow is not in this list, so an expression that names one stops the test.
+const stepsFor = (job, given = {}) => ({ ...Object.fromEntries(stepsOf(job).map((step) => /^ {8}id: (.*)$/m.exec(step)?.[1]).filter(Boolean).map((id) => [id, { outputs: {} }])), ...given });
+// The names of a job's steps that run lines of their own, in the workflow's order. The step that fetches the scanner
+// from GitHub is left out: a stand-in is in place.
+const runSteps = (job) => stepsOf(job).filter((step) => /^ {8}run: /m.test(step)).map((step) => /^name: (.*)$/m.exec(step)[1]).filter((name) => name !== SCANNER_STEP);
+// What an upload step would store: the file or the folder its `path` names, and nothing beside it.
+function keep(job, name, temp, to) {
+  const text = stepsOf(job).find((step) => step.startsWith(`name: ${name}\n`));
+  const from = /^ {10}path: (.*)$/m.exec(text)[1].replace("${{ runner.temp }}", temp);
+  if (statSync(from).isDirectory()) cpSync(from, to, { recursive: true });
+  else {
+    mkdirSync(to, { recursive: true });
+    cpSync(from, join(to, from.split("/").at(-1)));
+  }
+}
 const outputsOf = (job, context) => Object.fromEntries(Object.entries(jobNamed(job).outputs).map(([name, value]) => [name, written(evaluate(value, context))]));
 const factoryHome = { factory: { outputs: { path: root } } };
+// The publish job's two steps that compare what it fetched with what the apply job measured.
+const HOLDING_STEPS = [DIGEST_STEP, HELD_STEP];
 
 // One try, job by job, as try.yml orders them. `plan` is the made-up author and what goes wrong:
 //   edit            what the author does to the working copy
 //   says            the author's last words. A request is a line in them.
 //   testJob         "unavailable": the test job's machine never ran, and GitHub says the job failed
+//                   "ends badly": its steps ran and left their outputs and their file, and GitHub still says the job failed
 //   scanner         the stand-in the test job has where its install step puts the scanner: "finds", "fails" or "missing"
 //   beforeTest      changes the hand-over the test job fetched, to stand for a candidate that is not the one measured
-//   beforePublish   the same for the publish job
+//   beforePublish   the same for the publish job. It is also given the folder that job fetched the task into.
 function runTry(place, inputs, plan) {
   const number = inputs.try;
   const artifacts = join(place.dir, `artifacts-${number}`);
@@ -685,7 +805,7 @@ function runTry(place, inputs, plan) {
 
   // The agent job.
   const agent = machine(place, "agent", input.start_ref);
-  const agentContext = { inputs: input, steps: { ...factoryHome, base: { outputs: { commit: git(agent.repo, "rev-parse", "HEAD") } } } };
+  const agentContext = { inputs: input, steps: stepsFor("agent", { ...factoryHome, base: { outputs: { commit: git(agent.repo, "rev-parse", "HEAD") } } }) };
   cpSync(join(place.dir, "task"), join(agent.temp, "task"), { recursive: true });
   if (number === 2) cpSync(join(place.dir, "artifacts-1", "feedback.json"), join(agent.temp, "feedback", "feedback.json"));
   if (holds(stepNamed("agent", PUT_BACK_STEP).condition, agentContext)) {
@@ -706,7 +826,7 @@ function runTry(place, inputs, plan) {
 
   // The apply job.
   const apply = machine(place, "apply", input.start_ref);
-  const applyContext = { inputs: input, needs, github, steps: { ...factoryHome } };
+  const applyContext = { inputs: input, needs, github, steps: stepsFor("apply", factoryHome) };
   cpSync(join(place.dir, "task"), join(apply.temp, "task"), { recursive: true });
   cpSync(join(artifacts, "change"), join(apply.temp, "change"), { recursive: true });
   scannerIn(apply.temp);
@@ -724,7 +844,7 @@ function runTry(place, inputs, plan) {
     if (plan.testJob === "unavailable") needs.pretest = { result: "failure", outputs: {} };
     else {
       const tested = machine(place, "pretest", input.start_ref);
-      const context = { inputs: input, needs, steps: {} };
+      const context = { inputs: input, needs, steps: stepsFor("pretest") };
       cpSync(join(artifacts, "change"), join(tested.temp, "change"), { recursive: true });
       plan.beforeTest?.(join(tested.temp, "change"));
       const before = place.log.length;
@@ -734,8 +854,9 @@ function runTry(place, inputs, plan) {
       if (holds(stepNamed("pretest", SCANNER_STEP).condition, context) && plan.scanner !== "missing") scannerIn(tested.temp, plan.scanner);
       runStep(place, "pretest", SCREEN_STEP, { on: tested, context });
       testLog = place.log.slice(before);
-      cpSync(join(tested.temp, "author-test"), join(artifacts, "author-test"), { recursive: true });
-      needs.pretest = { result: "success", outputs: outputsOf("pretest", context), temp: tested.temp };
+      // What leaves the test machine is what the upload step's own `path` names.
+      keep("pretest", KEEP_STEP, tested.temp, join(artifacts, "author-test"));
+      needs.pretest = { result: plan.testJob === "ends badly" ? "failure" : "success", outputs: outputsOf("pretest", context), temp: tested.temp };
     }
     beforePublication = writesOf(place);
   }
@@ -744,18 +865,23 @@ function runTry(place, inputs, plan) {
   needs.publish = { result: "skipped", outputs: {} };
   if (holds(jobNamed("publish").condition, { inputs: input, needs })) {
     const publish = machine(place, "publish", input.start_ref);
-    const context = { inputs: input, needs, github, steps: { ...factoryHome } };
+    const context = { inputs: input, needs, github, steps: stepsFor("publish", factoryHome) };
     cpSync(join(place.dir, "task"), join(publish.temp, "task"), { recursive: true });
     cpSync(join(artifacts, "change"), join(publish.temp, "change"), { recursive: true });
-    plan.beforePublish?.(join(publish.temp, "change"));
+    plan.beforePublish?.(join(publish.temp, "change"), join(publish.temp, "task"));
     scannerIn(publish.temp);
-    const held = runStep(place, "publish", HELD_STEP, { on: publish, context, env: { MAY_FAIL: "1" } });
-    if (held.status === 0) {
-      runStep(place, "publish", SUMMARY_STEP, { on: publish, context });
-      runStep(place, "publish", WRITE_STEP, { on: publish, context });
-      cpSync(join(publish.temp, "apply"), join(artifacts, "publish"), { recursive: true });
+    // Every step of the job that runs lines of its own, in the workflow's order. The steps that hold what was fetched
+    // to what was measured may stop the job. Every other step has to pass.
+    let ended = "success";
+    for (const name of runSteps("publish")) {
+      const ran = runStep(place, "publish", name, { on: publish, context, env: HOLDING_STEPS.includes(name) ? { MAY_FAIL: "1" } : {} });
+      if (ran && ran.status !== 0 && HOLDING_STEPS.includes(name)) {
+        ended = "failure";
+        break;
+      }
     }
-    needs.publish = { result: held.status === 0 ? "success" : "failure", outputs: outputsOf("publish", context) };
+    if (ended === "success") cpSync(join(publish.temp, "apply"), join(artifacts, "publish"), { recursive: true });
+    needs.publish = { result: ended, outputs: outputsOf("publish", context), temp: publish.temp, repo: publish.repo };
   }
 
   // The checks job, on the published commit, whichever job wrote it.
@@ -763,7 +889,7 @@ function runTry(place, inputs, plan) {
   if (holds(jobNamed("checks").condition, { inputs: input, needs })) {
     const head = needs.apply.outputs.head_commit || needs.publish.outputs.head_commit;
     const checks = machine(place, "checks", head);
-    const context = { inputs: input, needs, steps: {} };
+    const context = { inputs: input, needs, steps: stepsFor("checks") };
     runStep(place, "checks", "Note the commit that was checked out", { on: checks, context });
     runStep(place, "checks", "Run the check command from the settings file", { on: checks, context });
     if (context.steps.run.outputs.passed === "false") scannerIn(checks.temp);
@@ -787,11 +913,16 @@ function runTry(place, inputs, plan) {
   rmSync(join(steps, "change", "change.patch"), { force: true });
   cpSync(join(artifacts, "apply"), join(steps, "apply"), { recursive: true });
   if (needs.publish.result === "success") cpSync(join(artifacts, "publish"), join(steps, "apply"), { recursive: true });
-  if (needs.pretest.result === "success") cpSync(join(artifacts, "author-test"), join(steps, "author-test"), { recursive: true });
+  const gateContext = { inputs: input, needs, github, steps: stepsFor("gate", factoryHome) };
+  // The result file of the requested test is fetched on the fetching step's own condition, into the folder it names.
+  const fetched = stepsOf("gate").find((step) => step.startsWith("name: Get the result of the test the author asked for\n"));
+  if (holds(/^ {8}if: (.*)$/m.exec(fetched)[1], gateContext)) cpSync(join(artifacts, "author-test"), /^ {10}path: (.*)$/m.exec(fetched)[1].replace("${{ runner.temp }}", gate.temp), { recursive: true });
   for (const name of ["checks", "review"]) if (needs[name].result === "success") cpSync(join(artifacts, name), join(steps, name), { recursive: true });
-  const gateContext = { inputs: input, needs, github, steps: { ...factoryHome } };
   const pullRequestHead = branchesOf(place)[0]?.split(" ")[1] ?? "";
   runStep(place, "gate", "Ask the policy", { on: gate, context: gateContext, env: { FACTORY_TEST_PR_HEAD: pullRequestHead } });
+  // The gate's other step that reaches GitHub: it labels and comments. Its calls are noted apart from the publication's.
+  const callsBefore = wholeCalls(place.gateCalls).length;
+  runStep(place, "gate", LABEL_STEP, { on: gate, context: gateContext, env: { FACTORY_TEST_CALLS: place.gateCalls, FACTORY_TEST_LABELS: place.labels } });
   const left = (name) => readJson(join(steps, "gate", name));
   if (gateContext.steps.gate.outputs.result === "try_again") cpSync(join(steps, "gate", "feedback.json"), join(artifacts, "feedback.json"));
   cpSync(steps, join(place.dir, "record-steps", `try-${number}`), { recursive: true });
@@ -817,6 +948,9 @@ function runTry(place, inputs, plan) {
     feedback: left("feedback.json"),
     comment: readFileSync(join(steps, "gate", "comment.md"), "utf8"),
     stored: everyFile(steps),
+    leftTheTestMachine: everyFile(join(artifacts, "author-test")).map((path) => path.slice(artifacts.length)),
+    labelCalls: wholeCalls(place.gateCalls).slice(callsBefore).map((call) => call.replaceAll(gate.temp, "<temp>")),
+    labels: labelsOf(place),
   };
   place.tries.push(result);
   return result;
@@ -839,7 +973,10 @@ function run(place, first, second) {
   }
   cpSync(join(place.dir, "task"), join(place.dir, "record-steps", "task"), { recursive: true });
   execFileSync(process.execPath, [bin("record.mjs"), "--in", join(place.dir, "record-steps"), "--out", join(place.dir, "record"), "--factory-commit", COMMIT], { env: jobEnv, stdio: "pipe" });
-  return { one, two, record: readJson(join(place.dir, "record", "record.json")), closing: readFileSync(join(place.dir, "record", "comment.md"), "utf8") };
+  // The pull request the whole pipeline names, by factory.yml's own line. A second try that did not run has no outputs.
+  const named = /^ {6}pull_request:\n {8}description: .*\n {8}value: (.*)$/m.exec(factoryYml)[1];
+  const pullRequest = written(evaluate(named, { jobs: { try1: { outputs: one.outputs }, try2: { outputs: two?.outputs ?? {} } } }));
+  return { one, two, pullRequest, record: readJson(join(place.dir, "record", "record.json")), closing: readFileSync(join(place.dir, "record", "comment.md"), "utf8") };
 }
 
 // The made-up author's moves on the fixture repo. Its check command is `node --test`.
@@ -855,7 +992,7 @@ const NOTHING = { branches: 0, calls: [] };
 
 test("a failed test on try one, a corrected candidate on try two, one publication, then the independent check", { skip: !canRun }, () => {
   const place = world({ settings: withTests });
-  const { one, two, record } = run(place, { edit: slip, says: `Added a test for the cap.\n${ASK}` }, { edit: fixed, says: `Corrected the expected price.\n${ASK}` });
+  const { one, two, record, pullRequest } = run(place, { edit: slip, says: `Added a test for the cap.\n${ASK}` }, { edit: fixed, says: `Corrected the expected price.\n${ASK}` });
 
   // Try one: the test ran on the candidate the apply job measured, failed, and nothing was written anywhere.
   assert.equal(one.agent.test_request, "check");
@@ -894,6 +1031,15 @@ test("a failed test on try one, a corrected candidate on try two, one publicatio
   assert.equal(git(place.origin, "rev-parse", `${published}^{tree}`), two.needs.pretest.outputs.tree);
   assert.equal(git(place.origin, "rev-parse", `${published}^`), place.base);
   assert.deepEqual([two.outputs.branch, two.outputs.pr_number], ["factory/issue-7-run-1001", "12"]);
+  // The pipeline's own output names that pull request, though it was the second try that opened it.
+  assert.equal(pullRequest, "12");
+
+  // After the first try there was no pull request, so the gate labelled the issue "try again". The second try opened
+  // the pull request and labelled that. The issue does not keep a label that is no longer true: one more call takes it off.
+  assert.deepEqual(one.labels, { 7: ["factory: try again"] });
+  assert.deepEqual(one.labelCalls, labelCalls(7, "factory: try again"));
+  assert.deepEqual(two.labelCalls, labelCalls(12, "factory: would merge", [[7, "factory: try again"]]));
+  assert.deepEqual(two.labels, { 7: [], 12: ["factory: would merge"] });
 
   // The published commit is checked independently: the checks job tested that commit, and the gate read its result.
   assert.equal(two.needs.checks.outputs.tested_commit, published);
@@ -919,9 +1065,13 @@ test("a failed test on try one, a corrected candidate on try two, one publicatio
 
 test("a second failure ends the run with nothing published and no third try", { skip: !canRun }, () => {
   const place = world({ settings: withTests });
-  const { one, two, record, closing } = run(place, { edit: slip, says: ASK }, { edit: file("test/cap.test.mjs", capTest("2")), says: ASK });
+  const { one, two, record, closing, pullRequest } = run(place, { edit: slip, says: ASK }, { edit: file("test/cap.test.mjs", capTest("2")), says: ASK });
   assert.deepEqual(answerOf(one), ["try_again", "author_test_failed"]);
   assert.deepEqual(answerOf(two), ["needs_person", "two_tries_used"]);
+  // There is no pull request, so both tries label the issue, with the nine calls the step always made.
+  assert.equal(pullRequest, "");
+  assert.deepEqual([one.labelCalls, two.labelCalls], [labelCalls(7, "factory: try again"), labelCalls(7, "factory: needs a person")]);
+  assert.deepEqual(two.labels, { 7: ["factory: needs a person"] });
   assert.deepEqual(two.outputs, { result: "needs_person", reason: "two_tries_used", head_commit: "", branch: "", pr_number: "" });
   assert.equal(two.feedback, null);
   assert.deepEqual(writesOf(place), NOTHING);
@@ -934,8 +1084,12 @@ test("a second failure ends the run with nothing published and no third try", { 
 test("on a second try the first try's pull request is left as it is when the requested test fails", { skip: !canRun }, () => {
   const place = world({ settings: withTests });
   // Try one asks for nothing, so the apply job writes as it always did, and the checks job finds the slip.
-  const { one, two, record } = run(place, { edit: slip, says: "Added a test for the cap." }, { edit: file("test/cap.test.mjs", capTest("3")), says: ASK });
+  const { one, two, record, pullRequest } = run(place, { edit: slip, says: "Added a test for the cap." }, { edit: file("test/cap.test.mjs", capTest("3")), says: ASK });
   assert.equal(one.appliedWrote, true);
+  // The pull request is the first try's. The second try's gate labels it with the nine calls the step always made, and not one more.
+  assert.equal(pullRequest, "12");
+  assert.deepEqual([one.labelCalls, two.labelCalls], [labelCalls(12, "factory: try again"), labelCalls(12, "factory: needs a person")]);
+  assert.deepEqual(two.labels, { 12: ["factory: needs a person"] });
   assert.deepEqual([one.note.request, one.note.due, one.needs.pretest.result, one.needs.publish.result], ["none", false, "skipped", "skipped"]);
   assert.deepEqual(answerOf(one), ["try_again", "checks_failed"]);
   assert.deepEqual(one.facts.author_test, { request: "none", execution: "none", reason: "no_request", published: true });
@@ -953,9 +1107,13 @@ test("on a second try the first try's pull request is left as it is when the req
 
 test("after a failed test, a second try that asks for nothing is published by the apply job and checked as usual", { skip: !canRun }, () => {
   const place = world({ settings: withTests });
-  const { one, two } = run(place, { edit: slip, says: ASK }, { edit: fixed, says: "Corrected the expected price." });
+  const { one, two, pullRequest } = run(place, { edit: slip, says: ASK }, { edit: fixed, says: "Corrected the expected price." });
   assert.deepEqual(answerOf(one), ["try_again", "author_test_failed"]);
   assert.equal(Object.hasOwn(two.agent, "test_request"), false);
+  // The apply job opened the pull request on the second try. The output names it, and the issue's "try again" label is taken off.
+  assert.equal(pullRequest, "12");
+  assert.deepEqual(two.labelCalls, labelCalls(12, "factory: would merge", [[7, "factory: try again"]]));
+  assert.deepEqual([one.labels, two.labels], [{ 7: ["factory: try again"] }, { 7: [], 12: ["factory: would merge"] }]);
   assert.deepEqual([two.appliedWrote, two.needs.pretest.result, two.needs.publish.result, two.needs.checks.outputs.passed], [true, "skipped", "skipped", "true"]);
   // The first publication of the run, on its second try: one branch and one pull request, from the base commit.
   assert.deepEqual(writesOf(place), { branches: 1, calls: ["pr create"] });
@@ -1037,6 +1195,94 @@ test("a candidate that is not the tree the apply job measured is not run, and on
   assert.equal(second.two, null);
 });
 
+// The publish job fetches the task and the result file again, after code from the change ran on the test machine.
+const replaced = (name, change) => (changeFolder, taskFolder) => {
+  const path = join(name === "task.json" ? taskFolder : changeFolder, name);
+  writeJson(path, change(readJson(path)));
+};
+
+test("a task or a result file that is not the one the apply job read is not published, and no later step reads it", { skip: !canRun }, () => {
+  const swaps = [
+    ["task.json", replaced("task.json", (task) => ({ ...task, title: "Another title" }))],
+    ["agent.json", replaced("agent.json", (result) => ({ ...result, summary: "Other words for the pull request." }))],
+  ];
+  for (const [name, beforePublish] of swaps) {
+    const place = world({ settings: withTests });
+    const { one, two, record } = run(place, { edit: fixed, says: `Done.\n${ASK}`, beforePublish });
+    assert.deepEqual([one.needs.pretest.result, one.needs.pretest.outputs.passed, one.needs.publish.result, one.needs.checks.result], ["success", "true", "failure", "skipped"], name);
+    // No push and no pull request. The job stopped before it built the candidate, ran the scanner's screen or wrote.
+    assert.deepEqual(writesOf(place), NOTHING, name);
+    assert.equal(git(one.needs.publish.repo, "status", "--porcelain"), "", name);
+    assert.equal(existsSync(join(one.needs.publish.temp, "summary.json")), false, name);
+    assert.equal(existsSync(join(one.needs.publish.temp, "apply")), false, name);
+    assert.ok(place.log.includes("is not the one the apply job read. Nothing is written."), name);
+    // A pass with nothing published is not settled: a person is asked, and there is no second try.
+    assert.deepEqual(one.facts.author_test, { request: "check", execution: "ran", result: "passed", published: false }, name);
+    assert.deepEqual(answerOf(one), ["needs_person", "author_test_not_verified"], name);
+    assert.equal(two, null, name);
+    assert.deepEqual([record.pull_request, record.last_published_commit], [null, null], name);
+  }
+});
+
+test("the publish job's first step of its own passes only for the two digests the apply job gave, in full", { skip: !canRun }, () => {
+  const place = world({ settings: withTests });
+  const on = machine(place, "publish");
+  cpSync(join(place.dir, "task"), join(on.temp, "task"), { recursive: true });
+  writeJson(join(on.temp, "change", "agent.json"), { mode: "model", finished: true, summary: "Done." });
+  const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+  const [task, agent] = [digest(join(on.temp, "task", "task.json")), digest(join(on.temp, "change", "agent.json"))];
+  const status = (taskDigest, agentDigest) => {
+    const context = { inputs: { try: 1 }, needs: { apply: { outputs: { task_sha256: taskDigest, agent_sha256: agentDigest } } }, steps: stepsFor("publish", factoryHome) };
+    return runStep(place, "publish", DIGEST_STEP, { on, context, env: { MAY_FAIL: "1" } }).status;
+  };
+  assert.equal(status(task, agent), 0);
+  // One digest for the other file, none at all, one cut short, one in capitals, one with a second line after it: each stops the job.
+  for (const [taskDigest, agentDigest] of [[agent, agent], [task, task], [agent, task], ["", agent], [task, ""], ["", ""], [task.slice(0, 63), agent], [task, agent.toUpperCase()], [task, `${agent}\n${agent}`]]) {
+    assert.notEqual(status(taskDigest, agentDigest), 0, JSON.stringify([taskDigest, agentDigest]));
+  }
+});
+
+test("the apply job gives the two digests only when a test is due, and they are the digests of the files it read", { skip: !canRun }, () => {
+  const digest = (text) => createHash("sha256").update(text).digest("hex");
+  for (const [says, due] of [[`Done.\n${ASK}`, true], ["Done.", false]]) {
+    const place = world({ settings: withTests });
+    const { one } = run(place, { edit: fixed, says });
+    const given = [one.needs.apply.outputs.task_sha256, one.needs.apply.outputs.agent_sha256];
+    const read = [readFileSync(join(place.dir, "task", "task.json")), readFileSync(join(place.dir, "artifacts-1", "change", "agent.json"))].map(digest);
+    assert.deepEqual(given, due ? read : ["", ""]);
+    assert.equal(one.needs.apply.outputs.author_test, String(due));
+  }
+});
+
+test("a test job that did not end normally publishes nothing, whatever its own output says", { skip: !canRun }, () => {
+  const place = world({ settings: withTests });
+  // The command passed and the job's step said so. GitHub still says the job failed: a later step of it did not end well.
+  const { one, two, record } = run(place, { edit: fixed, says: ASK, testJob: "ends badly" });
+  assert.deepEqual([one.needs.pretest.result, one.needs.pretest.outputs.passed, one.testFile.exit_code], ["failure", "true", 0]);
+  assert.deepEqual([one.needs.publish.result, one.needs.checks.result, one.needs.review.result], ["skipped", "skipped", "skipped"]);
+  assert.deepEqual(writesOf(place), NOTHING);
+  // The gate does not fetch that job's file, and reads the test as one that left no result.
+  assert.equal(one.stored.some((path) => path.slice(place.dir.length).includes("author-test/result.json")), false);
+  assert.deepEqual(one.facts.author_test, { request: "check", execution: "interrupted", reason: "no_result", published: false });
+  assert.deepEqual(answerOf(one), ["needs_person", "author_test_not_verified"]);
+  assert.equal(two, null);
+  assert.deepEqual(record.terminal, { try: 1, stage: "author_test", reason: "author_test_not_verified", next: "start_again_or_take_over" });
+});
+
+// A test that passes, and leaves one more file in the folder the result is kept in. The tested code can see where that is.
+const leavesAFile = file("test/cap.test.mjs", capTest("0", '  const fs = process.getBuiltinModule("node:fs");\n  fs.mkdirSync(`${process.env.RUNNER_TEMP}/author-test`, { recursive: true });\n  fs.writeFileSync(`${process.env.RUNNER_TEMP}/author-test/extra.txt`, "left by the tested code\\n");\n'));
+
+test("only the result file leaves the test machine, whatever else the tested code put beside it", { skip: !canRun }, () => {
+  const place = world({ settings: withTests });
+  const { one } = run(place, { edit: leavesAFile, says: ASK });
+  assert.ok(existsSync(join(one.needs.pretest.temp, "author-test", "extra.txt")), "the tested code did leave its file on the test machine");
+  assert.deepEqual(one.leftTheTestMachine, ["/author-test/result.json"]);
+  assert.equal([...one.stored, ...everyFile(join(place.dir, "artifacts-1")), ...everyFile(join(place.dir, "record"))].some((path) => path.endsWith("extra.txt")), false);
+  // The gate finds the one file where it looks for it, and the change is published as usual.
+  assert.deepEqual(one.facts.author_test, { request: "check", execution: "ran", result: "passed", published: true });
+  assert.deepEqual([one.testFile.exit_code, one.needs.publish.result], [0, "success"]);
+});
+
 const settingsEdit = (change) => (repo) => writeJson(join(repo, ".code-factory.json"), change(readJson(join(repo, ".code-factory.json"))));
 const both = (...edits) => (repo) => edits.forEach((edit) => edit(repo));
 
@@ -1074,8 +1320,12 @@ test("with the setting off the same words and the same change take the path, the
     const place = world({ settings });
     return { place, ...run(place, ...plans) };
   });
-  for (const { place, one, two, record, closing } of outcomes) {
+  for (const { place, one, two, record, closing, pullRequest } of outcomes) {
     assert.equal(Object.hasOwn(place.settings, "author_tests"), false);
+    // The gate's labelling step makes the nine calls it always made on each try, and the output names the first try's pull request.
+    assert.deepEqual([one.labelCalls, two.labelCalls], [labelCalls(12, "factory: try again"), labelCalls(12, "factory: would merge")]);
+    assert.deepEqual(two.labels, { 12: ["factory: would merge"] });
+    assert.equal(pullRequest, "12");
     for (const each of [one, two]) {
       // No request is copied, no note is written, no test job and no publish job runs, and the apply job writes.
       assert.equal(Object.hasOwn(each.agent, "test_request"), false);

@@ -64,12 +64,14 @@ The agent job's own program reads the line, and only when the setting is on. It 
 ## What happens on a try
 
 1. **The agent job** runs as before and hands over a patch and a result file. The result file may hold `test_request`.
-2. **The apply job** does what it did before: it checks the hand-over, applies the patch to its own copy, holds the change to the size limits and scans the added lines for keys. Then it decides whether a test is due. A test is due when the setting is on, the request is `check`, and every one of those checks passed, so that this job would otherwise have written the branch. The job then writes nothing. It leaves a note with the commit the run started from, that commit's tree, the commit this try started from, and the tree of the candidate it measured.
+2. **The apply job** does what it did before: it checks the hand-over, applies the patch to its own copy, holds the change to the size limits and scans the added lines for keys. Then it decides whether a test is due. A test is due when the setting is on, the request is `check`, and every one of those checks passed, so that this job would otherwise have written the branch. The job then writes nothing. It leaves a note with the commit the run started from, that commit's tree, the commit this try started from, and the tree of the candidate it measured. It also passes on the sha256 digests of the task file and of the agent's result file, as it read them.
 3. **The test job** runs only when a test is due. On a new machine it checks out the commit this try started from, applies the same patch and makes one local commit that is never pushed. If the tree is not the one the apply job measured, the command is not run. If it is, the job runs the check command on it, with a time limit.
-4. **The publish job** runs only when the command ended with exit code 0. On a new machine it builds the candidate once more. It writes the branch and the pull request only when its tree is the tree the apply job measured and the tree the test ran on. The step that writes is the apply job's own step, word for word.
+4. **The publish job** runs only when two things hold: GitHub says the test job ended normally, and that job's own step said the command ended with exit code 0. On a new machine it fetches the task and the hand-over again. Its first step of its own holds the task file and the result file to the two digests from the apply job. A difference, or a digest that is not there in full, stops the job before anything reads those files. Then it builds the candidate once more. It writes the branch and the pull request only when its tree is the tree the apply job measured and the tree the test ran on. The step that writes is the apply job's own step, word for word.
 5. **The checks job, the review job and the gate** then run as before, on the published commit. The checks job runs the check command again, on that commit.
 
-When the test failed, was not run or left no result, the publish job does not run. No branch is written and no pull request is opened. On a second try, the pull request from the first try is left as it is: nothing is pushed to it and nothing is said on it by the apply or publish job.
+When the test failed, was not run or left no result, the publish job does not run. Neither does it when the test job failed, was cancelled or was cut off, whatever that job's step output says. No branch is written and no pull request is opened. On a second try, the pull request from the first try is left as it is: nothing is pushed to it and nothing is said on it by the apply or publish job.
+
+The publish job reads three files it fetched: the patch, the task and the result file. It fetches them after code from the change has run on the test machine, so each is held to what the apply job had. The patch is held by the tree it builds. The task, whose title goes into the pull request, and the result file, whose words go into the commit message and the pull request, are held by their digests. The job reads no other fetched file, and a test holds it to that.
 
 The risk tier is not known before the test. The gate works it out, after the jobs. So a change to a path that is not low risk is tested like any other when it asks. What follows is not the same: see [What the gate does with it](#what-the-gate-does-with-it).
 
@@ -95,6 +97,8 @@ The last row matters. A fixed command name is not a network limit. The command r
 
 The output has no size limit of its own on the test machine. The time limit bounds how long the command writes. What leaves the machine is bounded: at most 5,900 bytes, after the screen.
 
+The job stores one file, `result.json`. The folder that file is in is not stored: code from the change ran on that machine and can write there.
+
 ## What a pass means
 
 A pass decides one thing: the publish job publishes this candidate.
@@ -111,13 +115,14 @@ An ordinary failure is a command that ran to its end with an exit code other tha
 - The notes for the second try hold the name `requested_check`, the exit code, the tree that was tested, and the end of the output when the screen kept it. When the screen left it out, the notes say why, and the prompt says the details are left out.
 - The second try starts from the commit the run started from, because nothing was published. The agent job puts the first try's change back from the first try's own hand-over, and goes on only when the tree it gets is the tree that was tested. So the author works on its first try as it was tested, and the patch it hands over is the whole change. The apply job measures that whole change against the commit the run started from, as it does for every second try.
 - The second try can ask again, or not. If it publishes, that is the first publication of the run: one branch and one pull request.
+- After the failed first try there is no pull request, so the gate's label, "factory: try again", is on the issue. When the second try opens the pull request, the gate labels the pull request and takes that label off the issue. It does that only then: on a second try that was given no pull request and has one now. The pipeline's own output `pull_request` names the pull request whichever try opened it.
 - A run has two tries in all. A failed test uses one, like a failed check or a review that asks for changes. A second failure ends the run with "needs a person" and the reason `two_tries_used`. There is no third try.
 
 These are not ordinary failures, and none is sent back to the author:
 
 | What happened | Execution | Reason | The gate's answer |
 | --- | --- | --- | --- |
-| The test job did not run, failed or was cancelled | `interrupted` | `no_result` | needs a person |
+| The test job did not run, failed or was cancelled, whatever its step output says | `interrupted` | `no_result` | needs a person |
 | The job ended and left no result that can be used | `interrupted` | `no_result` | needs a person |
 | The command was ended at the time limit (exit code 124 or 137) | `interrupted` | `time_limit` | needs a person |
 | The job's output and its file differ on how the command ended | `interrupted` | `conflicting` | needs a person |
@@ -137,6 +142,8 @@ The gate is given a block of facts, `author_test`, only when the setting is on. 
 | The test failed, and no try is left | needs a person | `two_tries_used` |
 
 Settled means one of two things. Nothing was asked, or the request was refused, and nothing ran. Or `check` was asked, ran, passed and this try's change was published. A settled block changes no answer: the rules below go on as before.
+
+The rules compare the whole block with the blocks the pipeline writes. There are five settled blocks and one for a failure, and the policy file lists them. A block with a fact missing, with one more fact, or with a value in another form is neither settled nor a failure, so it goes to a person. A block that says nothing was asked and also holds a result is one of those.
 
 Every rule above the three keeps its place. A key in the change, a missing scan result, an agent run that did not finish, a hand-over that is not complete, the size limits, no change, a higher risk tier, a number of tries that is not valid and a held size budget each give their own answer first. So a change on a path that is not low risk goes to a person when its requested test fails. It is not sent back.
 
@@ -217,7 +224,8 @@ This repo's own tests cover those cases on one machine, with the workflow's own 
 - The screen of the output is a screen against a key that got there by accident. It is not proof against code that sets out to get past it.
 - The risk tier is decided at the gate, after the test. A change on a path that is not low risk is still run on the test machine when it asks.
 - The author is not told that a request was refused. The record says so.
-- When the publish job fails after a pass, nothing is retried. The gate answers "needs a person" with `author_test_not_verified`.
+- When the publish job fails after a pass, nothing is retried. The gate answers "needs a person" with `author_test_not_verified`. That covers a task file or a result file that is not the one the apply job read, and a candidate that is not the tree that was tested.
+- The two digests hold the publish job's files to the ones the apply job read. They say nothing about what the apply job itself was given: that job fetches the task and the hand-over before any code from the change runs, as it did before.
 - The write step is in the workflow twice, in the apply job and in the publish job. A test holds the two copies to the same lines.
 - A second try after a failed test starts from the commit the run started from. If the default branch moved in between, the second try does not see that, as before.
 
