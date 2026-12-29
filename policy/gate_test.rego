@@ -891,6 +891,26 @@ test_earlier_rules_win_over_the_architecture_check if {
 	}
 }
 
+# From 0.9.0 the size budget rule of 0.8.0 comes before the three architecture rules. A budget that is held
+# sends a change above its second band, or one whose band is not known, to a person whatever the check
+# reported. Such a change is never sent back for the check. A budget that is guidance, and a held budget
+# the change is within, change no answer.
+test_held_size_budget_wins_over_the_architecture_check if {
+	thresholds := {"small": 100, "standard": 200, "explain": 400, "split": 800}
+	every observed in [reported("passed"), reported("failed"), reported("conflicting"), {}] {
+		facts := with_check(required_check, observed)
+		every band in ["explain", "split", "oversize"] {
+			held := {"mode": "enforce", "band": band, "production_lines": 900, "thresholds": thresholds}
+			answer_of(object.union(facts, {"size_budget": held})) == ["needs_person", "over_size_budget"]
+			answer_of(object.union(facts, {"tries": 2, "size_budget": held})) == ["needs_person", "over_size_budget"]
+			answer_of(object.union(facts, {"size_budget": object.union(held, {"mode": "guidance"})})) == answer_of(facts)
+		}
+		answer_of(object.union(facts, {"size_budget": {"mode": "enforce"}})) == ["needs_person", "size_budget_not_known"]
+		within_budget := {"mode": "enforce", "band": "standard", "production_lines": 150, "thresholds": thresholds}
+		answer_of(object.union(facts, {"size_budget": within_budget})) == answer_of(facts)
+	}
+}
+
 # A change to the settings file, or to a path the repo protects, is higher risk whatever the check reported.
 test_change_to_the_settings_file_is_higher_risk_whatever_the_check_reported if {
 	every observed in [reported("passed"), reported("failed"), reported("no_result")] {
@@ -948,7 +968,7 @@ test_declaration_that_does_not_say_advisory_is_held_as_required if {
 	answer_of(with_check({"required": "false", "mode": "dedicated"}, reported("failed"))) == ["try_again", "architecture_check_failed"]
 }
 
-# Facts written before 0.8.0, and facts from a repo that declares nothing, have no declaration.
+# Facts written before 0.9.0, and facts from a repo that declares nothing, have no declaration.
 # A report with no declaration is read by no rule.
 test_report_without_a_declaration_changes_no_answer if {
 	every changes in array.concat(other_facts, [{"scan": {"key_found": true}}, {"changed_files": [".github/workflows/ci.yml"]}]) {

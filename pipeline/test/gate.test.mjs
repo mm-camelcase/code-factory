@@ -43,9 +43,10 @@ test("everything clear on a low-risk change: would merge", { skip: !hasOpa }, ()
 });
 
 test("checks fail on the first try: try again, with the log for the next try", { skip: !hasOpa }, () => {
-  const { decision, feedback } = run({ checks: { passed: false, log_tail: "ForecastTest FAILED" }, review: null });
+  // The end of the log, in the block the checks job's screen writes when the scanner found nothing in it.
+  const { decision, feedback } = run({ checks: { passed: false, exit_code: 1, diagnostic: { state: "kept", text: "ForecastTest FAILED", cut_bytes: 0 } }, review: null });
   assert.equal(decision.result, "try_again");
-  assert.deepEqual(feedback, { reason: "checks_failed", detail: "ForecastTest FAILED" });
+  assert.deepEqual(feedback, { reason: "checks_failed", check: { name: "factory_check_command", exit_code: 1 }, detail: "ForecastTest FAILED", left_out: null });
 });
 
 test("checks fail on the second try: a person, and nothing for a next try", { skip: !hasOpa }, () => {

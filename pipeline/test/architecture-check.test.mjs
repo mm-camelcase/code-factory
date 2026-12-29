@@ -314,7 +314,7 @@ test("evidence is read back in full, with only the fixed words kept", () => {
   assert.deepEqual(readEvidence(general()), readCheckEvidence(general()));
   assert.equal(architectureCheck(readEvidence(general())), null);
   assert.equal(architectureCheck(readEvidence(undefined)), null);
-  // The older reader, which a record from before version 9 was read with, takes the entry's outcome as unknown at worst.
+  // The older reader, which a record from before version 11 was read with, takes the entry's outcome as unknown at worst.
   assert.equal(readCheckEvidence(withArchitecture(general(), observe({ reported: "", file: null }))).checks[1].outcome, "no_result");
   assert.equal(readCheckEvidence(withArchitecture(general(), observe({ reported: "1" }))).checks[1].outcome, "unknown");
 });
@@ -621,7 +621,7 @@ test("the words for a declaration and a report come from fixed lists, whatever t
 
 const run = { id: 1, attempt: 1, url: "https://example.test/run/1" };
 const task = { number: 7, title: "Add a receipt", url: "https://example.test/7" };
-const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.8.0", protections: [] });
+const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.9.0", protections: [] });
 function recordOf({ decision, architecture = observe(), settings = declaringSettings(DECLARED), tryNumber = 1, checks = { passed: true } }) {
   const facts = gateFacts(baseFacts({ tryNumber, settings, architecture, checks }));
   const entry = { try: tryNumber, agent: { mode: "model" }, apply: { files: ["src/a.mjs"], head_commit: first, pull_request: 14 }, checks: { ...checks, exit_code: checks.passed ? 0 : 1 }, check_evidence: withArchitecture(general(), architecture), gate: { facts, decision } };
@@ -629,9 +629,9 @@ function recordOf({ decision, architecture = observe(), settings = declaringSett
   return buildRecord({ run, repo: "example/service", startedBy: "owner", factoryCommit: "f00", task, tries: [...earlier, entry] });
 }
 
-test("the record is version 9 and keeps the declaration, the report and the evidence entry, each in its own place", () => {
+test("the record is version 11 and keeps the declaration, the report and the evidence entry, each in its own place", () => {
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear") });
-  assert.equal(RECORD_VERSION, 9);
+  assert.equal(RECORD_VERSION, 11);
   assert.equal(record.record_version, RECORD_VERSION);
   const kept = record.tries[0];
   assert.deepEqual(kept.gate.facts.settings.checks, { architecture: { required: true, mode: "dedicated" } });
@@ -649,7 +649,7 @@ test("the record is version 9 and keeps the declaration, the report and the evid
 
 test("a record of a repo that declares nothing has no architecture entry anywhere", () => {
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear"), architecture: null, settings: LEGACY });
-  assert.equal(record.record_version, 9);
+  assert.equal(record.record_version, 11);
   assert.equal(JSON.stringify(record).includes("architecture"), false);
   assert.equal(record.tries[0].check_evidence.checks.length, 1);
 });

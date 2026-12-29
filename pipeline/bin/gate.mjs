@@ -4,7 +4,8 @@
 //          [--pr <number or empty>] [--checks-job <result or empty>] [--tested-commit <sha or empty>]
 //          [--architecture-exit <exit status or empty>]
 // <in> holds what earlier steps left: task/settings.json, change/agent.json,
-// apply/changed-files.json, apply/completion.json, apply/scan.json, apply/size.json, checks/checks.json, checks/architecture.json, review/review.json. Any may be missing.
+// apply/changed-files.json, apply/completion.json, apply/scan.json, apply/size.json, apply/size-budget.json,
+// checks/checks.json, checks/architecture.json, review/review.json. Any may be missing.
 // --agent-job is how GitHub says the agent's job ended: success, failure, cancelled or skipped.
 // Without it, or without the apply job's completion file, the gate has no proof that the run finished.
 // --checks-job is what GitHub says about the checks job. --tested-commit is the commit that job noted
@@ -33,6 +34,8 @@ const completion = from("apply", "completion.json");
 // The apply job's note on the size of the change. A note that is there and cannot be read is passed on
 // as an empty one, which says nothing is within the limits. Only a note that is not there is left out.
 const size = existsSync(join(given.in, "apply", "size.json")) ? (from("apply", "size.json") ?? {}) : null;
+// The same for its note on the lines of each category of file: an unreadable one says nothing was counted.
+const sizeBudget = existsSync(join(given.in, "apply", "size-budget.json")) ? (from("apply", "size-budget.json") ?? {}) : null;
 const settings = from("task", "settings.json");
 // The target repo's architecture check, when its settings declare one. Null when they do not.
 // The declaration is the one the task job read from the default branch. The result is the checks job's own.
@@ -56,6 +59,7 @@ const facts = gateFacts({
   agentJob: given["agent-job"],
   completion,
   size,
+  sizeBudget,
   architecture,
 });
 writeJson(join(given.out, "facts.json"), facts);

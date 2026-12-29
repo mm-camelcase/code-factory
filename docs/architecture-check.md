@@ -90,7 +90,7 @@ Three more things hold for a required check:
 - **A pass is never enough alone.** A passing architecture check does not turn a failing check command, a reviewer's objection or a missing review into "would merge".
 - **Only `required: false`, exactly, is advisory.** If the gate ever meets a declaration in a form it cannot read, it holds the check as required.
 
-The rules are in [`policy/gate.rego`](../policy/gate.rego), from policy 0.8.0. [`policy/CHANGELOG.md`](../policy/CHANGELOG.md) says where they sit in the order and why.
+The rules are in [`policy/gate.rego`](../policy/gate.rego), from policy 0.9.0. [`policy/CHANGELOG.md`](../policy/CHANGELOG.md) says where they sit in the order and why.
 
 ## What the factory checks, and what stays with the repo
 
@@ -141,7 +141,7 @@ What a repo can do today, so the suite runs once: take the architecture suite ou
 
 Nothing on this page has been tried on a target repo. These steps follow from how the factory reads its settings, and each one can be undone.
 
-1. **Move the pin first.** Point the calling workflow at a factory commit with policy 0.8.0 or later. With no block in the settings file, that commit behaves as the old one did.
+1. **Move the pin first.** Point the calling workflow at a factory commit with policy 0.9.0 or later. With no block in the settings file, that commit behaves as the old one did.
 2. **Write the command, and try it by hand.** Run it on a clean checkout. Break a rule on purpose and see it end with a status from 1 to 125. Point it at nothing and see that it does not end with 0.
 3. **Protect the files** the check depends on, under `tiers.protected`, on the default branch.
 4. **Declare the check as advisory**: add the block with `"required": false`. The command now runs on every try. The gate's comment shows what it reported, and no answer changes.
@@ -161,7 +161,7 @@ Two steps, in this order:
 
 The order matters. A pin moved back while the block is still there stops every run at the settings step, because the older commit refuses the block. Nothing is written by such a run, and removing the block puts it right.
 
-A record written by the newer commit is version 9. The metrics reader of an older commit counts it as skipped.
+A record written by the newer commit is version 11. The metrics reader of an older commit counts it as skipped.
 
 ## Limits
 

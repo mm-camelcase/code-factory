@@ -98,6 +98,15 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - Partial support: the source supports a limit on the size of a patch. It gives none of this repo's numbers, and it does not describe a second limit on what a reviewer is given.
 - This project's own choices, with no public source: the ceiling of 500,000 bytes and the reasoning behind it; the review limit of 60,000 characters, which was already the reviewer's own; counting characters the way the reviewer's program counts them; measuring a second try together with the first; treating a file the diff does not show as a change that cannot be reviewed whole; never cutting a diff short; one reason for all of these, which goes to a person and is never sent back to the agent; and no setting for either limit.
 
+## One purpose for each change, and a size budget a repo can hold
+
+- "one feature at a time" ([Anthropic, Effective harnesses for long-running agents](https://www.anthropic.com/research/effective-harnesses-for-long-running-agents))
+- "the right size for a CL is one self-contained change." ([Google Engineering Practices, Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html))
+- How it is done here: the agent is asked for one change with one purpose, the tests that prove it, and a plan to split a task that is too large. The apply job counts the lines changed since the run began and splits them by category of file. The gate's comment shows the reviewer the total, the split and a band. A repo may ask for the budget to be held, and then a change above the second band goes to a person. The details are in [`docs/hand-over.md`](hand-over.md#the-size-budget).
+- Partial support: the sources support one self-contained change at a time. The line bands are local starting values.
+- Both quotes were checked word for word against their pages on 27 December 2026.
+- This project's own choices, with no public source: the five bands and their four thresholds; counting lines added plus lines removed; counting a renamed file in full; counting both tries together; the five categories, with a path on no list, or on two, counted as production; reading a count that is not known as not small; guidance by default; holding the budget from the third band up, with one answer and two reasons; never sending such a change back to the agent; writing the change to a pull request in every band; and no exception for one commit.
+
 ## Two tries, then a person
 
 - "After the second push and CI run, we send the branch back to its human operator for manual scrutiny." ([Stripe, Minions part 2](https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2))
@@ -232,6 +241,16 @@ The sources were read on 25 December 2026. Quotes are short and exact. Where a s
 - Partial support: both sources are about judging the work of an AI agent. Here the two ideas are applied to the gate's code, with fixed inputs. Neither source describes this suite, and the suite does not judge a live model.
 - This project's own choices, with no public source: fixed files in place of both models; one deliberately wrong behaviour as the measure of whether a test can fail; a difference between the gate's answer and the right answer is kept as a named known gap, and the gate is not changed to hide it; fixture results are counted apart from real runs.
 - Both quotes were checked word for word on 27 December 2026.
+
+## Free text is screened before it leaves a job, and the record keeps facts
+
+- What a model or a tool wrote can hold what should not be copied: "Certain spans may capture potentially sensitive data." ([OpenAI, sensitive data in traces](https://openai.github.io/openai-agents-python/tracing/#sensitive-data))
+- A job's log is not a safe place for it: "automatic redaction is not guaranteed." ([GitHub, secure use reference](https://docs.github.com/en/actions/reference/security/secure-use))
+- A record of decisions can be reduced before it is kept: "removed or modified before decision logs are uploaded" ([Open Policy Agent, decision logs](https://www.openpolicyagent.org/docs/management-decision-logs))
+- Partial support: the first source is about traces of model and tool calls, the second about a job's log, the third about a policy engine's decision logs. Together they support keeping less and screening before data leaves a job. None describes this repo's screens, its block form or its allowlist.
+- How it is done here: the agent's summary, the reviewer's words and the end of a failed check's output are each screened by the pinned scanner, on the machine that holds them, before they are stored, shown or given to a second try. The check command's output is no longer printed in the job's log. From record version 10 the record is built through one allowlist and keeps no free text. The facts the gate read stay whole, so a decision can still be replayed. The rule, and every place each kind of text goes, is in [`free-text.md`](free-text.md).
+- This project's own choices, with no public source: no result from the scanner is never read as a clean result; a later job takes text only from a block that says `kept`; text that is left out or cut is always marked; a second try is given the end of the output and not its start; a record inside a comment is shown whole or not at all; a word is copied into the record only when it fits one of the metrics reader's shapes; the task text is not screened.
+- The three quotes were checked word for word against their pages on 27 December 2026. The pages were not read in full.
 
 ## Later: keys out of the agent's reach
 

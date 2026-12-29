@@ -224,8 +224,10 @@ test("no answer, or an unknown answer, is an error and never a default", () => {
 
 test("the next try is told why, and only when the gate says try again", () => {
   const again = { result: "try_again", reason: "checks_failed" };
-  assert.deepEqual(feedbackFor({ decision: again, checks: { log_tail: "1 test failed" }, review: null }), { reason: "checks_failed", detail: "1 test failed" });
-  const objection = feedbackFor({ decision: { result: "try_again", reason: "reviewer_objection" }, checks: null, review: { summary: "No test.", problems: [{ file: "a", note: "b" }] } });
+  // The output of the check command is passed on only from the block its job's screen wrote (free-text.test.mjs).
+  const failed = { passed: false, exit_code: 1, diagnostic: { state: "kept", text: "1 test failed", cut_bytes: 0 } };
+  assert.deepEqual(feedbackFor({ decision: again, checks: failed, review: null }), { reason: "checks_failed", check: { name: "factory_check_command", exit_code: 1 }, detail: "1 test failed", left_out: null });
+  const objection = feedbackFor({ decision: { result: "try_again", reason: "reviewer_objection" }, checks: null, review: { summary: "No test.", problems: [{ file: "a", note: "b" }], words: { state: "kept" } } });
   assert.equal(objection.detail, "No test.\n\n- a: b");
   assert.equal(feedbackFor({ decision: { result: "needs_person", reason: "two_tries_used" } }), null);
 });
@@ -317,7 +319,7 @@ test("the record keeps every gate answer and ends with the last one", () => {
 
 test("the record says where the agent ran and whether its hand-over was accepted", () => {
   const record = buildRecord({ run, repo: "o/r", startedBy: "owner", factoryCommit: "f00", task, tries });
-  assert.equal(record.record_version, 9);
+  assert.equal(record.record_version, 11);
   assert.equal(record.tries[0].agent.place, "github-hosted");
   assert.equal(record.tries[0].apply.hand_over.accepted, true);
   assert.equal(record.tries[1].apply.hand_over, null);
@@ -347,7 +349,8 @@ test("the gate's comment states the answer, the facts and the mode", () => {
 });
 
 test("the pull request says who wrote the change and fences the agent's summary", () => {
-  const body = prBody({ task, agent: { mode: "model", models: ["model-a"], summary: "Done. @someone ~~~~" }, runUrl: run.url });
+  // The summary is shown from the note the apply job's screen wrote about it (free-text.test.mjs).
+  const body = prBody({ task, agent: { mode: "model", models: ["model-a"], summary: "Done. @someone ~~~~" }, runUrl: run.url, summary: { state: "kept", text: "Done. @someone ~~~~", cut_characters: 0 } });
   assert.match(body, /Written by a coding agent \(model-a\)\./);
   assert.match(body, /Closes #7/);
   assert.match(body, /~~~~~\nDone\. @someone ~~~~\n~~~~~/);

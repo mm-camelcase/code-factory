@@ -86,7 +86,7 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 - **It cannot show that an upload holds no secret.** It lowers the chance that something that looks like a key is stored in an upload. A scanner finds what its rules describe. A secret in a form no rule describes, or one that is encoded or split up, passes.
 - **It is not proof against the agent.** It runs on the agent's machine, after the agent has ended. Whether the agent can change files outside the repo folder on that machine has not been tested. If it can, it could change the screen. That is why the apply job trusts none of it.
 - **It reads the whole patch.** A key-like string in a line the change removes, or in a line next to one it changes, also ends the run. The apply job's scan reads only the lines a change adds.
-- **It is the only scan of the agent's summary.** The apply job's scan reads the change, not the result file.
+- **It is the only scan of the stored result file.** The apply job's scan reads the change, not the result file. The apply job screens the agent's summary once more before a pull request shows it, and that screen decides only what the pull request shows. See [`free-text.md`](free-text.md).
 - **It has run in rehearsals only.** Eight rehearsals went through it on 27 December 2026. No real run has.
 
 ### What is kept, and for how long
@@ -94,9 +94,9 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 | What | Where | For how long |
 | --- | --- | --- |
 | The hand-over as uploaded | The artifact `factory-change-1`, and `factory-change-2` on a second try | One day. The workflow sets `retention-days: 1`, the shortest time GitHub allows. The apply job and the gate read it within minutes. |
-| The result file, without the patch | Copied into the try's artifact, `factory-try-1` or `factory-try-2`, and into the record, `factory-record` | The workflow sets no time for these, so the repo's own setting applies. GitHub's default is 90 days. |
-| The result file, inside the record | A comment on the issue | Until someone deletes it. |
-| The agent's summary | The pull request's description, when one is opened | Until someone edits it. |
+| The result file, without the patch | Copied into the try's artifact, `factory-try-1` or `factory-try-2`. From record version 10 the record, `factory-record`, keeps only its fields with a fixed form: not the summary and not the note. | The workflow sets no time for these, so the repo's own setting applies. GitHub's default is 90 days. |
+| Those fields of the result file, inside the record | A comment on the issue | Until someone deletes it. |
+| The agent's summary | The pull request's description, when one is opened and the apply job's own screen found nothing in the summary | Until someone edits it. |
 | The scanner's reports, and the lines a change adds | The machine of the job that made them | Never uploaded. The machine is thrown away when the job ends. |
 
 The patch is in one upload only. The gate job downloads the hand-over, deletes the patch at once, and keeps the result file.
@@ -146,7 +146,7 @@ The apply job writes what it measured to `size.json`. The gate reads it as the `
 | `review` | The whole change since the run began: its characters, its bytes, the limit, and the number of files the diff does not show. |
 | `cumulative` | Files that differ and lines added and removed since the run began, as Git counts them. |
 
-It holds sizes, limits, ids and fixed words. It never holds a path or a line of the change. No setting moves either limit, and a repo's settings file needs nothing new. The numbers in `base_commit`, `candidate` and `cumulative` are there for a later size budget that a repo could set for itself. That budget is not built, and it would not move the two hard limits.
+It holds sizes, limits, ids and fixed words. It never holds a path or a line of the change. No setting moves either limit, and a repo's settings file needs nothing new. The numbers in `base_commit`, `candidate` and `cumulative` are what [the size budget](#the-size-budget) builds on. That budget moves neither hard limit.
 
 ### How the ceiling was chosen
 
@@ -166,8 +166,65 @@ What could be measured in this repo, on 28 December 2026:
 - **They have run in rehearsals only.** Eight runs on 28 December 2026, in one private repo. A change over the review limit, a patch over the ceiling and a second try that grew past the limit were each not written. No real run has gone through them. A file the diff does not show, a size that cannot be measured and a patch the apply job removes itself have run only in this repo's own tests.
 - **They do not bound the result file.** The ceiling counts `change.patch` only.
 - **A patch over the ceiling is not scanned for keys.** It is not uploaded, not applied and not written, so there is nothing to scan it for. The scan result the gate reads for such a try says only that nothing applied on the apply job's machine held a key.
-- **They do not judge a change.** A change within both limits can still be too much for one review. An advisory size budget is a separate thing and is not built.
+- **They do not judge a change.** A change within both limits can still be too much for one review. [The size budget](#the-size-budget) is a separate thing: advice by default, and held only when a repo asks.
 - **In a rehearsal the reviewer's program is not given the diff.** The fixture gives the verdict. The apply job's measure is the same in a rehearsal as in a run.
+
+## The size budget
+
+The two limits above are hard, and no setting moves them. The size budget is a softer thing beside them. It tells the reviewer early how much handwritten code there is to understand. A repo may ask for it to be held. It stops nothing from being written.
+
+**What is counted.** Lines added plus lines removed, from the commit the run started from to the whole change, and the files that differ. On a second try that is both tries together, so a change cannot be made to look smaller by making it in two parts. A renamed file counts in full: its lines are removed under the old name and added under the new one. The total is the size note's own `cumulative`. The apply job does not measure a second time. It lists the same change path by path, and the split has to add up to that total, for the same tree.
+
+**The categories.** Handwritten production code, tests, documentation, generated code and lockfiles. Which path is which comes from `size_budget.paths` in the target repo's settings. The task job reads them from the default branch, and nothing reads them from the change. A path on no list counts as production. So does a path on the lists of two categories. With no lists every line is production. A category is only for this count: every file is still scanned for keys, held to the two hard limits and placed in a risk tier by its path.
+
+**The bands.** Only the production lines place a change in a band.
+
+| Production lines changed | Band |
+| --- | --- |
+| 0 to 100 | `small` |
+| 101 to 200 | `standard` |
+| 201 to 400 | `explain` |
+| 401 to 800 | `split` |
+| 801 or more | `oversize` |
+
+The four numbers are starting values chosen for this project. No outside source gives them. A repo may set its own in `size_budget.thresholds`: four whole numbers that strictly increase. The task job refuses a settings file with anything else, before the agent starts.
+
+**What cannot be counted.** Git gives no line count for a binary file, or for a file the change tells it not to show. A submodule is one line whatever it brings. A change with any of these has no count and no band. The same holds when the split does not add up to the total, when it is of another tree, and when the settings cannot be read. A count that is not known is never read as a small one.
+
+The apply job writes the count to `size-budget.json`, in the folder it uploads.
+
+| Field | Meaning |
+| --- | --- |
+| `counted` | `true` only when every file has a line count and the split adds up to the total. It is worked out again wherever the note is read. |
+| `why` | Only when it is not: `settings_not_usable`, `size_not_measured`, `not_listed`, `file_without_line_count` or `listing_differs`. |
+| `base_commit` | The commit the run started from. |
+| `candidate` | The id of the tree that was counted. |
+| `files`, `lines` | The whole change: files that differ, and lines added and removed. |
+| `by_category` | The same, split: for each of the five categories its files, and its lines added and removed. |
+| `paths_set` | The categories this repo's settings list paths for. |
+
+It holds counts, ids and fixed words. It never holds a path or a line of the change.
+
+**What the gate reads.** The gate job reads the note, and reads the settings for itself. It writes the `size_budget` block of its facts: the note, the mode and the thresholds in force, the production lines and the band. The band is worked out there, from the counts and the settings, so a note cannot claim one. The record keeps the note for each try under `apply.size_budget`, and the block with the gate's facts. So an answer can be traced to the mode and thresholds in force and to the tree that was counted. The path lists themselves are not copied into the record: they are the ones in the settings file at `base_commit`.
+
+| Mode | Band | What the gate answers |
+| --- | --- | --- |
+| `guidance`, which is the default | Any band, or none | Whatever the other rules say. The comment shows the numbers. |
+| `enforce` | `small` or `standard` | Whatever the other rules say. |
+| `enforce` | `explain`, `split` or `oversize` | "needs a person", with the reason `over_size_budget` |
+| `enforce` | None | "needs a person", with the reason `size_budget_not_known` |
+
+Every older rule that sends a change to a person answers first: a key, a missing scan result, the agent step, the two hard limits, no change, the risk tier and the try count. So a protected path keeps its own referral, whatever the size. Neither new reason is sent back to the agent. The risk tier does not read the size.
+
+### What the size budget does not do
+
+- **It has run only in this repo's own tests.** No rehearsal and no real run has gone through it.
+- **It does not judge whether a change has one purpose.** It counts lines. The agent is asked for one purpose, and nothing checks that it kept to it.
+- **It does not check an explanation.** The `explain` band asks why a change belongs together. A held budget sends every change in that band to a person, explained or not. The gate reads one thing from the result file, and only to stop a run, so the agent's summary cannot pass one.
+- **It does not stop a change from being written.** In every band the change is on a branch, with a pull request, when the gate answers.
+- **It has no exception for one commit.** Nothing in the pipeline can carry the owner's word for a commit today. The owner decides on the pull request, as for every "needs a person".
+- **It trusts the repo's own path lists.** A handwritten file on the list of generated code is not counted as production. The hard limits, the scans and the risk tiers do not read the lists.
+- **No rehearsal can show what the new words to the agent do.** A rehearsal calls no model.
 
 ## Accepted is not finished
 
@@ -206,8 +263,9 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - **Work that is not complete is never written.** An accepted hand-over from a run that did not finish is applied on the apply job's machine and scanned, so a key in it is still found. No branch and no pull request are written from it.
 - **A short result file is never taken for an empty change.** The apply job reads what the early screen answered. The scan fact the gate reads then says a key was found, or is missing. A short result file for a patch over the transfer ceiling gets a reason of its own, not `no_change`.
 - **A change is measured before it is written.** The apply job counts the patch's bytes before it applies it, and measures the whole change since the run began as the reviewer would be given it. It writes a branch only when both are within their limits. See [The size limits](#the-size-limits).
+- **Its lines are counted by category of file.** After it measures, the apply job splits the lines changed since the run began, for the size budget. That count stops nothing from being written. See [The size budget](#the-size-budget).
 - **The gate reads one thing from the result file, and only to stop a run.** That is `finished`, taken from a file that passed the check. It cannot pass a run by itself: the agent's job must also have ended normally, as GitHub reports it. Every other fact is one the pipeline found for itself: the files touched, the scan, the checks, the verdict and its commit.
-- **The record keeps the result file as reported.** The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
+- **The record keeps the result file's facts as reported.** From record version 10 it keeps the fields that are numbers, yes or no, fixed words or ids. It does not keep the summary or the note. See [`free-text.md`](free-text.md#what-the-record-keeps). The record names the place, so a reader can tell what stood behind each promise. See the table in the README.
 
 ## What it does not cover
 
@@ -222,9 +280,10 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - What `finished` means is the place's own word. On the one place that is built it is `true` when the agent's command line ended with exit code 0 and reported no error. Whether it reports an error when it stops at its step cap or its spending cap has not been checked.
 - When a second try's gate job gives no answer, the pull request keeps the "try again" label from the first try. The record and the closing comment on the issue say that it is not the final answer.
 - The hand-over check's problems are kept as sentences. They have no codes of their own.
-- The apply job does not scan the result file. Only the early screen reads the agent's summary.
+- The apply job does not scan the whole result file. It screens the agent's summary before a pull request shows it. If that screen finds a possible key the early screen let through, the summary is not shown. The stored result file still holds it, and the gate's answer does not change.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
 - The size limits have run in rehearsals only. No real run has gone through them.
+- The size budget has run only in this repo's own tests. No rehearsal and no real run has gone through it.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
 - Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.

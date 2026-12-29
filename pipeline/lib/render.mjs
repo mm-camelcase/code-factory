@@ -2,11 +2,15 @@
 // the closing comment on the issue, and the comment for a start that stops before
 // its first try. Plain statements of what happened.
 
+import { modelId } from "./allowlist.mjs";
 import { architectureNotes, architectureRows, readEvidence } from "./architecture.mjs";
 import { FACTORY_CHECK_LABEL, factoryCheck } from "./checks.mjs";
 import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
-import { clip, fence, oneLine, plain, shortCommit } from "./text.mjs";
+import { LEFT_OUT, readReviewWords, readSummary, recordInComment } from "./free-text.mjs";
+import { isOwnNote } from "./review.mjs";
+import { budgetNotes, budgetRows } from "./size-budget.mjs";
+import { fence, oneLine, plain, shortCommit } from "./text.mjs";
 
 const PRACTICE = "Practice mode: the policy gate only labels. A person reads the change and merges it.";
 
@@ -27,7 +31,9 @@ export function commitMessage({ task, tryNumber, agent }) {
   ].join("\n");
 }
 
-export function prBody({ task, agent, runUrl }) {
+// `summary` is what the apply job's own screen wrote about the agent's summary (lib/free-text.mjs).
+// The summary is shown only when that screen found nothing in it. Otherwise one line says it is not shown, and why.
+export function prBody({ task, agent, runUrl, summary }) {
   const lines = [
     `A change for #${task.number}, made through code-factory.`,
     "",
@@ -38,8 +44,11 @@ export function prBody({ task, agent, runUrl }) {
     "",
     `Closes #${task.number}`,
   ];
-  if (agent?.summary) {
-    lines.push("", "<details><summary>The agent's own summary. Nothing has checked it.</summary>", "", fence(agent.summary), "", "</details>");
+  const said = readSummary(summary, agent);
+  if (said.state === "kept") {
+    lines.push("", "<details><summary>The agent's own summary. It was screened for keys. Nothing has checked what it says.</summary>", "", fence(said.text), "", "</details>");
+  } else if (said.state === "left_out") {
+    lines.push("", `The agent's own summary is not shown: ${LEFT_OUT[said.reason]}.`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -56,6 +65,8 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     ["Changed files", facts.changed_files ? String(facts.changed_files.length) : "not known"],
     // Shown when the apply job left a note on the size of the change. Facts with no note have no such row.
     ...(facts.size ? [["Size", sizeLine(facts.size)]] : []),
+    // The size budget: lines changed since the run began, by category of file. Shown when the facts hold its block.
+    ...budgetRows(facts.size_budget),
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
@@ -80,9 +91,13 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
   if (agent?.mode === "rehearsal") lines.push("", "This is a rehearsal. No model was called, and this is not a real run.");
   if (AGENT_STOPS[decision.reason]) lines.push("", agentStopNote({ decision, facts, completion }));
   if (decision.reason === SIZE_REASON) lines.push("", sizeStopNote(facts));
-  if (review?.summary) {
-    const problems = (review.problems ?? []).map((problem) => `- ${problem.file}: ${problem.note}`).join("\n");
-    lines.push("", "<details><summary>The reviewer's notes. They advise. They do not decide.</summary>", "", fence([review.summary, problems].filter(Boolean).join("\n\n")), "", "</details>");
+  for (const note of budgetNotes(facts.size_budget, decision.reason)) lines.push("", note);
+  // The reviewer's words are shown only when the review job wrote down that its screen found nothing in them.
+  const words = readReviewWords(review);
+  if (words.state === "kept") {
+    lines.push("", "<details><summary>The reviewer's notes. They advise. They do not decide.</summary>", "", fence(words.text), "", "</details>");
+  } else if (words.state === "left_out") {
+    lines.push("", `The reviewer's notes are not shown: ${LEFT_OUT[words.reason]}.`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -105,13 +120,8 @@ export function closingComment({ record }) {
     "",
     record.rehearsal ? "This was a rehearsal. No model was called, and this is not a real run." : PRACTICE,
     "",
-    "<details><summary>The record of this run</summary>",
-    "",
-    "```json",
-    clip(JSON.stringify(record, null, 2), 50000),
-    "```",
-    "",
-    "</details>",
+    // The record is shown whole or not at all, so the JSON in a comment can always be read back.
+    ...recordInComment(record),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -280,7 +290,8 @@ function secondTryNote(record) {
 
 function author(agent) {
   if (agent?.mode === "rehearsal") return "Rehearsal: no model was called. The change is a fixture.";
-  const models = agent?.models?.length ? agent.models.join(", ") : "model not recorded";
+  // A model's name comes from the agent's machine. Only a name in the form of a model id is repeated.
+  const models = Array.isArray(agent?.models) && agent.models.length ? agent.models.map(modelId).join(", ") : "model not recorded";
   return `Written by a coding agent (${models}).`;
 }
 
@@ -334,8 +345,9 @@ function utcWords(time) {
 
 function reviewLine(review) {
   if (!review) return "not run";
-  if (!review.verdict) return `no verdict${review.note ? ` (${review.note})` : ""}`;
-  const who = review.mode === "rehearsal" ? "rehearsal fixture" : review.model || "model not recorded";
+  // A note is repeated only when it is one of the review step's own. A model's name only in the form of a model id.
+  if (!review.verdict) return `no verdict${review.note ? ` (${isOwnNote(review.note) ? review.note : "the note is not shown"})` : ""}`;
+  const who = review.mode === "rehearsal" ? "rehearsal fixture" : review.model ? modelId(review.model) : "model not recorded";
   return `${plain(review.verdict)}, for commit \`${shortCommit(review.commit)}\` (${who})`;
 }
 

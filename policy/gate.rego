@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.8.0"
+policy_version := "0.9.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -33,6 +33,8 @@ decision := answer("refused", "key_in_change") if {
 	tier.of_change != "low"
 } else := answer("needs_person", "tries_not_valid") if {
 	not tries_are_valid
+} else := answer("needs_person", reason) if {
+	reason := size_budget_stop
 } else := answer("needs_person", "architecture_check_not_verified") if {
 	architecture_check_is_required
 	not architecture_check_passed
@@ -121,6 +123,47 @@ size_is_on_record if "size" in object.keys(input)
 change_is_within_limits if input.size.within_limits == true
 
 # METADATA
+# title: Why a size budget sends a change to a person
+# description: >-
+#   A target repo may ask for its size budget to be held. The apply job counts the lines
+#   changed since the run began, and splits them by the kinds of file the repo's settings
+#   name. The pipeline reads a band from the handwritten production lines and the repo's
+#   thresholds. When the budget is held, only the two lowest bands go on to the rules below.
+#   Any other band goes to a person, and so does a band that is not known. It comes after
+#   every older rule that sends a change to a person, so it waives none of them: a key, a
+#   missing scan result, the agent step, the two hard size limits, no change, the risk tier
+#   and the try count all answer first. It comes before "would merge" and "try again": a
+#   change over the budget never gets "would merge", and is never sent back to the agent.
+size_budget_stop := "size_budget_not_known" if {
+	size_budget_is_held
+	not size_budget_band_is_known
+} else := "over_size_budget" if {
+	size_budget_is_held
+	not input.size_budget.band in bands_within_the_budget
+}
+
+# The five bands, from the fewest handwritten production lines to the most.
+size_budget_bands := {"small", "standard", "explain", "split", "oversize"}
+
+# The bands that go on to the rules below when the budget is held.
+bands_within_the_budget := {"small", "standard"}
+
+# From 0.8.0 the pipeline says what the size budget makes of a change, in `input.size_budget`.
+# Facts with no such block were written before that, or by a try that left no count. They say
+# nothing about a budget, so nothing is read into them: the rule above is skipped and the other
+# rules answer as before. A block that says "guidance", exactly, is for the reviewer to read and
+# changes no answer. That is what the pipeline writes unless the repo's settings ask for more.
+# A block in any other form is held to the budget: a mode that cannot be read is not guidance.
+size_budget_is_held if {
+	"size_budget" in object.keys(input)
+	not size_budget_is_guidance
+}
+
+size_budget_is_guidance if input.size_budget.mode == "guidance"
+
+size_budget_band_is_known if input.size_budget.band in size_budget_bands
+
+# METADATA
 # title: When a repo's own architecture check decides
 # description: >-
 #   A target repo can name an architecture check in its settings file and say that it is required.
@@ -140,7 +183,7 @@ architecture_check_is_required if {
 	not input.settings.checks.architecture.required == false
 }
 
-# From 0.8.0 the pipeline passes on a declaration it finds in the settings on the default branch,
+# From 0.9.0 the pipeline passes on a declaration it finds in the settings on the default branch,
 # in `input.settings.checks.architecture`. Facts with no such block come from a repo that declares
 # nothing, or were written before that. Nothing is read into them: the three rules above are skipped
 # and the other rules answer as before. Once the block is there, in any form, the check is required

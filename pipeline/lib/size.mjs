@@ -13,8 +13,8 @@
 // and an emoji is four bytes and two characters.
 //
 // Both limits are hard. A change over either one is never cut short to fit. It is not written,
-// and it goes to a person. No setting moves them. A size budget a repo sets for itself would be a
-// separate thing, read from the numbers this file gives.
+// and it goes to a person. No setting moves them. The size budget a repo can set for itself is a
+// separate thing, in lib/size-budget.mjs. It reads the numbers this file gives, and moves neither limit.
 
 // The most characters the reviewer is given. A change over this is not reviewed at all.
 export const REVIEW_LIMIT = 60000;

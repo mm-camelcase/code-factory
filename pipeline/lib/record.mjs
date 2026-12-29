@@ -1,9 +1,11 @@
 // The record of one run: what each step found, every answer the gate gave,
 // and the policy version that gave it. A plain record. It does not show tampering.
 
+import { allow } from "./allowlist.mjs";
 import { readEvidence, requiredCheckFailed } from "./architecture.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
+import { shapeBudgetNote } from "./size-budget.mjs";
 
 // Version 2 added where the agent ran (agent.place) and the hand-over check (apply.hand_over).
 // Version 3 added two facts the gate reads: what happened to each file since the run began
@@ -24,12 +26,22 @@ import { shapeSize } from "./size.mjs";
 // review limit, the commit it was measured against, the tree that was measured, and whether it was within
 // both limits. Sizes, limits, ids and fixed words only. The result file of a try whose patch was over
 // the ceiling carries one more field, `transfer` (agent.transfer).
-// Version 9 added the target repo's architecture check, for a repo whose settings declare one. What the
+// Version 9 added the size budget to each try (apply.size_budget, and gate.facts.size_budget): the lines
+// changed since the run began, split into handwritten production code, tests, documentation, generated
+// code and lockfiles, the commit and the tree they were counted for, and, in the facts, the budget in
+// force and the band the change fell in. Counts, ids and fixed words only.
+// Version 10 keeps less. The task, the agent's result, the check command's result and the review now go
+// through the allowlist (lib/allowlist.mjs): numbers, fixed words, ids and one link. The task's title, the
+// agent's summary and note, and the reviewer's summary are no longer kept. Each of the four blocks gained
+// `left_out`, the names of the fields that held something and were not kept. `checks.output` and
+// `review.words` say what became of the check command's output and of the reviewer's words: passed on,
+// left out and why, or none. The facts the gate read and its answers are kept as before.
+// Version 11 added the target repo's architecture check, for a repo whose settings declare one. What the
 // settings declare is kept with the facts the gate read (gate.facts.settings.checks.architecture: the flag
 // and the mode, never the command). What the checks job reported is kept twice: as a fact the gate read
 // (gate.facts.architecture_check) and as one more entry in check_evidence, which carries two fields the
 // other entry does not have, `mode` and `reason`. A record of a repo that declares no check has none of these.
-export const RECORD_VERSION = 9;
+export const RECORD_VERSION = 11;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -74,7 +86,7 @@ export function buildRecord({ run, repo, startedBy, factoryCommit, task, tries }
     rehearsal: kept.some((entry) => entry.agent?.mode === "rehearsal"),
     started_by: startedBy,
     factory_commit: factoryCommit || null,
-    task: task ? { issue: task.number, title: task.title, url: task.url } : null,
+    task: allow("task", task),
     tries: kept,
     outcome: ended.outcome,
     last_decision: answered ? { try: answered.try, ...answered.gate.decision } : null,
@@ -131,7 +143,7 @@ function lastPublishedCommit(kept) {
 function shapeTry(entry) {
   return {
     try: entry.try,
-    agent: entry.agent ?? null,
+    agent: allow("agent", entry.agent),
     apply: entry.apply
       ? {
           hand_over: entry.apply.hand_over ?? null,
@@ -139,33 +151,15 @@ function shapeTry(entry) {
           changed_files: entry.apply.files ?? [],
           lines: entry.apply.lines ?? null,
           size: entry.apply.size === undefined || entry.apply.size === null ? null : shapeSize(entry.apply.size),
+          size_budget: entry.apply.size_budget === undefined || entry.apply.size_budget === null ? null : shapeBudgetNote(entry.apply.size_budget),
           scan: entry.apply.scan ?? null,
           head_commit: entry.apply.head_commit || null,
           pull_request: entry.apply.pull_request || null,
         }
       : null,
-    checks: entry.checks ? { passed: entry.checks.passed, exit_code: entry.checks.exit_code } : null,
+    checks: allow("checks", entry.checks),
     check_evidence: entry.check_evidence ? readEvidence(entry.check_evidence) : null,
-    review: entry.review
-      ? {
-          verdict: entry.review.verdict,
-          commit: entry.review.commit || null,
-          mode: entry.review.mode,
-          model: entry.review.model || null,
-          tokens: tokenCounts(entry.review.tokens),
-          summary: entry.review.summary || "",
-          note: entry.review.note,
-        }
-      : null,
+    review: allow("review", entry.review),
     gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,
   };
-}
-
-// The reviewer's input and output token counts. A count is kept only when it is a whole number of
-// zero or more. Any other value is not known, and that is written as null, never as zero.
-// With neither count known there is nothing to keep.
-function tokenCounts(tokens) {
-  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
-  const kept = { input: count(tokens?.input), output: count(tokens?.output) };
-  return kept.input === null && kept.output === null ? null : kept;
 }
