@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.9.0"
+policy_version := "0.10.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -35,6 +35,15 @@ decision := answer("refused", "key_in_change") if {
 	not tries_are_valid
 } else := answer("needs_person", reason) if {
 	reason := size_budget_stop
+} else := answer("needs_person", "author_test_not_verified") if {
+	author_test_is_on_record
+	not author_test_is_settled
+	not author_test_failed
+} else := answer("try_again", "author_test_failed") if {
+	author_test_failed
+	input.tries < max_tries
+} else := answer("needs_person", "two_tries_used") if {
+	author_test_failed
 } else := answer("needs_person", "architecture_check_not_verified") if {
 	architecture_check_is_required
 	not architecture_check_passed
@@ -162,6 +171,49 @@ size_budget_is_held if {
 size_budget_is_guidance if input.size_budget.mode == "guidance"
 
 size_budget_band_is_known if input.size_budget.band in size_budget_bands
+
+# METADATA
+# title: When a test the author asked for decides
+# description: >-
+#   A target repo can let the author ask for the factory's check command to be run on a finished
+#   change before a branch is written. The policy reads what came of that in fixed words that are
+#   kept apart: what was asked, whether the command ran, how it ended, and whether this try
+#   published anything. A pass decides nothing here. The change is then published, and the rules
+#   below read the checks job's own result for the published commit, as before: a pass of the
+#   requested test never stands in for it. A failure means nothing was published. It is sent back
+#   to the author once, as a failed check command is. Anything else that is not settled goes to a
+#   person and is never retried: a request that was due and left no result, a candidate that was
+#   not the one that was measured, a time limit, two accounts that differ, a failure beside a
+#   publication. These rules come after every rule that refuses a change or sends it to a person
+#   whatever its checks say, so a key, the agent step, the size limits, a higher risk tier and a
+#   held size budget keep their place and their reasons, and none of them is retried. They come
+#   before the architecture check's rules: after a failure nothing was published, so that check
+#   did not run, and its "not verified" would answer for a failure the author can repair.
+author_test_is_settled if input.author_test in author_test_settled_blocks
+
+author_test_failed if input.author_test == author_test_failed_block
+
+# The whole block is compared, so a fact that is missing, one that is there and should not be, and a
+# value in another form each make a block that is neither settled nor a failure. These are the blocks
+# the pipeline writes, word for word: nothing was asked or the request was refused, so nothing ran,
+# whether or not this try published; and the one name was asked, ran, passed, and this try published.
+author_test_settled_blocks := {
+	{"request": "none", "execution": "none", "reason": "no_request", "published": true},
+	{"request": "none", "execution": "none", "reason": "no_request", "published": false},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": true},
+	{"request": "refused", "execution": "none", "reason": "request_refused", "published": false},
+	{"request": "check", "execution": "ran", "result": "passed", "published": true},
+}
+
+# The one name was asked, ran and failed, and this try published nothing.
+author_test_failed_block := {"request": "check", "execution": "ran", "result": "failed", "published": false}
+
+# From 0.10.0 the pipeline says what came of a test the author asked for, in `input.author_test`,
+# for a repo whose settings on the default branch switch such requests on. Facts with no such block
+# come from a repo that has not switched them on, or were written before that. Nothing is read into
+# them: the three rules above are skipped and the other rules answer as before. Once the block is
+# there, in any form, each fact in it has to be present and exactly right.
+author_test_is_on_record if "author_test" in object.keys(input)
 
 # METADATA
 # title: When a repo's own architecture check decides

@@ -11,7 +11,7 @@ Seven rehearsals went through it on 29 December 2026, on GitHub's machines, and 
 | The task text | Whoever opened the issue: its title and its description. |
 | The agent's summary | The author model, at the end of its run. |
 | The reviewer's words | The reviewer model: a summary and a list of problems. |
-| The output of the check command | The target repo's own code and tools, run with the change applied. |
+| The output of the check command | The target repo's own code and tools, run with the change applied. It is the same kind of text when the command runs on a candidate before anything is published, for a test the author asked for. See [`author-tests.md`](author-tests.md). |
 | The output of the architecture check command | The same, for a repo whose settings declare such a command. See [`architecture-check.md`](architecture-check.md). |
 
 None of them is written by the pipeline. Any of them can hold something that should not be copied around: a key printed by a failing test, a line pasted into an issue, a sentence a model made up.
@@ -27,7 +27,7 @@ None of them is written by the pipeline. Any of them can hold something that sho
 
 ## Where each kind went, and where it goes now
 
-"Before" is the pipeline up to record version 8, as its workflow files and code had it. It ran no architecture check command, so those rows have no "before".
+"Before" is the pipeline up to record version 8, as its workflow files and code had it. It ran no architecture check command, so those rows have no "before". It ran no test before publication either. That is new in record version 13, for a repo that switches it on.
 
 | Text | Place | Before | Now |
 | --- | --- | --- | --- |
@@ -56,8 +56,13 @@ None of them is written by the pipeline. Any of them can hold something that sho
 | Architecture output | Comment | No such command was run. | Never. |
 | Architecture output | The second try | No such command was run. | Only when the gate sent the run back for this check: the check's name and exit status, always. The end of the output only from a `kept` block. |
 | Architecture output | Run record | No such command was run. | What became of the output: passed on, left out or none. Never the output. How the command ended is in the check evidence, as the result the gate read. |
+| Requested test output | A job's log | No such test was run. | Nothing is printed. The log shows the exit code, the seconds and how many bytes the command printed. |
+| Requested test output | Stored file | No such test was run. | After a failed command only: the last 5,900 bytes, in `result.json` in `factory-author-test-1` or `-2` and in `factory-try-1` or `-2`, and only when the test job's screen found nothing in them. After a pass, nothing. |
+| Requested test output | Comment | No such test was run. | Never. |
+| Requested test output | The second try | No such test was run. | Only when the gate sent the run back for this test: the name `requested_check` and the exit code, always. The end of the output only from a `kept` block. |
+| Requested test output | Run record | No such test was run. | What became of the output: passed on, left out or none. Never the output. |
 
-## The four screens
+## The five screens
 
 Each screen runs the pinned scanner the way the early screen does: in an empty folder, with an empty environment, with the scanner's built-in rules, and with allow comments ignored. See [`hand-over.md`](hand-over.md#the-early-screen).
 
@@ -66,6 +71,7 @@ Each screen runs the pinned scanner the way the early screen does: in an empty f
 | The agent's summary | apply | After the change is scanned, before the pull request is written. | A note on its own machine. The note is not uploaded. |
 | The end of the check output | checks | Only after the command failed, before the result file is stored. | A `diagnostic` block in `checks.json`. |
 | The end of the architecture output | checks | Only after that command did not end with exit status 0. After the check command has run, before the result file is stored. | A `diagnostic` block in `architecture.json`. |
+| The end of a requested test's output | pretest | Only after the command failed, before the result file is stored. Only for a repo that has switched such tests on. | A `diagnostic` block in `result.json`. |
 | The reviewer's words | review | After the verdict is written, before the review file is stored. | A `words` block in `review.json`. |
 
 The block has one of three forms.
@@ -87,6 +93,8 @@ There are three reasons, and each has one fixed sentence.
 Colour codes and other control characters are taken out before the scanner reads a text, so the scanner reads what is kept.
 
 The checks job runs code from the change and holds none of the factory's files. So each of its two screens is a few lines of the workflow itself, not a program of the factory's. The tests run those lines as they are written. The two are the same lines, each on its own command's output, and a test holds them together.
+
+The job that runs a test the author asked for is the same kind of job: it runs code from the change and holds none of the factory's files. Its screen is the checks job's own lines, on its own files, and a test holds those together too.
 
 The architecture check command runs before the check command. Its output file and its result file are on the job's disk while the check command runs code from the change. So its screen runs after both commands, and the first thing it does is take out any block that is already in the result file. A block the step did not write is never read as its own.
 
@@ -112,6 +120,14 @@ After a failed architecture check that the repo requires, the prompt holds the s
 
 When the check command failed as well, the gate still names only the architecture check, and the second try is the last. So the prompt also says that the check command failed, with its exit code. Each output is read from its own block and gets half the room: its last 2,800 characters, with the line that says how much is gone. One that is left out is named in a sentence of its own, with the reason, while the other is still passed on.
 
+After a failed test that the author asked for, nothing was published. The prompt holds:
+
+- the reason, `author test failed`;
+- that the check command was run before anything was published, and its exit code;
+- that the working copy holds the first try's change as it was tested;
+- the end of the output, when its screen found nothing in it;
+- or one sentence that the details are left out, and why.
+
 After a reviewer's objection, the prompt holds the reviewer's summary and list of problems, or the same sentence that they are left out.
 
 When the details are left out, the second try still has the reason, the exit code, the task and the code. It may not be enough to repair the failure. A person can read the run to see why.
@@ -123,9 +139,10 @@ The run record is stored as `factory-record` and posted as a comment on the issu
 | Of | The record keeps | Left out |
 | --- | --- | --- |
 | The task | The issue's number, and a link to that issue. | The title, the description and the account that opened it. |
-| The agent's result file | The fields of the [hand-over](hand-over.md#the-result-file) that are numbers, yes or no, fixed words or ids: the place, the base commit, the mode, whether it finished, the exit code, the models, the turns, the reported spend, the stop reason, the count of denied tool calls and the limits. | The summary and the note. A field under any other name. |
+| The agent's result file | The fields of the [hand-over](hand-over.md#the-result-file) that are numbers, yes or no, fixed words or ids: the place, the base commit, the mode, whether it finished, the exit code, the models, the turns, the reported spend, the stop reason, the count of denied tool calls and the limits. | The summary, the note and what a request line held (`test_request`). A field under any other name. |
 | The check command | Pass or fail, the exit code, and what became of the output. | The output. |
 | The architecture check command | What became of the output. From record version 11, and only for a try whose checks job left a result file. | The output. The exit status in that file: the file is one of two accounts and code from the change can rewrite it, so the record keeps only the result the gate read, in the check evidence. |
+| A test the author asked for | From record version 13, and only for a repo that has switched such tests on: what was asked, as a fixed word, whether the command ran, how it ended, the exit code, the seconds, the time limit, the commits and trees, and what became of the output. | The output. What the request line held. |
 | The review | The verdict, the commit, the mode, the model, the token counts, and what became of the reviewer's words. A note only when it is one of the review step's own fixed notes. | The summary, the list of problems, and any other note. |
 
 Each of these blocks ends with `left_out`: the names of the fields that held something and were not kept. A field under a name the rule does not know is listed as `other`, because a name is text too.
@@ -159,12 +176,13 @@ This is what the workflow files say. Nothing here was changed by this page's rul
 | Stored file | What it holds of the five kinds | For how long |
 | --- | --- | --- |
 | `factory-task` | The task text. | The workflow sets no time, so the repo's own setting applies. GitHub's default is 90 days. |
-| `factory-change-1`, `-2` | The agent's summary, inside the result file, after the early screen. | One day. The workflow sets `retention-days: 1`. |
+| `factory-change-1`, `-2` | The agent's summary, inside the result file, after the early screen. With requests switched on, also what a request line held, cut to 64 characters, in the same file. | One day. The workflow sets `retention-days: 1`. |
 | `factory-apply-1`, `-2` | None. | No time set. |
 | `factory-checks-1`, `-2` | The end of a failed command's output, when it was kept: the check command's, and the architecture check command's. | No time set. |
+| `factory-author-test-1`, `-2` | The end of a failed requested test's output, when it was kept. | No time set. |
 | `factory-review-1`, `-2` | The reviewer's words, when they were kept. | No time set. |
 | `factory-feedback-1` | What the second try is told: the same kept text, or none. | No time set. |
-| `factory-try-1`, `-2` | Copies of the result file, the checks job's files, the review file, and the gate's files: the facts, the answer, the comment and the notes for the next try. | No time set. |
+| `factory-try-1`, `-2` | Copies of the result file, the test job's file, the checks job's files, the review file, and the gate's files: the facts, the answer, the comment and the notes for the next try. | No time set. |
 | `factory-record` | None. | No time set. |
 | The gate's comment on the pull request | The reviewer's words, when they were kept. | Until someone deletes it. |
 | The pull request's description | The task's title, and the agent's summary when it was kept. | Until someone edits it. |

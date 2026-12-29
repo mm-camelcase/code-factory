@@ -45,9 +45,12 @@ on:
       result:
         description: The gate's answer on the run's last try. Empty when that try left no answer, or when no try ran.
         value: ${{ jobs.record.outputs.result }}
+      # Either try can be the one that opens the pull request: when a test the author asked for fails on the
+      # first try, nothing is published then, and the second try opens it. The second try's answer is read
+      # first. It carries the first try's number when the first try opened the pull request.
       pull_request:
         description: The pull request number, if one was opened.
-        value: ${{ jobs.try1.outputs.pr_number }}
+        value: ${{ jobs.try2.outputs.pr_number || jobs.try1.outputs.pr_number }}
 
 permissions: {}
 
@@ -175,6 +178,8 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   # The one loop. It runs only when the gate answered "try again" on the first try.
+  # It starts from the first try's commit. When the first try published nothing, which happens only after a
+  # test its author asked for failed, it starts from the commit the run began from, with no branch and no pull request.
   try2:
     name: Try 2
     needs: [task, try1]
@@ -188,7 +193,7 @@ jobs:
       try: 2
       issue_number: ${{ inputs.issue_number }}
       base_sha: ${{ needs.task.outputs.base_sha }}
-      start_ref: ${{ needs.try1.outputs.head_commit }}
+      start_ref: ${{ needs.try1.outputs.head_commit || needs.task.outputs.base_sha }}
       branch: ${{ needs.try1.outputs.branch }}
       pr_number: ${{ needs.try1.outputs.pr_number }}
       rehearsal: ${{ inputs.rehearsal }}

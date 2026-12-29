@@ -660,9 +660,9 @@ function recordOf({ decision, architecture = observe(), settings = declaringSett
   return buildRecord({ run, repo: "example/service", startedBy: "owner", factoryCommit: "f00", task, tries: [...earlier, entry] });
 }
 
-test("the record is version 12 and keeps the declaration, the report and the evidence entry, each in its own place, as it has since version 11", () => {
+test("the record is version 13 and keeps the declaration, the report and the evidence entry, each in its own place, as it has since version 11", () => {
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear") });
-  assert.equal(RECORD_VERSION, 12);
+  assert.equal(RECORD_VERSION, 13);
   assert.equal(record.record_version, RECORD_VERSION);
   const tried = record.tries[0];
   assert.deepEqual(tried.gate.facts.settings.checks, { architecture: { required: true, mode: "dedicated" } });
@@ -686,7 +686,7 @@ test("the record is version 12 and keeps the declaration, the report and the evi
 test("a record of a repo that declares nothing has no architecture entry anywhere but the status that says so", () => {
   // Built from evidence as a gate before record version 12 left it, with no status: the record names no such check.
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear"), architecture: null, settings: LEGACY });
-  assert.equal(record.record_version, 12);
+  assert.equal(record.record_version, 13);
   assert.equal(JSON.stringify(record).includes("architecture"), false);
   assert.equal(record.tries[0].check_evidence.checks.length, 1);
   // Built from evidence as the gate leaves it now: the status is the one part of the record that names the check.
@@ -949,8 +949,10 @@ test("the checks job gets no new permission, no key and no more time for the arc
   assert.match(job, /^ {4}timeout-minutes: 20$/m);
   assert.equal(job.match(/timeout-minutes:/g).length, 1);
   assert.doesNotMatch(job, /secrets\.|GH_TOKEN|github\.token|API_KEY/);
-  // Every `permissions:` line in the two workflows is one that was there before.
-  assert.equal(tryYml.match(/^\s*permissions:/gm).length + factoryYml.match(/^\s*permissions:/gm).length, 12);
+  // Every `permissions:` line in the two workflows is one that was there before this check, or one of the two that the
+  // jobs for a test the author asked for brought: a read-only one and a copy of the apply job's. Those two are held in
+  // author-tests.test.mjs, with the limits of every job.
+  assert.equal(tryYml.match(/^\s*permissions:/gm).length + factoryYml.match(/^\s*permissions:/gm).length, 14);
   assert.doesNotMatch(tryYml + factoryYml, /write-all/);
 });
 

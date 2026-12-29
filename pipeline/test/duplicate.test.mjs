@@ -559,7 +559,7 @@ function jobsThatRun(word, { firstTry = "needs_person" } = {}) {
 test("the workflow has the jobs this test reads, and no others", () => {
   // A job that is added has to be read here too: it could call a model outside a try.
   assert.deepEqual(Object.keys(factoryJobs), ["task", "try1", "try2", "stopped", "record"]);
-  assert.deepEqual(Object.keys(tryJobs), ["agent", "apply", "checks", "review", "gate"]);
+  assert.deepEqual(Object.keys(tryJobs), ["agent", "apply", "pretest", "publish", "checks", "review", "gate"]);
 });
 
 test("every model step is inside a try, and a try runs only when the task job said 'go'", () => {

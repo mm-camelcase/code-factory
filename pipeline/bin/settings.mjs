@@ -15,4 +15,5 @@ setOutput("checks_node", settings.checks.node);
 // Empty when the settings declare no architecture check. The checks job runs the command only when this is set.
 setOutput("architecture_run", settings.checks.architecture?.run ?? "");
 console.log(`Settings read: ${settings.tiers.low.length} low-risk path pattern(s), ${settings.tiers.add_only?.length ?? 0} add-only, ${settings.tiers.protected?.length ?? 0} protected.`);
+if (settings.author_tests) console.log("Tests the author asks for are switched on: the one request name is \"check\".");
 if (settings.checks.architecture) console.log(`Architecture check declared: ${settings.checks.architecture.required ? "required" : "advisory"}, mode ${settings.checks.architecture.mode}.`);

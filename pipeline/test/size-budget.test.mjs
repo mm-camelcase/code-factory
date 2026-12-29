@@ -571,7 +571,7 @@ test("each band above the second asks something of a person, in the same words u
     const held = gateOn({ budget: { mode: "enforce" }, note: counted(lines) });
     assert.match(held.comment, advice);
     assert.match(held.comment, /This repo holds changes to its size budget, so this one goes to a person\. It is never sent back to the agent\. A person reads the pull request and decides what happens to it\./);
-    assert.match(held.comment, /^Reason: over size budget\. Try 1 of 2\. Policy 0\.9\.0\.$/m);
+    assert.match(held.comment, /^Reason: over size budget\. Try 1 of 2\. Policy 0\.10\.0\.$/m);
     assert.equal(held.comment.includes("is guidance"), false);
   }
   // A repo that lists no paths is told what that means for the count.
@@ -698,16 +698,38 @@ function valueOf(written, context) {
   }
   return "";
 }
-// A step's condition, in the one form this test reads: `a == 'x' && b == 'y'`.
+// What a condition names. A step, a job or an input this file was not given is an error, and so is a "!=" on an output
+// nobody wrote: read as empty, a mistyped name would make a "!=" hold. In an "==" an output that a known step did not
+// write is empty, as GitHub reads it.
+function named(path, context, mustBeWritten) {
+  const keys = path.split(".");
+  const owner = keys.slice(0, 2).reduce((at, key) => (at !== null && typeof at === "object" && Object.hasOwn(at, key) ? at[key] : undefined), context);
+  const value = keys.reduce((at, key) => at?.[key], context);
+  if (owner === undefined || (mustBeWritten && value === undefined)) throw new Error(`this test was given nothing named "${path}" to read a condition with`);
+  return value ?? "";
+}
+// A step's condition, in the one form this test reads: `a == 'x' && b != 'y'`.
 function holds(condition, context) {
   const expression = /^\$\{\{ (.*) \}\}$/.exec(condition);
   if (!expression) throw new Error(`this test cannot read the condition "${condition}"`);
   return expression[1].split(" && ").every((term) => {
-    const compared = /^([A-Za-z_][\w.]*) == '([^']*)'$/.exec(term.trim());
+    const compared = /^([A-Za-z_][\w.]*) (==|!=) '([^']*)'$/.exec(term.trim());
     if (!compared) throw new Error(`this test cannot read the condition "${term}"`);
-    return String(lookUp(compared[1], context)) === compared[2];
+    return (String(named(compared[1], context, compared[2] === "!=")) === compared[3]) === (compared[2] === "==");
   });
 }
+
+test("a condition that names something this file was not given stops the test, and is not read as empty", () => {
+  const context = { steps: { change: { outputs: { applied: "true" } }, request: { outputs: { due: "false" } }, scan: { outputs: {} } }, inputs: { try: 1, pr_number: "" } };
+  assert.equal(holds("${{ steps.change.outputs.applied == 'true' && steps.request.outputs.due != 'true' && inputs.pr_number == '' }}", context), true);
+  assert.equal(holds("${{ steps.request.outputs.due != 'false' }}", context), false);
+  // An output that a known step did not write is empty in an "==", as GitHub reads it.
+  assert.equal(holds("${{ steps.scan.outputs.key_found == 'false' }}", context), false);
+  // A step, a job or an input that is not known is an error. So is a "!=" on an output nobody wrote. Read as empty, each of these would hold.
+  for (const mistyped of ["steps.reqest.outputs.due != 'true'", "steps.chnge.outputs.applied == 'true'", "needs.agent.result != 'failure'", "inputs.pr_numbr == ''", "inputs.pr_numbr != 'x'", "steps.request.outputs.du != 'true'", "steps.scan.outputs.key_found != 'true'"]) {
+    assert.throws(() => holds(`\${{ ${mistyped} }}`, context), /was given nothing named/, mistyped);
+  }
+});
 
 // What a step wrote to GITHUB_OUTPUT: `name=value` lines, and the `name<<marker` blocks lib/io.mjs writes.
 function outputsIn(file) {
@@ -853,6 +875,11 @@ function applyJob(place, { tryNumber = 1, ref = place.base, handOver, agentJob =
   cpSync(handOver, join(on.temp, "change"), { recursive: true });
   before(on);
   const context = { steps: { factory: { outputs: { path: root } } }, needs: { agent: { result: agentJob } }, inputs: { try: tryNumber, base_sha: baseSha, branch, pr_number: pr }, github: { token: "made-up", event: { repository: { default_branch: "main" } } } };
+  // Every step this harness runs is known from the start, and has no outputs until it has run. The step that decides
+  // about a test the author asked for is not run here. These repos have not switched such requests on, and that step
+  // then says "due=false": author-tests.test.mjs runs it, with requests on and off.
+  const notRun = new Set([(context.steps.request = { outputs: { due: "false" } })]);
+  for (const name of APPLY_STEPS) notRun.add((context.steps[stepNamed("apply", name).id] ??= { outputs: {} }));
   const ran = {};
   let printed = "";
   let failed = false;
@@ -868,7 +895,8 @@ function applyJob(place, { tryNumber = 1, ref = place.base, handOver, agentJob =
     ran[name] = done.status === 0 ? "passed" : "failed";
     if (done.status !== 0) failed = true;
   }
-  const outputs = Object.fromEntries(Object.entries(context.steps).map(([id, step]) => [id, step.outputs]));
+  // The outputs of the steps that ran. A step that did not run, and the one this harness stands in for, have none here.
+  const outputs = Object.fromEntries(Object.entries(context.steps).filter(([, step]) => !notRun.has(step)).map(([id, step]) => [id, step.outputs]));
   // What would have gone to GitHub: every push, and every call to the GitHub command line.
   const published = [...on.calls("git").filter((call) => call.startsWith("push")), ...on.calls("gh")];
   return { on, ran, outputs, published, printed, read: (name) => readJson(join(on.temp, "apply", name)) };

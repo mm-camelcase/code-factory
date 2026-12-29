@@ -3,6 +3,7 @@
 // never as good news, so nothing here fills a gap with a default.
 
 import { declaredFacts, observedFacts } from "./architecture.mjs";
+import { authorTestFacts } from "./author-test.mjs";
 import { agentFacts } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
 import { budgetFacts } from "./size-budget.mjs";
@@ -22,7 +23,10 @@ import { budgetFacts } from "./size-budget.mjs";
 // lib/architecture.mjs built it, or null when the settings declare none. What the settings declare goes
 // under `settings`, and what was observed goes in a block of its own, `architecture_check`. With no
 // declaration there is neither, and the policy answers as it did before the check existed.
-export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings, agentJob, completion, size, sizeBudget, architecture }) {
+// `authorTest` is what came of a test the author asked for, as lib/author-test.mjs built it, or null when
+// the settings do not switch such requests on. With null there is no `author_test` block, and the policy
+// answers as it did before the requests existed.
+export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase, scan, checks, review, settings, agentJob, completion, size, sizeBudget, architecture, authorTest }) {
   const facts = {};
   if (Number.isInteger(tryNumber)) facts.tries = tryNumber;
   facts.agent = agentFacts({ agentJob, completion });
@@ -36,6 +40,8 @@ export function gateFacts({ tryNumber, headCommit, changedFiles, changesFromBase
   if (typeof checks?.passed === "boolean") facts.checks = { passed: checks.passed };
   const observed = observedFacts(architecture);
   if (observed !== undefined) facts.architecture_check = observed;
+  const asked = authorTestFacts(authorTest);
+  if (asked !== undefined) facts.author_test = asked;
   if (review && typeof review.verdict === "string") {
     facts.review = { verdict: review.verdict };
     if (typeof review.commit === "string" && review.commit !== "") facts.review.commit = review.commit;

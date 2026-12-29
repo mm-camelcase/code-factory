@@ -82,6 +82,9 @@ The whole pipeline runs in GitHub Actions, in a repo that has it installed. See 
 | The agent's hand-over fails its check | needs a person |
 | The change is over a size limit, or cannot be given whole to the reviewer | needs a person |
 | The run finishes and proposes no change | needs a person |
+| The repo lets the author ask for a test before anything is published, and what came of a request cannot be verified | needs a person |
+| The same repo, and the test the author asked for failed, first try | try again |
+| The same on the second try | needs a person |
 | The repo requires an architecture check, and no pass or failure is verified for this exact commit | needs a person |
 | The repo requires an architecture check, and it failed for this exact commit, first try | try again |
 | The same on the second try | needs a person |
@@ -99,6 +102,8 @@ The rules are in [`policy/gate.rego`](policy/gate.rego) and [`policy/tier.rego`]
 In this table "checks" means the factory check command: the command under `checks.run` in the target repo's settings file, which the factory runs in a job of its own. It is not the target repo's own CI. The gate does not read that CI, and no answer says anything about it.
 
 A repo can also name an architecture check of its own, under `checks.architecture`, and say whether the gate must require it. The factory runs that command in the same job, before the check command, and reads its exit status. It does not know what the command checks. The three architecture rows apply only to a repo that requires one, and a higher risk tier still comes before them. A repo that declares none gets the answers it got before. The command's output is handled like the check command's: none of it is printed, and the end of it is screened before it is stored or given to a second try. [`docs/architecture-check.md`](docs/architecture-check.md) says what the factory checks itself and what stays with the repo. It has been through rehearsals only: twelve on 29 December 2026, in one private repo, ten of them with a check declared. No real run has gone through it.
+
+A repo can also let the author ask for the check command to be run on its finished change before a branch or a pull request is written, with `author_tests` in its settings. It is off unless the repo switches it on. The three rows about a test the author asked for apply only to such a repo, and a higher risk tier still comes before them. A failed test publishes nothing and is sent back to the author once. A pass publishes the change and decides nothing else: the rows below still need the checks job's own result for the published commit. [`docs/author-tests.md`](docs/author-tests.md) says what the job that runs the test is given and what it is not. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
 
 The gate's comment calls the result "Factory check command" and shows the commit its job checked out. Next to it is the pull request's head when the gate decided. A commit that cannot be established is shown as "unknown". The answer is a snapshot, with a date and a time on it. The comment links to the pull request's checks page, where the repo's own CI has to be read. The record keeps the same things for each try, under `check_evidence`.
 
@@ -277,6 +282,14 @@ A target repo adds three things: a settings file, one workflow file that calls t
 
    With this, the checks job runs `make architecture` and then `make check`, both on the commit under test. With `"required": true`, a change gets "would merge" only when that command ended with exit status 0 for the pull request's head. A failure is sent back to the agent once. A result the gate cannot verify goes to a person. With `"required": false` the result is shown and recorded, and no answer changes. The factory does not know what the command checks: the command has to fail when it ran no check, and the files it depends on belong under `protected`. The block is read from the default branch, so a change cannot relax it. It needs a pinned commit with policy 0.9.0 or later, and an older commit refuses a settings file that holds it. [`docs/architecture-check.md`](docs/architecture-check.md) has the steps to adopt it and to roll it back.
 
+   The file may also hold `author_tests`. It is optional, and without it nothing changes.
+
+   ```json
+   "author_tests": { "enabled": true }
+   ```
+
+   With this, the author can end its summary with one fixed line to ask for the check command to be run on its finished change, on a machine of its own, before a branch or a pull request is written. The name it can ask for is `check`, and it stands for `checks.run` on the default branch. A failure publishes nothing and is sent back to the author once, with the end of the output. A pass publishes the change, and the checks job, the reviewer and the gate then judge the published commit as before. The author still cannot run a command, and the machine that runs the test has an open network. A try with a request uses more runner time: for a change that passes, the check command runs twice. To switch it off, take the block out. It needs a pinned commit with policy 0.10.0 or later, and an older commit refuses a settings file that holds it. [`docs/author-tests.md`](docs/author-tests.md) has the rest.
+
    The file may also hold `size_budget`. It is optional, and without it no answer changes.
 
    ```json
@@ -362,7 +375,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | Path | What it holds |
 | --- | --- |
 | `.github/workflows/factory.yml` | The pipeline: task, up to two tries, record |
-| `.github/workflows/try.yml` | One try: agent, scan and apply, checks, review, gate |
+| `.github/workflows/try.yml` | One try: agent, scan and apply, checks, review, gate. Two more jobs, a test and a publish, run only when a repo lets the author ask for a test before publication |
 | `.github/actions/home/` | Gives each job the factory's files at the running commit |
 | `pipeline/lib/` | What the jobs do, as plain functions |
 | `pipeline/bin/` | Thin entry points the workflow steps call |
@@ -373,7 +386,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 | `factory/runs.json` | The public runs: the facts the gate read and the answer it gave, copied from each run's record |
 | `factory/cases.json` | Five example runs, with the facts the gate would see |
 | `scripts/build.mjs` | Runs the policy on the real runs and the examples, and writes the diagram's data |
-| `docs/` | The diagram, the hand-over contract, the rule for where free text may go, the guide to the metrics reader, an architecture section a repo can copy, how a repo's own architecture check is run and required, and where each design choice came from |
+| `docs/` | The diagram, the hand-over contract, the rule for where free text may go, the guide to the metrics reader, an architecture section a repo can copy, how a repo's own architecture check is run and required, how a test the author asks for is run before publication, and where each design choice came from |
 
 </details>
 
@@ -441,6 +454,7 @@ The diagram is drawn from the same files the pipeline reads. The build runs the 
 - One way to run that check is built: a command of its own. Accepting a result for a named suite inside the check command is not built. That command runs code from the change, so a report it leaves could be written by the change. A repo whose check command already includes the suite runs it twice, or takes it out of the check command.
 - The architecture command's exit status is written by the same job that runs it. The gate takes it from the step's own output and holds the result file against it. That a later step cannot change an earlier step's output was not checked on GitHub for this step. The reviewer still reads a change whose required architecture check failed, when the check command passed.
 - From record version 12 the gate's comment, the closing comment and the record say where a repo's architecture check stands on each try: unconfigured, configured with no result, inconclusive, stale, failed or verified passed. A repo that declares no check gets one more row and one more sentence in each comment, and no answer changes. The metrics reader counts the states, and keeps how many repos declare a check apart from how often a check that ran gave a good result. It has been through rehearsals only: eight on 29 December 2026, in one private repo, six of them with a check declared. A rehearsal calls no model. No real run has gone through it. No rehearsal reached a stale result or a checks job that reported nothing. Those have run only in this repo's own tests. A record from before version 12 reads as unknown. See [`docs/architecture-check.md`](docs/architecture-check.md#where-the-check-stands).
+- A test the author asks for before publication, under `author_tests`, is new in policy 0.10.0 and record version 13. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. It is off unless a repo switches it on. The job that runs it gets a read-only token and no key. Its network is open, like every job's here, and a fixed command name limits no connection. A pass publishes the change and proves nothing: the code under test ran on the machine that wrote the result. The author still has file tools only. A shell for the author, and a test service it can call while it works, are not built. The diagram and the status table do not show the two jobs.
 - The rule on this repo's own `main` branch forces a pull request and nothing more. It does not ask for an approval or a passing check, and the owner merges their own pull requests.
 - The issue text goes to the agent as its task, and nothing checks it for instructions aimed at the agent. On a public repo anyone can open an issue. A run starts only when the owner labels one, so the owner reads it first.
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
@@ -466,6 +480,7 @@ Coding agents: read [`AGENTS.md`](AGENTS.md) first. It is a short map of the rep
 - [`docs/free-text.md`](docs/free-text.md): where the task text, the agent's summary, the reviewer's words, the check command's output and the architecture check command's output may go, and what the record keeps.
 - [`docs/architecture-section.md`](docs/architecture-section.md): a short section a repo can copy into its own guide, to say where a change belongs and which rules a check runs.
 - [`docs/architecture-check.md`](docs/architecture-check.md): how a repo names its own architecture check, what the factory checks about it and what stays with the repo, and how to adopt it and roll it back.
+- [`docs/author-tests.md`](docs/author-tests.md): how a repo lets the author ask for the check command to be run before anything is published, what the job that runs it is given, and how to switch it off.
 - [`docs/metrics.md`](docs/metrics.md): metrics version 1. An offline reader that turns run records into a scorecard, with each try's model usage and how each run ended, and what it cannot show yet.
 - [`policy/CHANGELOG.md`](policy/CHANGELOG.md): every rule change, with the policy version.
 

@@ -3,10 +3,10 @@
 window.FACTORY = {
   "owner": "Mark",
   "policy": {
-    "version": "0.9.0",
+    "version": "0.10.0",
     "tests": {
-      "passed": 232,
-      "total": 232
+      "passed": 248,
+      "total": 248
     }
   },
   "stages": [
@@ -132,8 +132,8 @@ window.FACTORY = {
       "status": "practice mode",
       "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times. The rule for a held size budget is new in policy 0.8.0. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. The rules for a repo's own architecture check are new in policy 0.9.0. They have run only in this repo's own tests. No rehearsal and no real run has gone through them.",
       "rec": "Answer, reason, risk tier, policy version.",
-      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"change_not_reviewable_whole\") if {\n\tsize_stops_the_run\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"needs_person\", reason) if {\n\treason := size_budget_stop\n} else := answer(\"needs_person\", \"architecture_check_not_verified\") if {\n\tarchitecture_check_is_required\n\tnot architecture_check_passed\n\tnot architecture_check_failed\n} else := answer(\"try_again\", \"architecture_check_failed\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n\tinput.tries < max_tries\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
-      "codeCap": "From policy/gate.rego, version 0.9.0. 232 of 232 policy tests pass."
+      "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"change_not_reviewable_whole\") if {\n\tsize_stops_the_run\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"needs_person\", reason) if {\n\treason := size_budget_stop\n} else := answer(\"needs_person\", \"author_test_not_verified\") if {\n\tauthor_test_is_on_record\n\tnot author_test_is_settled\n\tnot author_test_failed\n} else := answer(\"try_again\", \"author_test_failed\") if {\n\tauthor_test_failed\n\tinput.tries < max_tries\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tauthor_test_failed\n} else := answer(\"needs_person\", \"architecture_check_not_verified\") if {\n\tarchitecture_check_is_required\n\tnot architecture_check_passed\n\tnot architecture_check_failed\n} else := answer(\"try_again\", \"architecture_check_failed\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n\tinput.tries < max_tries\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
+      "codeCap": "From policy/gate.rego, version 0.10.0. 248 of 248 policy tests pass."
     }
   ],
   "outcomes": [
@@ -442,7 +442,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.9.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.10.0"
         },
         {
           "at": "merge",
@@ -493,7 +493,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · reviewer objection · policy 0.9.0"
+          "rec": "gate: try again · reviewer objection · policy 0.10.0"
         },
         {
           "at": "agent",
@@ -524,7 +524,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "would merge"
           },
-          "rec": "gate: would merge · low risk all clear · policy 0.9.0"
+          "rec": "gate: would merge · low risk all clear · policy 0.10.0"
         },
         {
           "at": "merge",
@@ -573,7 +573,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "try again"
           },
-          "rec": "gate: try again · checks failed · policy 0.9.0"
+          "rec": "gate: try again · checks failed · policy 0.10.0"
         },
         {
           "at": "agent",
@@ -603,7 +603,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · two tries used · policy 0.9.0"
+          "rec": "gate: needs a person · two tries used · policy 0.10.0"
         },
         {
           "at": "person",
@@ -652,7 +652,7 @@ window.FACTORY = {
             "tier": "high",
             "words": "needs a person"
           },
-          "rec": "gate: needs a person · higher risk tier · policy 0.9.0"
+          "rec": "gate: needs a person · higher risk tier · policy 0.10.0"
         },
         {
           "at": "person",
@@ -696,7 +696,7 @@ window.FACTORY = {
             "tier": "low",
             "words": "refused"
           },
-          "rec": "gate: refused · key in change · policy 0.9.0"
+          "rec": "gate: refused · key in change · policy 0.10.0"
         },
         {
           "at": "refused",

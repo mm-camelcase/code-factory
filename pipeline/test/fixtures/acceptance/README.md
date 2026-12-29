@@ -48,6 +48,8 @@ Real: every file in `pipeline/bin/` that the workflow calls on the way to the ga
 
 One option is left out. No spending cap is given to `agent-result.mjs`, so the result file holds none, and the author stand-in reports no spend.
 
+The fixture repo does not switch on a test before publication. The suite still calls `author-test.mjs`, as the apply job does, and checks that no test is due and no note is written. The cases with it switched on are in [`pipeline/test/author-tests.test.mjs`](../../author-tests.test.mjs), on a copy of this fixture repo.
+
 Stand-ins:
 
 - **The author.** A patch, and the result file its command line would print. No model is called.

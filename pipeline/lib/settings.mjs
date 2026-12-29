@@ -2,9 +2,10 @@
 // It is read from the default branch, never from the change being judged.
 
 import { readDeclaration } from "./architecture.mjs";
+import { checkAuthorTests } from "./author-test.mjs";
 import { checkSizeBudget, keptSizeBudget } from "./size-budget.mjs";
 
-const TOP_KEYS = new Set(["tiers", "checks", "size_budget"]);
+const TOP_KEYS = new Set(["tiers", "checks", "size_budget", "author_tests"]);
 const TIER_KEYS = new Set(["low", "add_only", "protected"]);
 const CHECK_KEYS = new Set(["run", "java", "node", "architecture"]);
 const VERSION = /^[0-9]+(\.[0-9]+)*$/;
@@ -83,6 +84,9 @@ export function parseSettings(text) {
   problems.push(...architecture.problems);
   // Optional. A size budget for a change: see lib/size-budget.mjs. It is kept only when the file sets it.
   if (raw.size_budget !== undefined) checkSizeBudget(raw.size_budget, problems);
+  // Optional. Tests the author may ask for before anything is published: see lib/author-test.mjs.
+  // It is kept only when the file switches it on, so "off" and "absent" leave the same settings.
+  if (raw.author_tests !== undefined) checkAuthorTests(raw.author_tests, problems);
 
   if (problems.length > 0) return { settings: null, problems };
   const tiers = { low: [...low] };
@@ -93,6 +97,7 @@ export function parseSettings(text) {
       tiers,
       checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "", ...(architecture.declared ? { architecture: architecture.declared } : {}) },
       ...(raw.size_budget !== undefined ? { size_budget: keptSizeBudget(raw.size_budget) } : {}),
+      ...(raw.author_tests?.enabled === true ? { author_tests: { enabled: true } } : {}),
     },
     problems,
   };

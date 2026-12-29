@@ -43,6 +43,7 @@ These fields are optional. They are what the place says about the run.
 | `limits` | The caps that were set. |
 | `summary` | The agent's own summary, as text. |
 | `note` | A short note from the place. |
+| `test_request` | Only for a repo whose settings switch on a test before publication. What the agent's request line held: one value of at most 64 characters, or a list of at most four when there were several lines. The agent job copies it and does not judge it. See [`author-tests.md`](author-tests.md). |
 | `early_screen` | Only in the short result file. What the early screen answered. See [The early screen](#the-early-screen). |
 | `transfer` | Only in the short result file for a patch over the transfer ceiling. See [The size limits](#the-size-limits). |
 

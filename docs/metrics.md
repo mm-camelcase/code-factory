@@ -6,7 +6,7 @@ It answers one kind of question: across this pipeline's own runs, what was deliv
 
 The reader is built. The evidence most rows need is not collected yet. Nothing in the pipeline writes an intake decision, an owner's assessment or a merge observation today, so most rows say "unavailable" and name what is missing. That is the intended result of a first baseline.
 
-Metrics version 1 is separate from the record version. The reader reads version 2 to 12 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
+Metrics version 1 is separate from the record version. The reader reads version 2 to 13 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
 
 Beside the measures it reports three more things from the records: [the model usage of each try](#model-usage), [how each run ended](#how-the-runs-ended), and [where each repo's architecture check stood](#architecture-checks). All three are observations, and none is a measure. No rate is worked out from the first two. The third gives two fractions, kept apart.
 
@@ -23,7 +23,7 @@ node pipeline/bin/metrics.mjs \
 
 | Option | Meaning |
 | --- | --- |
-| `--records` | A folder of version 2 to 12 record files, or one file. Every `.json` file in the folder is read. |
+| `--records` | A folder of version 2 to 13 record files, or one file. Every `.json` file in the folder is read. |
 | `--cutoff` | A UTC time. Observations after it are left out. It is required, so the same inputs and cutoff always give the same scorecard. |
 | `--out` | Where `scorecard.json` and `scorecard.md` are written. It cannot be the records folder. |
 | `--observations` | Optional. A JSON Lines file of observations. See [Observations](#observations). |
@@ -47,7 +47,7 @@ Neither public run was retried or stopped, and neither is a rehearsal. [A worked
 - It never assumes a rate for human time. Human time has a cost only when an agreed rate is given as an observation.
 - It does not replay a recorded answer under a different policy version. See [Policy replay](#policy-replay).
 - It does not split a scope by repo or by risk tier. Each scope lists its mix of repos and tiers instead.
-- It reads version 2 to 12 records only. Any other file is counted as skipped.
+- It reads version 2 to 13 records only. Any other file is counted as skipped.
 - Of `check_evidence`, which version 4 adds to each try, it reports one block: the architecture status that version 12 adds. A passing check is still counted from `checks.passed`. The commit a check tested is in no row.
 - Of what version 5 added, it reads how the agent's job ended and the record's `terminal`: the try, the stage, the reason and the next action a run ended at. It does not read `last_decision` or `last_published_commit`. The last gate answer is taken from the tries themselves.
 - No measure counts interrupted runs. They are counted under [How the runs ended](#how-the-runs-ended), beside the 18 measures.
@@ -59,6 +59,7 @@ Neither public run was retried or stopped, and neither is a rehearsal. [A worked
 - Version 10 changed what the record keeps of free text. It did not change what the reader takes. The reader does not read what version 10 added: the `left_out` lists, and what became of the check's output and the reviewer's words. See [`free-text.md`](free-text.md).
 - It reports nothing of what version 11 added: a target repo's architecture check, as its settings declare it and as the checks job reported it, and the `architecture` block of a try. It uses the check's entry in `check_evidence` for one thing only: to hold the version 12 status against it.
 - Of what version 12 added, it reads three fixed words for each try: the requirement, the state and the reason. It does not read the two commits or the link. See [Architecture checks](#architecture-checks).
+- Of what version 13 added, it lists each try's `author_test` block: three fixed words, the reason, the try number, the seconds, the exit code and whether the try published. It does not read the commits or the trees, and no measure uses the list. See [Tests the author asked for](#tests-the-author-asked-for).
 - It keeps no earlier policy files. To replay an answer from an earlier policy version, point `--policy` at that version's files.
 - It does not show that time was saved. That needs similar tasks done under a recorded baseline.
 - It has no database, dashboard or background service.
@@ -91,7 +92,7 @@ A scope is one population and one cohort. They are never added together.
 
 Each scope shows plain counts, then the three headline measures, then all 18 measures. Every row is there even when it has no value.
 
-After the measures each scope has three more blocks, `usage`, `endings` and `architecture`. They are described under [Model usage](#model-usage), [How the runs ended](#how-the-runs-ended) and [Architecture checks](#architecture-checks).
+After the measures each scope has three more blocks, `usage`, `endings` and `architecture`. They are described under [Model usage](#model-usage), [How the runs ended](#how-the-runs-ended) and [Architecture checks](#architecture-checks). It also has one list, `author_tests`, described under [Tests the author asked for](#tests-the-author-asked-for). The list is empty for a scope with no such test.
 
 | Field of a row | Meaning |
 | --- | --- |
@@ -302,6 +303,33 @@ It answers two questions, and keeps them apart:
 - These are counts over the records given. With few runs they describe those runs and nothing more.
 
 These counts have run in this repo's own tests and, once, by hand on one machine over the eight records of the rehearsals of 29 December 2026. No real run has written a record that holds a status, so every try of a real run reads as `unknown` today.
+
+## Tests the author asked for
+
+A repo can switch on a test before publication: the author asks, and the check command runs on its candidate before a branch or a pull request is written. See [`author-tests.md`](author-tests.md). From record version 13 the record of such a repo holds an `author_test` block for each try.
+
+The `author_tests` list of a scope has one row for each try whose record holds that block. It is optional reading: no measure uses it.
+
+| Field of a row | Meaning |
+| --- | --- |
+| `try` | The try's key: the repo, the run, the attempt and the try. |
+| `issue` | The issue's number. |
+| `try_number` | 1 or 2. |
+| `request` | `none`, `check`, `refused` or `not_known`. |
+| `execution` | `none`, `skipped`, `interrupted` or `ran`. |
+| `result` | `passed` or `failed` for a command that ran. If not, `null`. |
+| `reason` | A fixed word for anything that is not a plain pass or failure. If there is none, `null`. |
+| `seconds` | How long the command took. `null` when the record does not hold it. |
+| `exit_code` | The command's exit code. `null` when the record does not hold it. |
+| `published` | Whether that try wrote a commit. |
+
+In `scorecard.md` the section is there only for a scope with at least one row.
+
+- A pass in this list is not a pass of the check command. A passing check is still counted from `checks.passed`, which is about the published commit.
+- A try with a request that was refused, or with no request, has a row too. Its execution is `none`.
+- Seconds that the record does not hold are not known. They are never shown as zero.
+- The list adds up nothing. It gives no rate and no average, and with no real run through it there is nothing to add up.
+- A record from before version 13, and a record of a repo that has not switched this on, holds no block and adds no row.
 
 ## A worked summary
 
