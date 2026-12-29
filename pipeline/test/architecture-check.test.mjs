@@ -662,7 +662,7 @@ test("the record is version 11 and keeps the declaration, the report and the evi
   // A try whose checks job left a result file for the command has one more block, after "checks".
   const withFile = recordOf({ decision: answer("would_merge", "low_risk_all_clear"), result: file() }).tries[0];
   assert.deepEqual(Object.keys(withFile), ["try", "agent", "apply", "checks", "architecture", "check_evidence", "review", "gate"]);
-  assert.deepEqual(withFile.architecture, { exit_code: 0, output: { state: "none" }, left_out: [] });
+  assert.deepEqual(withFile.architecture, { output: { state: "none" }, left_out: [] });
   // The command is in no part of the record.
   assert.equal(JSON.stringify(record).includes("make architecture"), false);
   // Only the fixed words go into the record's evidence.
@@ -815,22 +815,23 @@ test("the second try's prompt names the architecture command, fences its output,
   assert.doesNotMatch(plainCheck, /architecture|as well/);
 });
 
-test("the record keeps the result file's exit status and what became of the output, through the allowlist, and never the output", () => {
-  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: kept("LAYER-LINE", 3) })), { exit_code: 1, output: { state: "passed_on", characters: 10, cut_bytes: 3 }, left_out: [] });
-  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: { state: "left_out", reason: "possible_key", text: MARKER } })), { exit_code: 1, output: { state: "left_out", reason: "possible_key" }, left_out: [] });
-  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: { state: "none" } })), { exit_code: 1, output: { state: "none" }, left_out: [] });
-  assert.deepEqual(allow("architecture", file()), { exit_code: 0, output: { state: "none" }, left_out: [] });
+test("the record keeps what became of the architecture output, through the allowlist: never the output, and never the result file's exit status", () => {
+  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: kept("LAYER-LINE", 3) })), { output: { state: "passed_on", characters: 10, cut_bytes: 3 }, left_out: [] });
+  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: { state: "left_out", reason: "possible_key", text: MARKER } })), { output: { state: "left_out", reason: "possible_key" }, left_out: [] });
+  assert.deepEqual(allow("architecture", file({ exit_code: 1, diagnostic: { state: "none" } })), { output: { state: "none" }, left_out: [] });
+  assert.deepEqual(allow("architecture", file()), { output: { state: "none" }, left_out: [] });
   // A failure with nothing beside it, and text under a name the rule knows or does not know: named, never copied.
-  assert.deepEqual(allow("architecture", file({ exit_code: 1 })), { exit_code: 1, output: { state: "left_out", reason: "not_screened" }, left_out: [] });
-  assert.deepEqual(allow("architecture", file({ exit_code: 1, log_tail: MARKER, [MARKER]: MARKER, note: MARKER })), { exit_code: 1, output: { state: "left_out", reason: "not_screened" }, left_out: ["log_tail", "other"] });
-  // An exit status in any other form is not known. Nothing to read gives no block.
-  assert.equal(allow("architecture", file({ exit_code: MARKER })).exit_code, null);
+  assert.deepEqual(allow("architecture", file({ exit_code: 1 })), { output: { state: "left_out", reason: "not_screened" }, left_out: [] });
+  assert.deepEqual(allow("architecture", file({ exit_code: 1, log_tail: MARKER, [MARKER]: MARKER, note: MARKER })), { output: { state: "left_out", reason: "not_screened" }, left_out: ["log_tail", "other"] });
+  // The exit status in the file is read, to tell a pass from a failure with nothing beside it. It is not
+  // copied: the block has no such key, whatever the file holds. Nothing to read gives no block.
+  for (const status of [0, 1, 2, "0", MARKER, null]) assert.deepEqual(Object.keys(allow("architecture", file({ exit_code: status, diagnostic: { state: "none" } }))), ["output", "left_out"]);
   for (const nothing of [null, undefined, MARKER, 7, [file()]]) assert.equal(allow("architecture", nothing), null);
   // In a whole record: the block is there, with a count and no text. The other blocks are as they were.
   const words = `src/core/a.mjs imports src/app/b.mjs ${MARKER}`;
   const result = file({ exit_code: 1, diagnostic: kept(words), log_tail: MARKER });
   const record = recordOf({ decision: sentBack, architecture: observe({ reported: "1", file: result }), result });
-  assert.deepEqual(record.tries[0].architecture, { exit_code: 1, output: { state: "passed_on", characters: words.length, cut_bytes: 0 }, left_out: ["log_tail"] });
+  assert.deepEqual(record.tries[0].architecture, { output: { state: "passed_on", characters: words.length, cut_bytes: 0 }, left_out: ["log_tail"] });
   assert.equal(JSON.stringify(record).includes(MARKER) || JSON.stringify(record).includes("imports"), false);
   assert.equal(closingComment({ record }).includes(MARKER), false);
 });
@@ -1354,6 +1355,12 @@ test("conflicting evidence: code from the change rewrites the result file, and t
   assert.equal(ran.generalPassed, true);
   assert.deepEqual(ran.facts.architecture_check, { name: "architecture", mode: "dedicated", source: "factory_checks_job", tested_commit: ran.head, result: "conflicting", reason: "accounts_differ" });
   assert.deepEqual(answered(ran), ["needs_person", "architecture_check_not_verified"]);
+  // The record does not repeat the forged file. Its block for the command holds no exit status, and the
+  // one account of how the command ended is the result the gate read.
+  const { record } = recordFor(place);
+  assert.deepEqual(Object.keys(record.tries[0].architecture), ["output", "left_out"]);
+  assert.equal(JSON.stringify(record.tries[0].architecture).includes("exit_code"), false);
+  assert.deepEqual(record.tries[0].check_evidence.checks.map((check) => [check.name, check.outcome, check.reason ?? null]).at(-1), ["architecture", "conflicting", "accounts_differ"]);
   done(place);
   // The same with the right commit written into the forged file: the exit status still does not agree.
   const again = world();
@@ -1548,7 +1555,7 @@ test("a failed architecture command: none of its output is printed, and its end 
   for (const [name, content] of Object.entries(ran.gateFiles)) assert.equal(content.includes("imports"), name === "feedback.json", name);
   // The record: a count, through the allowlist. Never the text.
   const { record, comment } = recordFor(place);
-  assert.deepEqual(record.tries[0].architecture, { exit_code: 1, output: { state: "passed_on", characters: ran.resultFile.diagnostic.text.length, cut_bytes: 0 }, left_out: [] });
+  assert.deepEqual(record.tries[0].architecture, { output: { state: "passed_on", characters: ran.resultFile.diagnostic.text.length, cut_bytes: 0 }, left_out: [] });
   assert.deepEqual(Object.keys(record.tries[0]), ["try", "agent", "apply", "checks", "architecture", "check_evidence", "review", "gate"]);
   assert.equal(JSON.stringify(record).includes("imports") || comment.includes("imports"), false);
   done(place);
@@ -1565,7 +1572,7 @@ test("architecture output the scanner flags is left out of the log, the stored f
   const prompt = promptFor(ran.feedback);
   assert.ok(prompt.includes(`The details are left out of this prompt: ${LEFT_OUT.possible_key}.`));
   const { record, comment } = recordFor(place);
-  assert.deepEqual(record.tries[0].architecture, { exit_code: 1, output: { state: "left_out", reason: "possible_key" }, left_out: [] });
+  assert.deepEqual(record.tries[0].architecture, { output: { state: "left_out", reason: "possible_key" }, left_out: [] });
   for (const [where, content] of Object.entries({ ...placesOf(ran), "the next prompt": prompt, "the record": JSON.stringify(record), "the closing comment": comment })) {
     assert.equal(content.includes(MARKER) || content.includes("imports src/app/b.mjs"), false, where);
   }
@@ -1593,7 +1600,7 @@ test("a passing architecture command has none of its output screened, stored, pr
   assert.deepEqual(answered(ran), ["would_merge", "low_risk_all_clear"]);
   assert.equal(ran.feedback, null);
   const { record, comment } = recordFor(place);
-  assert.deepEqual(record.tries[0].architecture, { exit_code: 0, output: { state: "none" }, left_out: [] });
+  assert.deepEqual(record.tries[0].architecture, { output: { state: "none" }, left_out: [] });
   for (const [where, content] of Object.entries({ ...placesOf(ran), "the record": JSON.stringify(record), "the closing comment": comment })) {
     assert.equal(content.includes(MARKER) || content.includes("every layer"), false, where);
   }

@@ -108,12 +108,14 @@ const RULES = {
     const kept = { passed: yesOrNo(checks.passed), exit_code: whole(checks.exit_code), output: diagnosticNote(checks) };
     return block("checks", checks, ["passed", "exit_code", "diagnostic", "started_at", "finished_at"], kept);
   },
-  // The architecture check command, for a repo whose settings declare one: the exit status its result
-  // file holds, and what became of its output. Never the output. The file is one of the checks job's two
-  // accounts. The result the gate read, after it compared the two, is kept with the check evidence, and
-  // so are the commit and the two times (lib/architecture.mjs).
+  // The architecture check command, for a repo whose settings declare one: what became of its output.
+  // Never the output, and not the exit status. The file is one of the checks job's two accounts of how
+  // the command ended, and it is on disk while the check command runs code from the change. A block that
+  // repeated its exit status could say "0" for a command the job's own output says failed. So how the
+  // command ended is kept in one place: the result the gate read after it compared the two accounts,
+  // with the check evidence, beside the commit and the two times (lib/architecture.mjs).
   architecture(file) {
-    const kept = { exit_code: whole(file.exit_code), output: diagnosticNote(outputOf(file)) };
+    const kept = { output: diagnosticNote(outputOf(file)) };
     return block("architecture", file, ["exit_code", "diagnostic", "commit", "started_at", "finished_at"], kept);
   },
   // The review: the verdict, the commit it is for, who gave it and the token counts. A note is kept only

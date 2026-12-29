@@ -55,7 +55,7 @@ None of them is written by the pipeline. Any of them can hold something that sho
 | Architecture output | Stored file | No such command was run. | After a command that did not end with exit status 0 only: the last 5,900 bytes, in `architecture.json` in `factory-checks-1` or `-2` and in `factory-try-1` or `-2`, and only when the checks job's screen found nothing in them. After a pass, nothing. |
 | Architecture output | Comment | No such command was run. | Never. |
 | Architecture output | The second try | No such command was run. | Only when the gate sent the run back for this check: the check's name and exit status, always. The end of the output only from a `kept` block. |
-| Architecture output | Run record | No such command was run. | The exit status the result file holds, and what became of the output: passed on, left out or none. Never the output. |
+| Architecture output | Run record | No such command was run. | What became of the output: passed on, left out or none. Never the output. How the command ended is in the check evidence, as the result the gate read. |
 
 ## The four screens
 
@@ -125,7 +125,7 @@ The run record is stored as `factory-record` and posted as a comment on the issu
 | The task | The issue's number, and a link to that issue. | The title, the description and the account that opened it. |
 | The agent's result file | The fields of the [hand-over](hand-over.md#the-result-file) that are numbers, yes or no, fixed words or ids: the place, the base commit, the mode, whether it finished, the exit code, the models, the turns, the reported spend, the stop reason, the count of denied tool calls and the limits. | The summary and the note. A field under any other name. |
 | The check command | Pass or fail, the exit code, and what became of the output. | The output. |
-| The architecture check command | The exit status its result file holds, and what became of the output. From record version 11, and only for a try whose checks job left that file. | The output. |
+| The architecture check command | What became of the output. From record version 11, and only for a try whose checks job left a result file. | The output. The exit status in that file: the file is one of two accounts and code from the change can rewrite it, so the record keeps only the result the gate read, in the check evidence. |
 | The review | The verdict, the commit, the mode, the model, the token counts, and what became of the reviewer's words. A note only when it is one of the review step's own fixed notes. | The summary, the list of problems, and any other note. |
 
 Each of these blocks ends with `left_out`: the names of the fields that held something and were not kept. A field under a name the rule does not know is listed as `other`, because a name is text too.
