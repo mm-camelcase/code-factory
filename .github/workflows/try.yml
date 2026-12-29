@@ -17,7 +17,7 @@ on:
         type: string
         required: true
       start_ref:
-        description: The commit this try starts from. The second try starts from the first try's commit.
+        description: The commit this try starts from. The second try starts from the first try's commit, or from the base commit when the first try published nothing.
         type: string
         required: true
       branch:
@@ -68,11 +68,11 @@ on:
       reason:
         value: ${{ jobs.gate.outputs.reason }}
       head_commit:
-        value: ${{ jobs.apply.outputs.head_commit }}
+        value: ${{ jobs.apply.outputs.head_commit || jobs.publish.outputs.head_commit }}
       branch:
-        value: ${{ jobs.apply.outputs.branch || inputs.branch }}
+        value: ${{ jobs.apply.outputs.branch || jobs.publish.outputs.branch || inputs.branch }}
       pr_number:
-        value: ${{ jobs.apply.outputs.pr_number || inputs.pr_number }}
+        value: ${{ jobs.apply.outputs.pr_number || jobs.publish.outputs.pr_number || inputs.pr_number }}
 
 permissions: {}
 
@@ -127,13 +127,36 @@ jobs:
           name: factory-feedback-1
           path: ${{ runner.temp }}/feedback
 
+      # A second try after a first try that published nothing. That happens in one case: the test its author
+      # asked for failed, so there is no commit and no pull request, and this job checked out the commit the
+      # run started from. The first try's change is put back from its own hand-over, which the apply job
+      # measured and the test job tested. It is kept only when the tree it makes is the tree the gate wrote
+      # down as tested. The patch is applied. Nothing in it is run.
+      - name: Get the first try's change when it was not published
+        if: ${{ inputs.try == 2 && inputs.pr_number == '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-change-1
+          path: ${{ runner.temp }}/earlier
+
+      - name: Put the first try's change back, as it was tested
+        if: ${{ inputs.try == 2 && inputs.pr_number == '' }}
+        run: |
+          tested="$(jq --raw-output '.candidate.tree // empty' < "$RUNNER_TEMP/feedback/feedback.json")"
+          git apply --index "$RUNNER_TEMP/earlier/change.patch"
+          if [ -z "$tested" ] || [ "$(git write-tree)" != "$tested" ]; then
+            echo "::error::The first try's change, put back here, is not the tree that was tested. This try stops."
+            exit 1
+          fi
+          echo "The first try's change is in the working copy, as it was tested."
+
       - name: Write the prompt
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           TRY: ${{ inputs.try }}
         run: |
           node "$FACTORY/pipeline/bin/prompt.mjs" --task "$RUNNER_TEMP/task/task.json" --try "$TRY" \
-            --feedback "$RUNNER_TEMP/feedback/feedback.json" > "$RUNNER_TEMP/prompt.md"
+            --feedback "$RUNNER_TEMP/feedback/feedback.json" --settings "$RUNNER_TEMP/task/settings.json" > "$RUNNER_TEMP/prompt.md"
 
       - name: Rehearsal, use the fixture and call no model
         if: ${{ inputs.rehearsal != '' }}
@@ -151,7 +174,8 @@ jobs:
             found=true
           fi
           node "$FACTORY/pipeline/bin/agent-result.mjs" --out "$RUNNER_TEMP/change/agent.json" \
-            --place "$PLACE" --base "$BASE_COMMIT" --rehearsal "$REHEARSAL" --fixture "$found"
+            --place "$PLACE" --base "$BASE_COMMIT" --rehearsal "$REHEARSAL" --fixture "$found" \
+            --settings "$RUNNER_TEMP/task/settings.json" --request-file ".code-factory/rehearsal/$REHEARSAL/request-$TRY.txt"
 
       - name: Install Claude Code
         if: ${{ inputs.rehearsal == '' }}
@@ -183,7 +207,8 @@ jobs:
           node "$FACTORY/pipeline/bin/agent-result.mjs" --out "$RUNNER_TEMP/change/agent.json" \
             --place "$PLACE" --base "$BASE_COMMIT" \
             --raw "$RUNNER_TEMP/agent-raw.json" --exit "$code" \
-            --max-turns "$MAX_TURNS" --budget "$BUDGET_USD" --cli "$CLAUDE_CODE_VERSION"
+            --max-turns "$MAX_TURNS" --budget "$BUDGET_USD" --cli "$CLAUDE_CODE_VERSION" \
+            --settings "$RUNNER_TEMP/task/settings.json"
 
       - name: Collect the proposed change
         run: |
@@ -249,6 +274,8 @@ jobs:
       head_commit: ${{ steps.write.outputs.head_commit }}
       branch: ${{ steps.write.outputs.branch }}
       pr_number: ${{ steps.write.outputs.pr_number }}
+      author_test: ${{ steps.request.outputs.due }}
+      candidate_tree: ${{ steps.request.outputs.tree }}
     steps:
       - name: Check out the target repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -353,12 +380,34 @@ jobs:
           node "$FACTORY/pipeline/bin/screen-text.mjs" summary --scanner "$RUNNER_TEMP/gitleaks" \
             --agent "$RUNNER_TEMP/change/agent.json" --out "$RUNNER_TEMP/summary.json"
 
+      # A test the author asked for: see docs/author-tests.md. Whether one runs is decided here, by the factory's
+      # own program, from two things: the settings the task job read on the default branch, and the request in
+      # the hand-over. The output "due" is "true" only when the repo has switched such requests on, the request
+      # is the one fixed name, and every condition of the write step below holds. Then this job writes nothing:
+      # the candidate is tested on a machine of its own first, and the job after that one publishes it.
+      # With requests off this step writes no file, "due" is "false" and the write step runs as it always did.
+      - name: Decide whether a test the author asked for runs first
+        id: request
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+          WRITABLE: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' }}
+          TRY: ${{ inputs.try }}
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          node "$FACTORY/pipeline/bin/author-test.mjs" decide --settings "$RUNNER_TEMP/task/settings.json" \
+            --agent "$RUNNER_TEMP/change/agent.json" --writable "$WRITABLE" --try "$TRY" \
+            --base "$BASE_SHA" --base-tree "$(git rev-parse --quiet --verify "$BASE_SHA^{tree}" || true)" \
+            --start "$(git rev-parse HEAD)" --tree "$(git write-tree)" \
+            --out "$RUNNER_TEMP/apply/author-test.json"
+
       # An accepted hand-over from an agent run that did not finish is scanned above, and is never written.
       # Neither is a change over a size limit, or one this job could not measure whole. On a second try the
-      # pull request from the first try is then left as it is: this is the only step that pushes or comments.
+      # pull request from the first try is then left as it is: in this job this is the only step that pushes
+      # or comments. It does not run when a test the author asked for is due: the publish job writes then,
+      # with these same lines, and only after that test passed.
       - name: Write the branch and the pull request
         id: write
-        if: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' }}
+        if: ${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' && steps.request.outputs.due != 'true' }}
         env:
           FACTORY: ${{ steps.factory.outputs.path }}
           GH_TOKEN: ${{ github.token }}
@@ -374,7 +423,9 @@ jobs:
           git commit --quiet --file "$RUNNER_TEMP/commit-message.txt"
           head="$(git rev-parse HEAD)"
 
-          if [ "$TRY" = "1" ]; then
+          # The first publication of a run opens the branch and the pull request. That is the first try, or a
+          # second try after a first try whose requested test failed, which published nothing.
+          if [ "$TRY" = "1" ] || [ -z "$PR_SO_FAR" ]; then
             branch="$(words branch)"
             git push --quiet origin "HEAD:refs/heads/$branch"
             words pr-body > "$RUNNER_TEMP/pr-body.md"
@@ -403,6 +454,284 @@ jobs:
           name: factory-apply-${{ inputs.try }}
           path: ${{ runner.temp }}/apply
 
+  # A test the author asked for, before anything is published. See docs/author-tests.md.
+  # It runs only when the apply job said one is due: the repo's settings on the default branch switch such
+  # requests on, the hand-over asked for the one fixed name, and the change passed everything the apply job
+  # checks before it would write. Nothing has been written yet.
+  # It builds the candidate again, from the commit the patch was made against and the patch the apply job
+  # measured, and runs the check command on it. That command is the one the task job read on the default
+  # branch, never one from the change. The command runs code the agent wrote, so this job gets what the
+  # checks job gets and no more: a read-only token, no model key, no repo secret, no stored checkout
+  # credentials and no cache. It is a fresh GitHub-hosted machine and its network is open: nothing here
+  # limits what that code can connect to. A pass is not evidence, because that code could write the result
+  # itself. It decides one thing: whether the next job publishes this candidate. The checks job, the
+  # reviewer and the gate still judge the published commit.
+  pretest:
+    name: Test the author asked for
+    needs: apply
+    if: ${{ !cancelled() && needs.apply.outputs.author_test == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      passed: ${{ steps.run.outputs.passed }}
+      tree: ${{ steps.candidate.outputs.tree }}
+    steps:
+      - name: Check out the commit the change was made against
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.start_ref }}
+          persist-credentials: false
+
+      - name: Get the proposal
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-change-${{ inputs.try }}
+          path: ${{ runner.temp }}/change
+
+      # The candidate: the commit that was checked out, with the patch applied, as one local commit that is
+      # never pushed. This job cannot push: its token is read-only and the checkout kept no credentials.
+      # The tree is noted here, before any code from the change has run, and held to the tree the apply job
+      # measured. When the two differ the command is not run.
+      - name: Build the candidate and hold it to the tree the apply job measured
+        id: candidate
+        env:
+          MEASURED: ${{ needs.apply.outputs.candidate_tree }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/author-test"
+          git apply --index "$RUNNER_TEMP/change/change.patch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --no-verify --message "The candidate for a requested test. It is never pushed."
+          tree="$(git rev-parse "HEAD^{tree}")"
+          same=false
+          if [ -n "$MEASURED" ] && [ "$tree" = "$MEASURED" ]; then same=true; fi
+          jq --null-input --arg tree "$tree" '{request: "check", ran: false, tree: $tree}' > "$RUNNER_TEMP/author-test/result.json"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+          echo "This job built tree $tree. The apply job measured ${MEASURED:-none}."
+
+      - name: Install Java
+        if: ${{ inputs.checks_java != '' }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.checks_java }}
+
+      - name: Install Node
+        if: ${{ inputs.checks_node != '' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.checks_node }}
+
+      # The checks job's own lines for the check command, with a time limit on the command: 900 seconds,
+      # then 30 more before it is killed. The output stays in a file on this machine. It is not printed
+      # here and it is not put in the result file. The result file holds facts only.
+      - name: Run the check command from the settings file on the candidate
+        id: run
+        if: ${{ steps.candidate.outputs.same == 'true' }}
+        env:
+          CHECKS_RUN: ${{ inputs.checks_run }}
+          TREE: ${{ steps.candidate.outputs.tree }}
+        run: |
+          started="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
+          began="$(date +%s)"
+          set +e
+          env --unset=GITHUB_OUTPUT --unset=GITHUB_ENV --unset=GITHUB_PATH --unset=GITHUB_STATE --unset=GITHUB_STEP_SUMMARY \
+            timeout --signal=TERM --kill-after=30s 900s bash -eo pipefail -c "$CHECKS_RUN" > "$RUNNER_TEMP/author-test.log" 2>&1
+          code=$?
+          set -e
+          finished="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
+          seconds="$(( $(date +%s) - began ))"
+          passed=false
+          if [ "$code" -eq 0 ]; then passed=true; fi
+          jq --null-input --argjson passed "$passed" --argjson code "$code" --argjson seconds "$seconds" \
+            --arg started "$started" --arg finished "$finished" --arg tree "$TREE" \
+            '{request: "check", ran: true, passed: $passed, exit_code: $code, seconds: $seconds, time_limit_seconds: 900, tree: $tree, started_at: $started, finished_at: $finished}' > "$RUNNER_TEMP/author-test/result.json"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+          echo "The requested test ${passed/true/passed}" | sed 's/false$/failed/'
+          echo "Exit code $code after $seconds seconds. The command printed $(wc --bytes < "$RUNNER_TEMP/author-test.log") bytes. They are not shown here."
+
+      # After a failure the end of the output is kept for the next try, by the rule in docs/free-text.md and
+      # with the checks job's own lines. The same scanner, at the same version and checksum. If either step
+      # fails, nothing of the output is kept, and a failure with nothing beside it is read as output that
+      # was not screened. This is a screen against a key that got into the output by accident. It is not
+      # proof against code that sets out to get past it.
+      - name: Install the secret scanner
+        if: ${{ steps.run.outputs.passed == 'false' }}
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      - name: Screen the end of the output before it leaves this machine
+        if: ${{ steps.run.outputs.passed == 'false' }}
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/author-test.log"
+          end="$RUNNER_TEMP/author-test-end.txt"
+          report="$RUNNER_TEMP/author-test-end-report.json"
+          test -f "$log"
+          tail --bytes=5900 "$log" | LC_ALL=C sed --regexp-extended 's#\x1b\[[0-9;?]*[ -/]*[@-~]##g' | LC_ALL=C tr --delete '\000-\010\013-\037\177' > "$end"
+          cut="$(( $(wc --bytes < "$log") - $(wc --bytes < "$end") ))"
+          state=left_out
+          reason=no_screen_result
+          empty="$(mktemp --directory)"
+          rm --force "$report"
+          if ( cd "$empty" && env --ignore-environment "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
+                 --report-format json --report-path "$report" < "$end" > /dev/null 2>&1 ); then
+            found="$(jq 'if type == "array" then length else empty end' < "$report" 2> /dev/null || true)"
+            if [ "$found" = "0" ]; then state=kept; elif [[ "$found" =~ ^[0-9]+$ ]]; then reason=possible_key; fi
+          fi
+          rm --force "$report"
+          text=""
+          if [ "$state" = "kept" ]; then
+            text="$(cat "$end")"
+            if [ -z "${text//[[:space:]]/}" ]; then state=none; fi
+          fi
+          rm --force "$end"
+          jq --arg state "$state" --arg reason "$reason" --arg text "$text" --argjson cut "$cut" \
+            '.diagnostic = (if $state == "kept" then {state: $state, text: $text, cut_bytes: $cut} elif $state == "none" then {state: $state} else {state: $state, reason: $reason} end)' \
+            < "$RUNNER_TEMP/author-test/result.json" > "$RUNNER_TEMP/author-test-screened.json"
+          mv "$RUNNER_TEMP/author-test-screened.json" "$RUNNER_TEMP/author-test/result.json"
+          echo "The end of the output: ${state/_/ }. Nothing of it is shown here."
+
+      - name: Keep the result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-author-test-${{ inputs.try }}
+          path: ${{ runner.temp }}/author-test
+          if-no-files-found: error
+
+  # Publishes a candidate whose requested test passed, and does nothing else. It runs only then.
+  # It builds the candidate once more, on its own machine, and writes it only when its tree is the tree the
+  # apply job measured and the tree the test ran on. The step that writes is the apply job's own write step,
+  # word for word, and a test holds the two together. A candidate whose test failed, or left no result,
+  # never reaches this job, and a pull request from an earlier try is then left as it is.
+  publish:
+    name: Publish the tested change
+    needs: [apply, pretest]
+    if: ${{ !cancelled() && needs.apply.outputs.author_test == 'true' && needs.pretest.outputs.passed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      head_commit: ${{ steps.write.outputs.head_commit }}
+      branch: ${{ steps.write.outputs.branch }}
+      pr_number: ${{ steps.write.outputs.pr_number }}
+    steps:
+      - name: Check out the target repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.start_ref }}
+
+      - name: Get the factory's own files
+        id: factory
+        uses: $/.github/actions/home
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Get the task
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-task
+          path: ${{ runner.temp }}/task
+
+      - name: Get the proposal
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-change-${{ inputs.try }}
+          path: ${{ runner.temp }}/change
+
+      - name: Build the candidate and hold it to the tree that was tested
+        env:
+          MEASURED: ${{ needs.apply.outputs.candidate_tree }}
+          TESTED: ${{ needs.pretest.outputs.tree }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apply"
+          git apply --index "$RUNNER_TEMP/change/change.patch"
+          tree="$(git write-tree)"
+          if [ -z "$MEASURED" ] || [ "$tree" != "$MEASURED" ] || [ "$tree" != "$TESTED" ]; then
+            echo "::error::This job built tree $tree. The apply job measured ${MEASURED:-none} and the test ran on ${TESTED:-none}. Nothing is written."
+            exit 1
+          fi
+          echo "The candidate is the tree that was measured and tested: $tree."
+
+      # For the screen of the agent's summary below. If this step fails there is no scanner, and the summary is not shown.
+      - name: Install the secret scanner
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      # The apply job's own screen of the agent's summary, run again here: that job's note stays on its machine.
+      - name: Screen the agent's summary before it is shown
+        continue-on-error: true
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+        run: |
+          node "$FACTORY/pipeline/bin/screen-text.mjs" summary --scanner "$RUNNER_TEMP/gitleaks" \
+            --agent "$RUNNER_TEMP/change/agent.json" --out "$RUNNER_TEMP/summary.json"
+
+      # The apply job's own write step, word for word. It is reached only when every step above ended normally.
+      - name: Write the branch and the pull request
+        id: write
+        env:
+          FACTORY: ${{ steps.factory.outputs.path }}
+          GH_TOKEN: ${{ github.token }}
+          TRY: ${{ inputs.try }}
+          BRANCH_SO_FAR: ${{ inputs.branch }}
+          PR_SO_FAR: ${{ inputs.pr_number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          words() { node "$FACTORY/pipeline/bin/words.mjs" "$1" --task "$RUNNER_TEMP/task/task.json" --agent "$RUNNER_TEMP/change/agent.json" --try "$TRY" --summary "$RUNNER_TEMP/summary.json"; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          words commit-message > "$RUNNER_TEMP/commit-message.txt"
+          git commit --quiet --file "$RUNNER_TEMP/commit-message.txt"
+          head="$(git rev-parse HEAD)"
+
+          # The first publication of a run opens the branch and the pull request. That is the first try, or a
+          # second try after a first try whose requested test failed, which published nothing.
+          if [ "$TRY" = "1" ] || [ -z "$PR_SO_FAR" ]; then
+            branch="$(words branch)"
+            git push --quiet origin "HEAD:refs/heads/$branch"
+            words pr-body > "$RUNNER_TEMP/pr-body.md"
+            url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$DEFAULT_BRANCH" --head "$branch" \
+              --title "$(words pr-title)" --body-file "$RUNNER_TEMP/pr-body.md")"
+            pr="${url##*/}"
+          else
+            branch="$BRANCH_SO_FAR"
+            pr="$PR_SO_FAR"
+            git push --quiet origin "HEAD:refs/heads/$branch"
+            gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body "Second try: a new commit was pushed, ${head}."
+          fi
+
+          jq --null-input --arg head "$head" --arg branch "$branch" --arg pr "$pr" \
+            '{head_commit: $head, branch: $branch, pull_request: ($pr | tonumber)}' > "$RUNNER_TEMP/apply/apply.json"
+          {
+            echo "head_commit=$head"
+            echo "branch=$branch"
+            echo "pr_number=$pr"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Keep what this job wrote
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-publish-${{ inputs.try }}
+          path: ${{ runner.temp }}/apply
+
   # Runs code the agent wrote, so it gets a read-only token and no keys.
   # This is the factory's check command: the command under "checks.run" in the target repo's settings file.
   # It is not the target repo's own CI. GitHub starts or holds that separately, and nothing here reads it.
@@ -411,8 +740,8 @@ jobs:
   # default branch, never from the commit under test.
   checks:
     name: Factory check command
-    needs: apply
-    if: ${{ !cancelled() && needs.apply.outputs.head_commit != '' }}
+    needs: [apply, publish]
+    if: ${{ !cancelled() && (needs.apply.outputs.head_commit != '' || needs.publish.outputs.head_commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -425,7 +754,7 @@ jobs:
       - name: Check out the new commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.apply.outputs.head_commit }}
+          ref: ${{ needs.apply.outputs.head_commit || needs.publish.outputs.head_commit }}
           persist-credentials: false
 
       # The commit this job tests. It is read here, before any code from the change has run,
@@ -607,7 +936,7 @@ jobs:
   # no tools and a read-only token. Its verdict is written down with the commit it saw.
   review:
     name: Review
-    needs: [apply, checks]
+    needs: [apply, publish, checks]
     if: ${{ !cancelled() && needs.checks.outputs.passed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -617,7 +946,7 @@ jobs:
       - name: Check out the commit to review
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.apply.outputs.head_commit }}
+          ref: ${{ needs.apply.outputs.head_commit || needs.publish.outputs.head_commit }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -692,7 +1021,7 @@ jobs:
   # Practice mode: that label is all it does.
   gate:
     name: Policy gate
-    needs: [agent, apply, checks, review]
+    needs: [agent, apply, pretest, publish, checks, review]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -742,6 +1071,24 @@ jobs:
           name: factory-apply-${{ inputs.try }}
           path: ${{ runner.temp }}/steps/apply
 
+      # What the publish job wrote, when a test the author asked for passed and that job published the change:
+      # the note the apply job's own write step leaves. It goes beside the apply job's files.
+      - name: Get what the publish job wrote
+        if: ${{ needs.publish.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-publish-${{ inputs.try }}
+          path: ${{ runner.temp }}/steps/apply
+
+      - name: Get the result of the test the author asked for
+        if: ${{ needs.pretest.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: factory-author-test-${{ inputs.try }}
+          path: ${{ runner.temp }}/steps/author-test
+
       - name: Get the result of the checks
         if: ${{ needs.checks.result == 'success' }}
         continue-on-error: true
@@ -764,11 +1111,14 @@ jobs:
           FACTORY: ${{ steps.factory.outputs.path }}
           GH_TOKEN: ${{ github.token }}
           TRY: ${{ inputs.try }}
-          PR: ${{ needs.apply.outputs.pr_number || inputs.pr_number }}
+          PR: ${{ needs.apply.outputs.pr_number || needs.publish.outputs.pr_number || inputs.pr_number }}
           AGENT_JOB: ${{ needs.agent.result }}
           CHECKS_JOB: ${{ needs.checks.result }}
           TESTED_COMMIT: ${{ needs.checks.outputs.tested_commit }}
           ARCHITECTURE_EXIT: ${{ needs.checks.outputs.architecture_exit }}
+          AUTHOR_TEST_JOB: ${{ needs.pretest.result }}
+          AUTHOR_TEST_PASSED: ${{ needs.pretest.outputs.passed }}
+          AUTHOR_TEST_TREE: ${{ needs.pretest.outputs.tree }}
         run: |
           # The head commit is read from GitHub now, not passed along, so a push made
           # after the review shows up as a review for an older commit.
@@ -780,16 +1130,20 @@ jobs:
           # It is shown next to the head read above. The policy does not read it.
           # The architecture check's exit status is the checks job's own output. It is empty when no such
           # command ran. The gate reads it only when the settings declare such a check.
+          # The three values about a test the author asked for are the test job's own: how GitHub says it
+          # ended, and its two outputs. They are empty when that job did not run. The gate reads them only
+          # when the settings switch such requests on.
           node "$FACTORY/pipeline/bin/gate.mjs" --try "$TRY" --in "$RUNNER_TEMP/steps" \
             --policy "$FACTORY/policy" --head "$head" --agent-job "$AGENT_JOB" --out "$RUNNER_TEMP/steps/gate" \
             --architecture-exit "$ARCHITECTURE_EXIT" \
+            --author-test-job "$AUTHOR_TEST_JOB" --author-test-passed "$AUTHOR_TEST_PASSED" --author-test-tree "$AUTHOR_TEST_TREE" \
             --pr "$PR" --checks-job "$CHECKS_JOB" --tested-commit "$TESTED_COMMIT"
 
       - name: Label and comment, nothing more
         env:
           GH_TOKEN: ${{ github.token }}
           LABEL: ${{ steps.gate.outputs.label }}
-          PR: ${{ needs.apply.outputs.pr_number || inputs.pr_number }}
+          PR: ${{ needs.apply.outputs.pr_number || needs.publish.outputs.pr_number || inputs.pr_number }}
           ISSUE: ${{ inputs.issue_number }}
         run: |
           target="${PR:-$ISSUE}"
@@ -822,6 +1176,7 @@ jobs:
           path: |
             ${{ runner.temp }}/steps/change
             ${{ runner.temp }}/steps/apply
+            ${{ runner.temp }}/steps/author-test
             ${{ runner.temp }}/steps/checks
             ${{ runner.temp }}/steps/review
             ${{ runner.temp }}/steps/gate

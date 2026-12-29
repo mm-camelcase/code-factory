@@ -473,14 +473,15 @@ function valueOf(written, context) {
   }
   return "";
 }
-// A step's condition, in the one form this test reads: `a == 'x' && b == 'y'`.
+// A step's condition, in the one form this test reads: `a == 'x' && b != 'y'`. A step this harness does not run has
+// no outputs, so its output reads as empty, as GitHub reads it.
 function holds(condition, context) {
   const expression = /^\$\{\{ (.*) \}\}$/.exec(condition);
   if (!expression) throw new Error(`this test cannot read the condition "${condition}"`);
   return expression[1].split(" && ").every((term) => {
-    const compared = /^([A-Za-z_][\w.]*) == '([^']*)'$/.exec(term.trim());
+    const compared = /^([A-Za-z_][\w.]*) (==|!=) '([^']*)'$/.exec(term.trim());
     if (!compared) throw new Error(`this test cannot read the condition "${term}"`);
-    return String(lookUp(compared[1], context)) === compared[2];
+    return (String(lookUp(compared[1], context)) === compared[3]) === (compared[2] === "==");
   });
 }
 

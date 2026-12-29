@@ -52,7 +52,7 @@ const LABELLED_AT = "2026-12-28T00:00:00Z";
 const CUTOFF = "2026-12-28T23:59:59Z";
 const REVIEWER_STAND_IN = pathToFileURL(fixture("stand-ins", "reviewer-api.mjs")).href;
 // The entry points the workflow calls on the way to the gate's answer and the record.
-const WORKFLOW_ENTRY_POINTS = ["settings.mjs", "task.mjs", "prompt.mjs", "agent-result.mjs", "early-screen.mjs", "handover.mjs", "change.mjs", "scan.mjs", "screen-text.mjs", "words.mjs", "review.mjs", "gate.mjs", "record.mjs"];
+const WORKFLOW_ENTRY_POINTS = ["settings.mjs", "task.mjs", "prompt.mjs", "agent-result.mjs", "early-screen.mjs", "handover.mjs", "change.mjs", "scan.mjs", "screen-text.mjs", "author-test.mjs", "words.mjs", "review.mjs", "gate.mjs", "record.mjs"];
 
 const work = mkdtempSync(join(tmpdir(), "factory-acceptance-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
@@ -195,9 +195,10 @@ function runTry(run, number, plan) {
   // its patch in the working copy, and the result file is what its command line would have printed.
   // The workflow also gives agent-result.mjs the spending cap. It is left out: nothing here spends.
   checkout(run.target, startRef);
-  const prompt = step("prompt.mjs", ["--task", task, "--try", String(number), "--feedback", join(run.dir, "try-1", "steps", "gate", "feedback.json")]);
+  const settings = join(run.taskDir, "settings.json");
+  const prompt = step("prompt.mjs", ["--task", task, "--try", String(number), "--feedback", join(run.dir, "try-1", "steps", "gate", "feedback.json"), "--settings", settings]);
   git(run.target, "apply", fixture(plan.patch));
-  step("agent-result.mjs", ["--out", join(own, "raw", "agent.json"), "--place", PLACE, "--base", commitAt(run.target), "--raw", fixture(plan.author), "--exit", String(plan.exit_code), "--max-turns", "40", "--cli", "stand-in"]);
+  step("agent-result.mjs", ["--out", join(own, "raw", "agent.json"), "--place", PLACE, "--base", commitAt(run.target), "--raw", fixture(plan.author), "--exit", String(plan.exit_code), "--max-turns", "40", "--cli", "stand-in", "--settings", settings]);
   git(run.target, "add", "--all");
   writeFileSync(join(own, "raw", "change.patch"), git(run.target, "diff", "--cached", "--binary", "--full-index"));
   const screen = output(step("early-screen.mjs", ["--scanner", SCANNER, "--in", join(own, "raw"), "--out", join(steps, "change")]), "result");
@@ -215,9 +216,15 @@ function runTry(run, number, plan) {
   const report = join(own, "scanner-report.json");
   start(SCANNER, ["stdin", "--no-banner", "--redact", "--ignore-gitleaks-allow", "--exit-code", "0", "--report-format", "json", "--report-path", report], { cwd: empty, env: {}, input: readFileSync(join(own, "added-lines.txt")) });
   const keyFound = output(step("scan.mjs", [report, join(steps, "apply", "scan.json"), early]), "key_found");
+  // Whether a test the author asked for runs first. The fixture repo has not switched such requests on, so none is
+  // due in any case here, and this step leaves no note. pipeline/test/author-tests.test.mjs runs the cases with it on.
+  const writable = output(handOver, "complete") === "true" && applied === "true" && keyFound === "false";
+  const asked = step("author-test.mjs", ["decide", "--settings", settings, "--agent", join(steps, "change", "agent.json"), "--writable", String(writable), "--try", String(number), "--base", run.base, "--base-tree", git(run.target, "rev-parse", `${run.base}^{tree}`).toString().trim(), "--start", commitAt(run.target), "--tree", git(run.target, "write-tree").toString().trim(), "--out", join(steps, "apply", "author-test.json")], { cwd: run.target });
+  assert.equal(output(asked, "due"), "false");
+  assert.equal(existsSync(join(steps, "apply", "author-test.json")), false);
   // Only complete work with a clean scan is written. Here "written" is a commit in the local repo: nothing is pushed.
   let head = "";
-  if (output(handOver, "complete") === "true" && applied === "true" && keyFound === "false") {
+  if (writable && output(asked, "due") !== "true") {
     // The apply job's own screen of the agent's summary, and the note the pull request's words are given.
     step("screen-text.mjs", ["summary", "--scanner", SCANNER, "--agent", join(steps, "change", "agent.json"), "--out", join(own, "summary.json")]);
     const words = (what) => step("words.mjs", [what, "--task", task, "--agent", join(steps, "change", "agent.json"), "--try", String(number), "--summary", join(own, "summary.json")], { env });

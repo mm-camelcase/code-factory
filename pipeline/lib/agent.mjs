@@ -1,10 +1,15 @@
 // What the agent run left behind, reduced to a few plain facts for the record.
 // The agent's own summary is kept as text only. Nothing in it is acted on.
 
+import { requestIn } from "./author-test.mjs";
 import { clip } from "./text.mjs";
 
 // Takes the result object that the Claude Code command line prints with --output-format json.
-export function agentResult({ rawText, exitCode, limits }) {
+// `requests` is true only when the settings on the default branch let the author ask for a test.
+// Then a request line in the agent's last words is copied into the result file as it is, for the
+// apply job to judge. It is looked for in all of those words, before the summary is clipped.
+// With `requests` off the result file is what it always was.
+export function agentResult({ rawText, exitCode, limits, requests = false }) {
   let raw = null;
   try {
     raw = JSON.parse(rawText);
@@ -25,15 +30,24 @@ export function agentResult({ rawText, exitCode, limits }) {
     tool_calls_denied: Array.isArray(raw.permission_denials) ? raw.permission_denials.length : null,
     limits,
     summary: clip(raw.result ?? "", 3000),
+    ...asked(requests, raw.result),
   };
 }
 
-export function rehearsalResult({ name, fixtureFound }) {
+// The field a request travels in, or nothing. `text` is where a request line is looked for.
+function asked(requests, text) {
+  const request = requests === true ? requestIn(text) : undefined;
+  return request === undefined ? {} : { test_request: request };
+}
+
+// `requestText` is the text of the fixture's own request file, when the rehearsal has one.
+export function rehearsalResult({ name, fixtureFound, requests = false, requestText = "" }) {
   return {
     mode: "rehearsal",
     finished: true,
     note: fixtureFound
       ? `no model was called: the change is the fixture "${name}"`
       : `no model was called: the fixture "${name}" has no change for this try`,
+    ...asked(requests, requestText),
   };
 }

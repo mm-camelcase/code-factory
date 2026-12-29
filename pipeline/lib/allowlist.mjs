@@ -4,11 +4,12 @@
 // may hold, each in a fixed form: a number, a yes or no, a fixed word, an id or one link. Free text is
 // not among them.
 // A word is copied only when it fits a shape, and the shapes are the metrics reader's own
-// (lib/metrics.mjs), so the record and the reader cannot drift apart. A later kind of result, such as
-// tests the author asks for, gets a rule here too. The rule in words, with every place a piece of text
+// (lib/metrics.mjs), so the record and the reader cannot drift apart. A test the author asks for has a
+// rule here too (lib/author-test.mjs). The rule in words, with every place a piece of text
 // goes, is in docs/free-text.md. Plain functions: no files, no clock, no network.
 
 import { outputOf } from "./architecture.mjs";
+import { shapeAuthorTest } from "./author-test.mjs";
 import { readEarlyScreen } from "./early-screen.mjs";
 import { diagnosticNote, reviewWordsNote } from "./free-text.mjs";
 import { MODES } from "./handover.mjs";
@@ -42,9 +43,10 @@ const oneOf = (words, value) => (words.includes(value) ? value : null);
 // "other": a name is text too, and whoever wrote the file chose it.
 const NAMED = {
   task: ["title", "body", "author", "url"],
-  agent: ["summary", "note"],
+  agent: ["summary", "note", "test_request"],
   checks: ["log_tail"],
   architecture: ["log_tail"],
+  author_test: ["log_tail", "diagnostic"],
   review: ["summary", "problems", "note"],
 };
 
@@ -117,6 +119,13 @@ const RULES = {
   architecture(file) {
     const kept = { output: diagnosticNote(outputOf(file)) };
     return block("architecture", file, ["exit_code", "diagnostic", "commit", "started_at", "finished_at"], kept);
+  },
+  // A test the author asked for, as the gate wrote it down: fixed words, numbers, ids and what became of
+  // the command's output. Each field is shaped once more here, so a file in another form adds nothing.
+  // Never the output. A name the entry carries for itself is not kept.
+  author_test(entry) {
+    const kept = shapeAuthorTest(entry);
+    return block("author_test", entry, ["name", ...Object.keys(kept), "refused_because"], kept);
   },
   // The review: the verdict, the commit it is for, who gave it and the token counts. A note is kept only
   // when it is one of the fixed notes the review step writes. The reviewer's own words are left out.

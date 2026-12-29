@@ -4,6 +4,7 @@
 import { allow } from "./allowlist.mjs";
 import { requiredCheckFailed } from "./architecture.mjs";
 import { readEvidence } from "./architecture-status.mjs";
+import { authorTestFailed } from "./author-test.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
 import { shapeBudgetNote } from "./size-budget.mjs";
@@ -52,10 +53,21 @@ import { shapeBudgetNote } from "./size-budget.mjs";
 // the requirement, the check's name, one state from a fixed list, a fixed reason, the commit that was
 // tested, the pull request's head when the gate decided, and a link to the run's own page. Fixed words,
 // ids and one link. A record from before this version holds no such block, and reads as unknown.
-export const RECORD_VERSION = 12;
+// Version 13 added what came of a test the author asked for before anything was published, for a repo whose
+// settings switch such requests on. A try of such a repo that reached the gate has one more block,
+// `author_test`, built through the allowlist: what was asked (none, `check` or refused, and a fixed word for
+// why), whether the command ran (ran, skipped, interrupted or none), how it ended (passed or failed), a fixed
+// reason, whether this try published anything, the try number, the exit code, the seconds it took, the time
+// limit, the commit the run started from and its tree, the commit the patch was made against, the tree the
+// apply job measured, the tree that was tested, and what became of the command's output. Never the output.
+// The gate read four of those words and the yes or no (gate.facts.author_test). It is kept apart from `checks`
+// and `check_evidence`, which are about the published commit. `terminal.stage` has one more word,
+// "author_test". A record of a repo that has not switched requests on has none of these.
+export const RECORD_VERSION = 13;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
-export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
+// "author_test" is the test the author asked for, which runs after the apply job's checks and before anything is written.
+export const STAGES = ["agent", "apply", "author_test", "checks", "review", "gate", "not_known"];
 
 // What a person does next. Fixed words, so a reader can count them. "none" is for a refusal that left
 // no pull request: a refusal ends the run.
@@ -73,6 +85,8 @@ const STAGE_OF_REASON = {
   scan_result_missing: "apply",
   hand_over_not_accepted: "apply",
   change_not_reviewable_whole: "apply",
+  author_test_failed: "author_test",
+  author_test_not_verified: "author_test",
   checks_failed: "checks",
   architecture_check_failed: "checks",
   architecture_check_not_verified: "checks",
@@ -123,9 +137,11 @@ function howItEnded(kept, pullRequest) {
   return { outcome: null, terminal: { try: number, stage: last ? "gate" : "not_known", reason, next: nextAction(null, pullRequest) } };
 }
 
-// "Two tries used" is the one reason that two steps can cause: the second try's checks, or its review.
-// A required architecture check that failed is one of the checks.
+// "Two tries used" is the one reason that three steps can cause: a test the author asked for on the second
+// try, that try's checks, or its review. A required architecture check that failed is one of the checks.
+// After a failed requested test nothing else ran on that try, so it is named first.
 function stageOf(decision, entry) {
+  if (decision.reason === "two_tries_used" && authorTestFailed(entry.gate.facts)) return "author_test";
   if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false || requiredCheckFailed(entry.gate.facts) ? "checks" : "review";
   return STAGE_OF_REASON[decision.reason] ?? "gate";
 }
@@ -171,6 +187,8 @@ function shapeTry(entry) {
     checks: allow("checks", entry.checks),
     // Only for a try whose checks job left a result file for the architecture check command.
     ...(entry.architecture === undefined || entry.architecture === null ? {} : { architecture: allow("architecture", entry.architecture) }),
+    // Only for a try of a repo that lets the author ask for a test, when its gate wrote down what came of it.
+    ...(entry.author_test === undefined || entry.author_test === null ? {} : { author_test: allow("author_test", entry.author_test) }),
     check_evidence: entry.check_evidence ? readEvidence(entry.check_evidence) : null,
     review: allow("review", entry.review),
     gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,

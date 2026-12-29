@@ -3,6 +3,7 @@
 // Nothing here feeds the policy gate. The definitions are in docs/metrics.md.
 
 import { readEvidence, REQUIREMENTS, STATES, statusOf } from "./architecture-status.mjs";
+import { shapeAuthorTest } from "./author-test.mjs";
 import { RESULTS } from "./decision.mjs";
 
 // Separate from the record version. A change to a definition below, or to the follow-up window, starts a new series: raise it.
@@ -142,7 +143,12 @@ function dedupe(items, keyOf) {
 // Version 12 adds where that check stands on each try that reached the gate (check_evidence.architecture_status).
 // The reader takes three fixed words from it: the requirement, the state and the reason. A try whose record
 // holds no such block reads as unknown. Nothing is worked out for it from the older fields.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+// Version 13 adds what came of a test the author asked for before anything was published (author_test), on
+// each try of a repo that switches such requests on. The reader takes fixed words and two numbers from it:
+// what was asked, whether the command ran, how it ended, the reason, the seconds it took and the exit code.
+// The try number is the try's own. A try whose record holds no such block has none here, and nothing is
+// worked out in its place.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -193,6 +199,9 @@ export function project(record) {
       // Where the target repo's architecture check stood on this try, as the gate wrote it down: three fixed words.
       // A try whose record holds no such block reads as unknown.
       architecture: standing(entry.check_evidence),
+      // What came of a test the author asked for on this try, in the record's own fixed form. Null when the
+      // record holds no such block: the repo has not switched requests on, or the record is older.
+      author_test: requested(entry.author_test),
       facts: gate?.facts ?? null,
     };
   });
@@ -215,6 +224,14 @@ export function project(record) {
 function standing(evidence) {
   const { requirement, state, reason } = statusOf(readEvidence(evidence));
   return { requirement, state, reason };
+}
+
+// The words and numbers of a try's requested test, read through the record's own shaper.
+function requested(block) {
+  const known = shapeAuthorTest(block);
+  if (known === null) return null;
+  const { request, execution, result, reason, seconds, exit_code: exitCode, published } = known;
+  return { request, execution, result, reason, seconds, exit_code: exitCode, published };
 }
 
 function readRecords(records, flags) {
@@ -879,13 +896,23 @@ function architectureOf(issues) {
   };
 }
 
+// The tests authors asked for before anything was published, for one scope: one row for each try whose
+// record holds the block, with the try number and the seconds the command took. An empty list when no
+// record in the scope holds one. A duration the record does not hold is not known, and is never zero.
+function authorTestsOf(issues) {
+  return issues
+    .flatMap((item) => item.attempts.filter((attempt) => attempt.record).flatMap((attempt) => attempt.tries.map((entry) => ({ issue: item.issue, entry }))))
+    .filter(({ entry }) => entry.author_test !== null)
+    .map(({ issue, entry }) => ({ try: entry.key, issue, try_number: entry.number, ...entry.author_test }));
+}
+
 // The recorded gate answers that can be replayed under the local policy: same policy version, and the facts are on record.
 export function replayPlan(records, policyVersion) {
   const tries = readRecords(records, []).runs.flatMap((run) => run.tries);
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 to 12 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 13 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;
@@ -928,6 +955,7 @@ export function scorecard({ records = [], observations = [], replay = null, cuto
       usage: usageOf(groups.get(scope)),
       endings: endingsOf(groups.get(scope)),
       architecture: architectureOf(groups.get(scope)),
+      author_tests: authorTestsOf(groups.get(scope)),
       headline: HEADLINE.map((id) => all.find((row) => row.id === id)),
       measures: all.filter((row) => row.id.startsWith("M")),
     };
@@ -1040,6 +1068,20 @@ export function scorecardMarkdown(card) {
       ...grid(["Try", "Requirement", "State", "Reason"], byTry.map((one) => [one.try, one.requirement.replaceAll("_", " "), one.state.replaceAll("_", " "), (one.reason ?? "none").replaceAll("_", " ")])),
     ];
   };
+  // Shown only for a scope with at least one try whose record holds the block.
+  const authorTestLines = (rows) =>
+    rows.length === 0
+      ? []
+      : [
+          "",
+          "### Tests the author asked for",
+          "",
+          "What came of each test an author asked for before anything was published, as the gate wrote it down. One row for each try of a repo that switches such requests on. A pass here is not a pass of the check command: that is counted from the published commit, above. A duration the record does not hold is shown as not known.",
+          ...grid(
+            ["Try", "Try number", "Asked", "Ran", "Result", "Reason", "Seconds", "Published"],
+            rows.map((one) => [one.try, one.try_number, one.request.replaceAll("_", " "), one.execution, one.result ?? "none", (one.reason ?? "none").replaceAll("_", " "), one.seconds ?? "not known", one.published ? "yes" : "no"]),
+          ),
+        ];
   const { records, observations } = card.inputs;
   const { from, to } = card.window;
   const lines = [
@@ -1085,6 +1127,7 @@ export function scorecardMarkdown(card) {
       ...endingLines(scope.endings),
       "",
       ...architectureLines(scope.architecture),
+      ...authorTestLines(scope.author_tests),
     );
   }
   return `${lines.join("\n")}\n`;

@@ -643,10 +643,10 @@ function recordWith({ id, repo = "example/service", issue = 7, settings = declar
   return buildRecord({ run: run(id), repo, startedBy: "owner", factoryCommit: "f00", task: { number: issue, title: "x", url: `https://github.com/${repo}/issues/${issue}` }, tries: [tried] });
 }
 
-test("the record is version 12, and a record from before it reads as unknown in the closing comment", () => {
-  assert.equal(RECORD_VERSION, 12);
+test("the record is version 13, and a record from before version 12 reads as unknown in the closing comment", () => {
+  assert.equal(RECORD_VERSION, 13);
   const now = recordWith({ id: 1 });
-  assert.equal(now.record_version, 12);
+  assert.equal(now.record_version, 13);
   assert.deepEqual(now.tries[0].check_evidence.architecture_status, { requirement: "required", check: "architecture", state: "verified_passed", reason: "exit_status_zero", tested_commit: first, head_commit: first, evidence_link: run(1).url });
   // Built from what a version 11 gate left: the declaration and a passing report, and no status.
   const older = recordWith({ id: 2, status: false });

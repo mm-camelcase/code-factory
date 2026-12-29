@@ -217,8 +217,8 @@ const firstTry = (decision, more = {}) => ({ try: 1, agent: { mode: "model" }, a
 
 test("the record says where a run ended and why, apart from the gate's last answer", () => {
   const merged = record([firstTry(answer("would_merge", "low_risk_all_clear"))]);
-  assert.equal(merged.record_version, 12);
-  assert.equal(RECORD_VERSION, 12);
+  assert.equal(merged.record_version, 13);
+  assert.equal(RECORD_VERSION, 13);
   assert.deepEqual(merged.terminal, { try: 1, stage: "gate", reason: "low_risk_all_clear", next: "merge_by_hand" });
   assert.deepEqual(merged.last_decision, { try: 1, ...answer("would_merge", "low_risk_all_clear") });
   assert.deepEqual(merged.outcome, answer("would_merge", "low_risk_all_clear"));
@@ -405,14 +405,15 @@ function valueOf(written, context) {
   }
   return "";
 }
-// A step's condition, in the one form this test reads: `a == 'x' && b == 'y'`.
+// A step's condition, in the one form this test reads: `a == 'x' && b != 'y'`. A step this harness does not run has
+// no outputs, so its output reads as empty, as GitHub reads it.
 function holds(condition, context) {
   const expression = /^\$\{\{ (.*) \}\}$/.exec(condition);
   if (!expression) throw new Error(`this test cannot read the condition "${condition}"`);
   return expression[1].split(" && ").every((term) => {
-    const compared = /^([A-Za-z_][\w.]*) == '([^']*)'$/.exec(term.trim());
+    const compared = /^([A-Za-z_][\w.]*) (==|!=) '([^']*)'$/.exec(term.trim());
     if (!compared) throw new Error(`this test cannot read the condition "${term}"`);
-    return String(lookUp(compared[1], context)) === compared[2];
+    return (String(lookUp(compared[1], context)) === compared[3]) === (compared[2] === "==");
   });
 }
 
@@ -810,7 +811,7 @@ test("a second try that is interrupted: nothing more is written, and the answer 
     assert.match(gated.comment, new RegExp(`Nothing from this try was written\\. The pull request still ends at commit \`${first.head.slice(0, 7)}\`\\.`), stop.name);
 
     const { record, comment } = recordOf(place, [first.gated.steps, gated.steps]);
-    assert.equal(record.record_version, 12);
+    assert.equal(record.record_version, 13);
     assert.deepEqual(record.outcome, gated.decision, stop.name);
     assert.deepEqual(record.terminal, { try: 2, stage: "agent", reason: "agent_run_interrupted", next: "decide_on_pull_request" }, stop.name);
     assert.deepEqual(record.last_decision, { try: 2, ...gated.decision }, stop.name);
@@ -866,13 +867,19 @@ test("a second try that finishes is written as before: one push and one comment 
 
 // --- what the workflow files say ---
 
-test("only one step pushes a commit or writes to a pull request by name, and it runs only for complete work", () => {
-  const writers = ["agent", "apply", "checks", "review", "gate"].flatMap((job) => stepsOf(job).filter((step) => /git push|gh pr create|gh pr comment/.test(step)).map((step) => `${job}: ${step.split("\n")[0]}`));
-  assert.deepEqual(writers, ["apply: name: Write the branch and the pull request"]);
+test("two steps push a commit or write to a pull request by name: the apply job's, for complete work, and the publish job's copy of it", () => {
+  const writers = ["agent", "apply", "pretest", "publish", "checks", "review", "gate"].flatMap((job) => stepsOf(job).filter((step) => /git push|gh pr create|gh pr comment/.test(step)).map((step) => `${job}: ${step.split("\n")[0]}`));
+  assert.deepEqual(writers, ["apply: name: Write the branch and the pull request", "publish: name: Write the branch and the pull request"]);
   const write = stepNamed("apply", "Write the branch and the pull request");
-  assert.equal(write.condition, "${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' }}");
+  assert.equal(write.condition, "${{ steps.handover.outputs.complete == 'true' && steps.change.outputs.applied == 'true' && steps.change.outputs.within_limits == 'true' && steps.scan.outputs.key_found == 'false' && steps.request.outputs.due != 'true' }}");
   // No status check in the condition, so a failed step before it also stops it.
   assert.doesNotMatch(write.condition, /always\(\)|cancelled\(\)|failure\(\)|success\(\)/);
+  // The publish job's copy is the same step, word for word. It has no condition of its own, so a failed step before it
+  // stops it, and its job runs only after a test the author asked for has passed. See author-tests.test.mjs.
+  const copy = stepNamed("publish", "Write the branch and the pull request");
+  assert.equal(copy.condition, null);
+  assert.deepEqual([copy.env, copy.commands], [write.env, write.commands]);
+  assert.match(jobText("publish"), /^ {4}if: \$\{\{ !cancelled\(\) && needs\.apply\.outputs\.author_test == 'true' && needs\.pretest\.outputs\.passed == 'true' \}\}$/m);
 });
 
 test("the apply job and the gate job are both told how the agent's job ended, by GitHub", () => {
@@ -896,7 +903,7 @@ test("the apply job and the gate job are both told how the agent's job ended, by
 });
 
 test("nothing after the apply job runs on work that was not written, and only 'try again' starts a second try", () => {
-  assert.match(jobText("checks"), /^ {4}if: \$\{\{ !cancelled\(\) && needs\.apply\.outputs\.head_commit != '' \}\}$/m);
+  assert.match(jobText("checks"), /^ {4}if: \$\{\{ !cancelled\(\) && \(needs\.apply\.outputs\.head_commit != '' \|\| needs\.publish\.outputs\.head_commit != ''\) \}\}$/m);
   assert.match(jobText("review"), /^ {4}if: \$\{\{ !cancelled\(\) && needs\.checks\.outputs\.passed == 'true' \}\}$/m);
   const factory = readFileSync(join(root, ".github", "workflows", "factory.yml"), "utf8");
   assert.match(factory, /^ {2}try2:\n {4}name: Try 2\n {4}needs: \[task, try1\]\n {4}if: \$\{\{ needs\.try1\.outputs\.result == 'try_again' \}\}$/m);

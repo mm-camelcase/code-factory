@@ -5,6 +5,7 @@
 import { modelId } from "./allowlist.mjs";
 import { architectureNotes, architectureRows } from "./architecture.mjs";
 import { readEvidence, statusNotes, statusRow } from "./architecture-status.mjs";
+import { AUTHOR_TEST_LABEL, authorTestRow } from "./author-test.mjs";
 import { FACTORY_CHECK_LABEL, factoryCheck } from "./checks.mjs";
 import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
@@ -57,7 +58,10 @@ export function prBody({ task, agent, runUrl, summary }) {
 // `evidence` is what lib/checks.mjs built when the gate decided: the factory check command's result,
 // the commit it tested, the pull request's head at that moment and the time. The comment says no more than that.
 // `completion` is the apply job's note on how the agent step ended.
-export function gateComment({ tryNumber, decision, facts, evidence, review, agent, completion }) {
+// `authorTest` is what came of a test the author asked for (lib/author-test.mjs), or null when the
+// settings do not switch such requests on. With null the comment has no row for it.
+export function gateComment({ tryNumber, decision, facts, evidence, review, agent, completion, authorTest }) {
+  const asked = authorTestRow(authorTest);
   const known = readEvidence(evidence);
   // What the settings declare about the target repo's architecture check. Undefined when they declare none.
   const declared = facts.settings?.checks?.architecture;
@@ -70,6 +74,9 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     ...budgetRows(facts.size_budget),
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
+    // One row when the repo lets the author ask for a test before anything is published. It comes before
+    // the check command's row and is kept apart from it: that row is for the published commit.
+    ...(asked ? [asked] : []),
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
     // Where the target repo's architecture check stands, in one row, whether or not the settings declare one.
     statusRow(known),
@@ -119,6 +126,8 @@ export function closingComment({ record }) {
       : noAnswerLine(record),
     ...endingLines(record),
     `Run: ${record.run.url}`,
+    // Only for a run of a repo that lets the author ask for a test: what came of it on the answering try.
+    ...(authorTestRow(answering?.author_test) ? [`${AUTHOR_TEST_LABEL}: ${authorTestRow(answering.author_test)[1]}`] : []),
     ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, ...[statusRow(known), ...architectureRows({ declared, evidence: known })].map(([name, value]) => `${name}: ${value}`), `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known, declared).join("\n\n")] : []),
     "",
     record.rehearsal ? "This was a rehearsal. No model was called, and this is not a real run." : PRACTICE,

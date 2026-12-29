@@ -157,8 +157,8 @@ function entry(name, args, env = {}) {
 
 // --- the allowlist ---
 
-test("the allowlist has a rule for five kinds of thing, and copies nothing it has no rule for", () => {
-  assert.deepEqual(KINDS, ["task", "agent", "checks", "architecture", "review"]);
+test("the allowlist has a rule for six kinds of thing, and copies nothing it has no rule for", () => {
+  assert.deepEqual(KINDS, ["task", "agent", "checks", "architecture", "author_test", "review"]);
   assert.throws(() => allow("notes", { text: "anything" }), /no rule for "notes"/);
   for (const kind of KINDS) for (const nothing of [null, undefined, "text", 7, [1]]) assert.equal(allow(kind, nothing), null);
 });
@@ -664,7 +664,7 @@ test("the closing comment shows the record whole or not at all, and the stored r
   const jsonIn = (comment) => /```json\n([\s\S]*?)\n```/.exec(comment)?.[1] ?? null;
   // Small: shown with its line breaks, as before.
   const small = recordWith(3);
-  assert.match(closingComment({ record: small }), /<details><summary>The record of this run<\/summary>\n\n```json\n\{\n  "record_version": 12,/);
+  assert.match(closingComment({ record: small }), /<details><summary>The record of this run<\/summary>\n\n```json\n\{\n  "record_version": 13,/);
   assert.deepEqual(JSON.parse(jsonIn(closingComment({ record: small }))), small);
   // Too long with line breaks: shown on one line, and still whole.
   const medium = recordWith(1200);
