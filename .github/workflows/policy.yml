@@ -36,25 +36,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: The policy is well formed
-        run: opa check --strict policy/
-
-      - name: The policy is formatted
-        run: opa fmt --fail --list policy/
-
-      - name: The policy tests pass
-        run: opa test policy/ -v
-
-      - name: The tests reach every line of the policy
-        run: opa test policy/ --coverage --threshold 100 > /dev/null
-
-      - name: The pipeline's own tests pass
-        # A skipped test fails this step: the gate tests need OPA, and here it is installed.
-        shell: bash
-        run: |
-          set -o pipefail
-          node --test pipeline/test/*.test.mjs | tee "$RUNNER_TEMP/test-report.txt"
-          grep --quiet ' skipped 0$' "$RUNNER_TEMP/test-report.txt"
-
-      - name: The diagram matches the policy and the data files
-        run: node scripts/build.mjs --check
+      - name: Run every check
+        # The checks and their order are in the Makefile. A skipped test fails it: the gate tests need OPA, and here it is installed.
+        run: make check
