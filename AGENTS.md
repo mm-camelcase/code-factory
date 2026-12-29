@@ -4,11 +4,11 @@ A small pipeline that lets a coding agent fix one issue at a time in the owner's
 
 ## Commands
 
-- Check everything: `opa test policy/ -v && node --test pipeline/test/*.test.mjs && node scripts/build.mjs --check`
+- Check everything: `make check`
 - Check the policy's form and format: `opa check --strict policy/` and `opa fmt --fail --list policy/`
 - Run one test file: `node --test pipeline/test/gate.test.mjs`
 - Rebuild the generated files: `node scripts/build.mjs`
-- You need `opa` 1.20 or later on the PATH, or its location in `OPA`, and Node 20 or later. There is no `make check` yet.
+- You need `opa` 1.20 or later on the PATH, or its location in `OPA`, and Node 20 or later.
 
 ## Layering
 
@@ -53,4 +53,4 @@ A small pipeline that lets a coding agent fix one issue at a time in the owner's
 - `factory/places.json`: where the agent can run, and who stands behind each promise there.
 - `docs/hand-over.md`: the contract between the agent step and everything after it.
 - `docs/provenance.md`: the public source for every design choice.
-- There is no `docs/SECURITY.md` yet. The README's "Safety rules" and "Limits" say what must hold.
+- `docs/SECURITY.md`: what must be protected and what must never happen. The README's "Safety rules" and "Limits" say what must hold.
