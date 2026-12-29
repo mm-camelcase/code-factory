@@ -98,6 +98,8 @@ function stepNamed(job, name) {
 }
 const RUN_STEP = "Run the check command from the settings file";
 const SCREEN_STEP = "Screen the end of the output before it leaves this machine";
+// The same screen for a repo's own architecture check command, which the same job runs first (pipeline/test/architecture-check.test.mjs).
+const ARCHITECTURE_SCREEN_STEP = "Screen the end of the architecture output before it leaves this machine";
 
 // Runs one step's lines the way the runner does when a workflow names no shell: bash -e.
 function runLines(step, temp, env = {}) {
@@ -155,8 +157,8 @@ function entry(name, args, env = {}) {
 
 // --- the allowlist ---
 
-test("the allowlist has a rule for four kinds of thing, and copies nothing it has no rule for", () => {
-  assert.deepEqual(KINDS, ["task", "agent", "checks", "review"]);
+test("the allowlist has a rule for five kinds of thing, and copies nothing it has no rule for", () => {
+  assert.deepEqual(KINDS, ["task", "agent", "checks", "architecture", "review"]);
   assert.throws(() => allow("notes", { text: "anything" }), /no rule for "notes"/);
   for (const kind of KINDS) for (const nothing of [null, undefined, "text", 7, [1]]) assert.equal(allow(kind, nothing), null);
 });
@@ -502,10 +504,10 @@ test("the checks job keeps the end of a long output, takes out colour codes, and
 });
 
 test("the workflow holds each screen to the same scanner options, and stores a text only after its screen", () => {
-  // The scanner is started the same way in all four places: no settings from the repo, no allow comments, no values in the report.
+  // The scanner is started the same way in all five places: no settings from the repo, no allow comments, no values in the report.
   const options = "stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 --report-format json --report-path";
   const asWritten = (source) => source.replace(/[",\\\n]/g, " ").replace(/\s+/g, " ");
-  for (const lines of [stepNamed("apply", "Scan the added lines for keys").commands, stepNamed("checks", SCREEN_STEP).commands]) {
+  for (const lines of [stepNamed("apply", "Scan the added lines for keys").commands, stepNamed("checks", SCREEN_STEP).commands, stepNamed("checks", ARCHITECTURE_SCREEN_STEP).commands]) {
     assert.ok(asWritten(lines).includes(`env --ignore-environment $RUNNER_TEMP/gitleaks ${options}`), lines);
   }
   for (const name of ["early-screen.mjs", "screen-text.mjs"]) {
@@ -516,12 +518,17 @@ test("the workflow holds each screen to the same scanner options, and stores a t
   // The checks job cuts the output to the length the library reads, and no longer prints or stores it unscreened.
   assert.ok(stepNamed("checks", SCREEN_STEP).commands.includes(`tail --bytes=${DIAGNOSTIC_MAX} "$log" | LC_ALL=C sed `));
   assert.equal(/tail --lines|log_tail|--rawfile/.test(workflow), false);
-  // The two new steps of the checks job run only after a failed command, and neither can fail the job.
+  // The steps of the checks job after its commands run only after a failed command, and none of them can fail the job.
+  // The architecture check command has a screen of its own, which runs after that command did not end with exit
+  // status 0. The scanner is fetched when either screen will run.
   const order = namesOf("checks");
-  assert.deepEqual(order.slice(order.indexOf(RUN_STEP)), [RUN_STEP, "Install the secret scanner", SCREEN_STEP, "Keep the result"]);
-  for (const name of ["Install the secret scanner", SCREEN_STEP]) {
+  assert.deepEqual(order.slice(order.indexOf(RUN_STEP)), [RUN_STEP, "Install the secret scanner", ARCHITECTURE_SCREEN_STEP, SCREEN_STEP, "Keep the result"]);
+  const failedCheck = "steps.run.outputs.passed == 'false'";
+  const failedArchitecture = "steps.architecture.outputs.exit_code != '' && steps.architecture.outputs.exit_code != '0'";
+  const conditions = { "Install the secret scanner": `${failedCheck} || (${failedArchitecture})`, [ARCHITECTURE_SCREEN_STEP]: failedArchitecture, [SCREEN_STEP]: failedCheck };
+  for (const [name, condition] of Object.entries(conditions)) {
     const step = stepNamed("checks", name);
-    assert.deepEqual([step.condition, step.carriesOn], ["${{ steps.run.outputs.passed == 'false' }}", true], name);
+    assert.deepEqual([step.condition, step.carriesOn], [`\${{ ${condition} }}`, true], name);
   }
   // The checks job still holds none of the factory's files.
   assert.equal(stepsOf("checks").some((text) => text.includes("actions/home") || text.includes("pipeline/bin/")), false);

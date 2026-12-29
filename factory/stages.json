@@ -114,7 +114,7 @@
         "A repo can name a second command there: its own architecture check. It runs first, in the same job and on the same commit, and the job writes down how it ended. The factory does not know what it checks.",
         "It runs code the agent wrote, so this job gets a read-only token and no keys.",
         "A failure goes to the policy gate, which decides whether there is a second try.",
-        "The command's output is not printed in the job's log. After a failed command, a scanner reads the end of the output on this machine. It is kept for the second try only when the scanner found nothing in it.",
+        "Neither command's output is printed in the job's log. After a failed command, a scanner reads the end of that command's output on this machine. It is kept for the second try only when the scanner found nothing in it.",
         "The job notes the commit it checked out before the command runs. The gate's comment and the record show that commit as the one the command tested.",
         "This is the factory's check command. It is not the target repo's own CI on the pull request. GitHub starts or holds that separately, and the factory does not read it."
       ],

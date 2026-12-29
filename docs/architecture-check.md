@@ -49,8 +49,11 @@ The checks job is the job that already runs the check command. It has a read-onl
 
 1. The job checks out the commit under test and notes its id, before any command runs.
 2. It installs Java or Node when `checks.java` or `checks.node` ask for one.
-3. It runs the architecture command, and writes down how it ended in two places: as the step's own output, and in a result file beside the check command's result.
+3. It runs the architecture command, and writes down how it ended in two places: as the step's own output, and in a result file beside the check command's result. The command's output goes to a file on the job's machine. None of it is printed in the job's log: the log shows the exit status and how many bytes the command printed.
 4. It runs the check command, as before.
+5. If the architecture command did not end with exit status 0, the job screens the end of its output with the pinned secret scanner, and writes what became of it into the result file: kept, left out and why, or none. The end of the output is stored only when the scanner found nothing in it.
+
+Step 5 is the rule for free text in [`free-text.md`](free-text.md), which the check command's output follows too.
 
 The gate job then compares the two accounts of step 3. The step's output is taken when the step ends, before the check command starts. The result file sits on the job's disk while the check command runs, and that command runs code from the change. So the file is never taken alone.
 
@@ -71,7 +74,7 @@ The rows are read from the top, and the first one that fits gives the result. So
 
 The shell uses an exit status above 125 for a command that was not found, could not be started or was stopped by a signal. A repo's own command may also end with one, to say that it could not reach an answer.
 
-The result goes into the gate's facts as `architecture_check`, with the check's name, its mode, its source, the commit that was tested, the result and the reason. What the settings declare goes in separately, as `settings.checks.architecture`: the flag and the mode, never the command. The record keeps both, and one more entry under `check_evidence`, beside the entry for the check command. No text from the command's output goes into the facts, the record or the gate's comment.
+The result goes into the gate's facts as `architecture_check`, with the check's name, its mode, its source, the commit that was tested, the result and the reason. What the settings declare goes in separately, as `settings.checks.architecture`: the flag and the mode, never the command. The record keeps both, and one more entry under `check_evidence`, beside the entry for the check command. For a try whose checks job left a result file for the command, the record also keeps a block named `architecture`: the exit status that file holds, and what became of the command's output. No text from the command's output goes into the facts, the record or the gate's comment.
 
 ## What the gate does with it
 
@@ -80,7 +83,7 @@ The result goes into the gate's facts as `architecture_check`, with the check's 
 | Nothing | Anything | As before. No rule reads it. |
 | Advisory | Anything | As before. No rule reads it. The comment and the record show it. |
 | Required | `passed`, for the commit that is the pull request's head now | The other rules decide, as before. "Would merge" still needs the check command to pass and the reviewer to approve this commit. |
-| Required | `failed`, for that commit, first try | "try again", with the reason `architecture_check_failed`. The agent is given the end of the command's output. |
+| Required | `failed`, for that commit, first try | "try again", with the reason `architecture_check_failed`. The agent is given the check's name and its exit status, and the end of the command's output when the checks job's screen found nothing in it. |
 | Required | `failed`, for that commit, second try | "needs a person", with the reason `two_tries_used` |
 | Required | Anything else, or a result for another commit | "needs a person", with the reason `architecture_check_not_verified`. It is never sent back to the agent. |
 
@@ -165,12 +168,13 @@ A record written by the newer commit is version 11. The metrics reader of an old
 
 ## Limits
 
-- It has run only in this repo's own tests. Those take the workflow's own step lines and run them on one machine, with a stand-in for GitHub. No rehearsal and no real run has gone through it.
+- It has run only in this repo's own tests. Those take the workflow's own step lines and run them on one machine, with stand-ins for GitHub and for the secret scanner. No rehearsal and no real run has gone through it.
 - The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. GitHub's page on variables says each step has an output file of its own. It does not say when the runner reads that file. This has not been watched on GitHub for this step.
 - The exit status is written by the same job that runs the command, on the same machine. Hiding the output file from the command, as the workflow does, is not proof against a process that goes looking for it. The second account, and the rule that both must agree, are there for that reason. A process the command leaves running is not covered.
 - The reviewer still reads a change whose required check failed, when the check command passed. The gate then sends it back, or to a person. Skipping the review in that case is not built.
-- When both commands fail, the reason names the architecture check, and the agent is given the end of both outputs.
-- The end of the command's output is printed in the job's log, stored with the checks job's result file and given to the second try after a failure. It is not scanned for keys. The check command's output is handled the same way today.
+- When both commands fail, the reason names the architecture check. The agent is told that the check command failed as well, and is given the end of both outputs, each from its own screened block and in half the room. One that was left out is named, with the reason.
+- The command's output is free text, and it follows the rule in [`free-text.md`](free-text.md). None of it is printed in the job's log. The end of it is screened for keys before it is stored, and it is given to the second try only when the scanner found nothing in it. A scanner finds what its rules describe, so this is a screen and not proof. When the output is left out, the second try has the reason, the check's name and its exit status, and nothing of the output.
+- That screen runs after the check command, which runs code from the change while the architecture command's output file is on the job's disk. The screen cannot tell whether the text it reads is still the command's own.
 - One check can be declared, and its name in the record is always `architecture`.
 - The gate's comment does not show the command. The settings file on the default branch does.
 

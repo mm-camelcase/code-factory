@@ -55,6 +55,8 @@ export function plainText(value) {
 // That job runs code from the change and holds none of the factory's files, so nothing here runs there.
 // It writes the same block: { state: "kept", text, cut_bytes }, where `cut_bytes` counts what is not in
 // the text: the earlier output, and the control characters that were taken out.
+// The output of a repo's own architecture check command is screened by the same lines, in the same job,
+// and its result file carries the same block (lib/architecture.mjs).
 
 // The agent's summary, as a pull request may show it. `whole` is all of it, for the scanner. `shown` is
 // the part that is kept, and how many characters come after it. Null when there is no summary.
@@ -107,6 +109,13 @@ export function readDiagnostic(checks) {
 export function diagnosticText(diagnostic) {
   if (diagnostic?.state !== "kept") return "";
   return diagnostic.cut_bytes > 0 ? `[cut: ${diagnostic.cut_bytes} bytes of earlier output]\n${diagnostic.text}` : diagnostic.text;
+}
+
+// The end of a kept output, for when it shares the room with another one. What is cut here is added to
+// the count, so the first line still says how much is not there. A block that is not "kept" is given back as it is.
+export function diagnosticEnd(diagnostic, most) {
+  if (diagnostic?.state !== "kept" || diagnostic.text.length <= most) return diagnostic;
+  return { ...diagnostic, text: diagnostic.text.slice(-most), cut_bytes: diagnostic.cut_bytes + diagnostic.text.length - most };
 }
 
 // What a later job may use of the reviewer's words. `review` is the review job's result file.

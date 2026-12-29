@@ -57,7 +57,7 @@ Neither public run was retried or stopped, and neither is a rehearsal. [A worked
 - It does not read what version 8 added: the size of each try's change, the two limits it was held to, and whether it was within them.
 - It does not read what version 9 added: the lines of each try's change split by category of file, and the size budget's band.
 - Version 10 changed what the record keeps of free text. It did not change what the reader takes. The reader does not read what version 10 added: the `left_out` lists, and what became of the check's output and the reviewer's words. See [`free-text.md`](free-text.md).
-- It does not read what version 11 added: a target repo's architecture check, as its settings declare it and as the checks job reported it.
+- It does not read what version 11 added: a target repo's architecture check, as its settings declare it and as the checks job reported it, and the `architecture` block of a try.
 - It keeps no earlier policy files. To replay an answer from an earlier policy version, point `--policy` at that version's files.
 - It does not show that time was saved. That needs similar tasks done under a recorded baseline.
 - It has no database, dashboard or background service.

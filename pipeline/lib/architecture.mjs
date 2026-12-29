@@ -10,7 +10,8 @@
 //   observed  what the checks job reported: the commit it had checked out, and the command's exit status
 // Neither is ever worked out from the other.
 
-import { fullCommit, readCheckEvidence, utcTime } from "./checks.mjs";
+import { FACTORY_CHECK, fullCommit, readCheckEvidence, utcTime } from "./checks.mjs";
+import { diagnosticEnd, diagnosticText, readDiagnostic } from "./free-text.mjs";
 import { plain, shortCommit } from "./text.mjs";
 
 // The check's entry in the evidence list, beside the factory check command's. The name is fixed.
@@ -185,15 +186,39 @@ export function requiredCheckFailed(facts) {
   return declared !== undefined && declared?.required !== false && facts?.architecture_check?.result === "failed";
 }
 
-// What the next try is told when the gate sends a run back for this check: the end of the command's own
-// output. Null for any other answer. The text is from a command, so the prompt fences it like any other.
+// The command's output is free text, so it travels by the rule in docs/free-text.md, as the check
+// command's does: the checks job screens the end of it and writes a block beside the exit status, and a
+// later job takes text only from a block that says "kept". This gives the command's result file in the
+// form lib/free-text.mjs reads one: whether the command passed, and the block. Null when there is no file.
+export function outputOf(file) {
+  return isObject(file) ? { passed: exitStatus(file.exit_code) === 0, diagnostic: file.diagnostic } : null;
+}
+
+// The most characters of each output when the next try is told about two. With the line between them and
+// the lines that say how much was cut, both fit in the 6,000 characters the prompt takes (lib/prompt.mjs).
+export const SHARED_ROOM = 2800;
+const BETWEEN = "[The check command failed as well. The end of its output follows.]";
+
+// What the next try is told when the gate sends a run back for this check, in the same form as for a
+// failed check command (feedbackFor in lib/decision.mjs): the reason, the check's name and exit status,
+// and the end of the command's own output. Null for any other answer. `detail` holds the output only
+// when the checks job wrote down that its screen found nothing in it. Otherwise it is empty, and
+// `left_out` says why in a fixed word. The text is from a command, so the prompt fences it like any other.
 // When the check command failed as well, the next try is told about both, in half the room each: it has
-// one try left, and the gate would name only this check.
+// one try left, and the gate would name only this check. `also_failed` then names the check command,
+// with its exit code and why its output is left out, when it is. Each output is read from its own block.
 export function architectureFeedback({ decision, file, checks }) {
   if (decision?.result !== "try_again" || decision.reason !== "architecture_check_failed") return null;
-  const own = String(file?.log_tail ?? "");
-  if (checks?.passed !== false) return { reason: decision.reason, detail: own };
-  return { reason: decision.reason, detail: `${own.slice(-2800)}\n\n[The check command failed as well. The end of its output follows.]\n${String(checks.log_tail ?? "").slice(-2800)}` };
+  // A file that cannot be read has no block, so its output reads as not screened.
+  const own = readDiagnostic(outputOf(file) ?? { passed: false });
+  const told = { reason: decision.reason, check: { name: ARCHITECTURE_CHECK.name, exit_code: exitStatus(file?.exit_code) } };
+  if (checks?.passed !== false) return { ...told, detail: diagnosticText(own), left_out: own.reason ?? null };
+  const other = readDiagnostic(checks);
+  const first = diagnosticText(diagnosticEnd(own, SHARED_ROOM));
+  const second = diagnosticText(diagnosticEnd(other, SHARED_ROOM));
+  const detail = [first, second === "" ? "" : `${BETWEEN}\n${second}`].filter((part) => part !== "").join("\n\n");
+  const also = { name: FACTORY_CHECK.name, exit_code: Number.isSafeInteger(checks.exit_code) ? checks.exit_code : null, left_out: other.reason ?? null };
+  return { ...told, detail, left_out: own.reason ?? null, also_failed: also };
 }
 
 // --- the words in the comments ---

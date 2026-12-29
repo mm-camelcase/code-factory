@@ -467,14 +467,14 @@ jobs:
           code=$?
           set -e
           finished="$(date --utc +%Y-%m-%dT%H:%M:%SZ)"
-          # The end of the output, for a person reading this log. Every line is set in from the margin,
-          # so no line of it can start with the marks the runner reads as a command.
-          tail --lines=80 "$RUNNER_TEMP/architecture.log" | tr -d '\r' | sed 's/^/  | /'
+          # The command's output stays in a file on this machine, as the check command's does. It is not
+          # printed here and it is not put in the result file. The result file holds facts only: the exit
+          # status, the commit and two times.
           jq --null-input --argjson code "$code" --arg commit "$NOTED_COMMIT" --arg started "$started" --arg finished "$finished" \
-            --arg log "$(tail --bytes=6000 "$RUNNER_TEMP/architecture.log")" \
-            '{exit_code: $code, commit: $commit, started_at: $started, finished_at: $finished, log_tail: $log}' > "$RUNNER_TEMP/checks/architecture.json"
+            '{exit_code: $code, commit: $commit, started_at: $started, finished_at: $finished}' > "$RUNNER_TEMP/checks/architecture.json"
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           echo "The architecture check command ended with exit status $code"
+          echo "The command printed $(wc --bytes < "$RUNNER_TEMP/architecture.log") bytes. They are not shown here."
 
       - name: Run the check command from the settings file
         id: run
@@ -501,20 +501,62 @@ jobs:
           echo "The checks ${passed/true/passed}" | sed 's/false$/failed/'
           echo "Exit code $code. The command printed $(wc --bytes < "$RUNNER_TEMP/checks.log") bytes. They are not shown here."
 
-      # The next two steps run only when the command failed. They keep the end of its output for the next
+      # The next steps run only when a command failed. They keep the end of its output for the next
       # try, so that an ordinary compile or test failure can be repaired. Code from the change has run on
       # this machine by now. So this is a screen against a key that got into the output by accident. It is
-      # not proof against code that sets out to get past it. If either step fails, nothing of the output is
-      # kept, and the gate reads a failed check with nothing beside it as output that was not screened.
-      # The same scanner as the apply job uses, at the same version and checksum.
+      # not proof against code that sets out to get past it. If one of the steps fails, nothing of the output
+      # is kept, and the gate reads a failed check with nothing beside it as output that was not screened.
+      # The same scanner as the apply job uses, at the same version and checksum. It is fetched when either
+      # command did not end with exit status 0: the check command, or the architecture check command.
       - name: Install the secret scanner
-        if: ${{ steps.run.outputs.passed == 'false' }}
+        if: ${{ steps.run.outputs.passed == 'false' || (steps.architecture.outputs.exit_code != '' && steps.architecture.outputs.exit_code != '0') }}
         continue-on-error: true
         run: |
           curl --fail --silent --show-error --location --output "$RUNNER_TEMP/gitleaks.tar.gz" \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/gitleaks.tar.gz" --directory "$RUNNER_TEMP" gitleaks
+
+      # The same screen for the architecture check command's output, after a command that did not end with
+      # exit status 0: the same lines, on that command's output file. It runs here, after the check command,
+      # so the block it writes is never on this machine's disk while a command from the settings runs. The
+      # result file was on disk while the check command ran. So a block that is in it already was not
+      # written by this step, and it is taken out first. The output file was on disk as well. Whatever it
+      # holds by now, the text is kept only when the scanner found nothing in it.
+      - name: Screen the end of the architecture output before it leaves this machine
+        if: ${{ steps.architecture.outputs.exit_code != '' && steps.architecture.outputs.exit_code != '0' }}
+        continue-on-error: true
+        run: |
+          result="$RUNNER_TEMP/checks/architecture.json"
+          jq 'del(.diagnostic)' < "$result" > "$RUNNER_TEMP/architecture-cleared.json"
+          mv "$RUNNER_TEMP/architecture-cleared.json" "$result"
+          log="$RUNNER_TEMP/architecture.log"
+          end="$RUNNER_TEMP/architecture-end.txt"
+          report="$RUNNER_TEMP/architecture-end-report.json"
+          test -f "$log"
+          tail --bytes=5900 "$log" | LC_ALL=C sed --regexp-extended 's#\x1b\[[0-9;?]*[ -/]*[@-~]##g' | LC_ALL=C tr --delete '\000-\010\013-\037\177' > "$end"
+          cut="$(( $(wc --bytes < "$log") - $(wc --bytes < "$end") ))"
+          state=left_out
+          reason=no_screen_result
+          empty="$(mktemp --directory)"
+          rm --force "$report"
+          if ( cd "$empty" && env --ignore-environment "$RUNNER_TEMP/gitleaks" stdin --no-banner --redact --ignore-gitleaks-allow --exit-code 0 \
+                 --report-format json --report-path "$report" < "$end" > /dev/null 2>&1 ); then
+            found="$(jq 'if type == "array" then length else empty end' < "$report" 2> /dev/null || true)"
+            if [ "$found" = "0" ]; then state=kept; elif [[ "$found" =~ ^[0-9]+$ ]]; then reason=possible_key; fi
+          fi
+          rm --force "$report"
+          text=""
+          if [ "$state" = "kept" ]; then
+            text="$(cat "$end")"
+            if [ -z "${text//[[:space:]]/}" ]; then state=none; fi
+          fi
+          rm --force "$end"
+          jq --arg state "$state" --arg reason "$reason" --arg text "$text" --argjson cut "$cut" \
+            '.diagnostic = (if $state == "kept" then {state: $state, text: $text, cut_bytes: $cut} elif $state == "none" then {state: $state} else {state: $state, reason: $reason} end)' \
+            < "$result" > "$RUNNER_TEMP/architecture-screened.json"
+          mv "$RUNNER_TEMP/architecture-screened.json" "$result"
+          echo "The end of the architecture output: ${state/_/ }. Nothing of it is shown here."
 
       # This job holds none of the factory's files, so the screen is these lines and not a program of the
       # factory's. It takes the last 5,900 bytes of the output, without colour codes and other control
