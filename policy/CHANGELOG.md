@@ -15,7 +15,7 @@ Each entry says what changed and what caused it. Once real runs exist, the cause
 - A missing fact is not read as good news. Once the block is there, in any form, each fact in it has to be present and exactly right, or a person is asked. The rules compare the whole block with the blocks the pipeline writes, which the policy file lists: five settled ones and one failure. Where nothing ran, the block holds the pipeline's fixed `reason` for that, `no_request` or `request_refused`, and `published` as true or false. A fact beside those is as wrong as a missing one: a block that says nothing was asked and also holds a `result` is not settled.
 - Facts with no such block come from a repo that has not switched requests on, or were written before 0.10.0. Nothing is read into them: the three rules are skipped, and they get the same answers as under 0.9.0.
 - There is no new answer. A settings file without the block gets the same answers as under 0.9.0.
-- Cause: a review of the pipeline on 27 December 2026 ([issue 19](https://github.com/mm-camelcase/code-factory/issues/19)). No run caused this. Neither public run's answer changes. These rules have run only in this repo's own tests. No rehearsal and no real run has gone through them.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 19](https://github.com/mm-camelcase/code-factory/issues/19)). No run caused this. Neither public run's answer changes. These rules have been through rehearsals only: fourteen on 29 December 2026, in one private repo. A rehearsal calls no model. No real run has gone through them. Two of the three gave their answer in a rehearsal. The third, `author_test_not_verified`, has run only in this repo's own tests.
 
 ## 0.9.0
 

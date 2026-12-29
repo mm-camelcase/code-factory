@@ -1,6 +1,6 @@
 # A test the author asks for, before anything is published
 
-It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+It has been through rehearsals only: fourteen on 29 December 2026, in one private repo, ten of them with requests switched on. A rehearsal calls no model. No real run has gone through it.
 
 A try publishes first and checks afterwards. The apply job writes a branch and a pull request, and then the checks job runs the repo's check command on that commit. So an author's slip is first seen in a pull request.
 
@@ -195,7 +195,7 @@ The setting needs a pinned factory commit with policy 0.10.0 or later. An older 
 
 A rehearsal uses fixture files in place of the models. A fixture can carry a request: beside `try-1.patch` and `try-2.patch`, a file `request-1.txt` or `request-2.txt` in the same folder holds the request line for that try. It is read only when the setting is on.
 
-No rehearsal has been run. These are the cases worth rehearsing, in a repo whose settings switch requests on, and what each should give:
+Fourteen rehearsals ran on 29 December 2026, in one private repo: ten with requests switched on and four with the setting absent. They went through the cases below, and others. Each case below gave what is written here, with three differences. The refused request was a command, and another name was not tried. The notes for the second try were read, and not its prompt, which is not stored. With the setting off, only the passing change was run.
 
 | Fixture | Expected |
 | --- | --- |
@@ -217,7 +217,7 @@ This repo's own tests cover those cases on one machine, with the workflow's own 
 
 ## Limits
 
-- It has run only in this repo's own tests. No rehearsal and no real run has gone through it. Every statement here about what GitHub does is from GitHub's public pages or from the workflow file. None was checked on a run.
+- It has been through rehearsals only: fourteen on 29 December 2026, in one private repo. A rehearsal calls no model. No real run has gone through it. Every statement here about what GitHub does is from GitHub's public pages or from the workflow file. The rehearsals agreed with the ones they reached: a job that needs a skipped job still ran when its condition uses `!cancelled()`, and the jobs went on as they would if a skipped job's outputs were empty. The others were not checked on a run.
 - The test job's network is open. See [What the test job is given](#what-the-test-job-is-given).
 - A pass is not evidence, and a failure is taken on the same job's word. Code from the change could write either result. A made-up failure uses up one of the run's two tries. A made-up pass gets the candidate published, which is what would have happened with no request.
 - What code from the change can reach of the runner's own state on the test machine was not tested. The checks job has the same limit.
