@@ -2,7 +2,8 @@
 // and the policy version that gave it. A plain record. It does not show tampering.
 
 import { allow } from "./allowlist.mjs";
-import { readEvidence, requiredCheckFailed } from "./architecture.mjs";
+import { requiredCheckFailed } from "./architecture.mjs";
+import { readEvidence } from "./architecture-status.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
 import { shapeBudgetNote } from "./size-budget.mjs";
@@ -46,7 +47,12 @@ import { shapeBudgetNote } from "./size-budget.mjs";
 // and not the exit status: that file is one of two accounts and code from the change can rewrite it, so how
 // the command ended is kept only as the result the gate read. A record of a repo that declares no check
 // has none of these.
-export const RECORD_VERSION = 11;
+// Version 12 added where the target repo's architecture check stands on each try that reached the gate
+// (check_evidence.architecture_status), for a repo that declares a check and for a repo that declares none:
+// the requirement, the check's name, one state from a fixed list, a fixed reason, the commit that was
+// tested, the pull request's head when the gate decided, and a link to the run's own page. Fixed words,
+// ids and one link. A record from before this version holds no such block, and reads as unknown.
+export const RECORD_VERSION = 12;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];

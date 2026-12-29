@@ -3,7 +3,8 @@
 // its first try. Plain statements of what happened.
 
 import { modelId } from "./allowlist.mjs";
-import { architectureNotes, architectureRows, readEvidence } from "./architecture.mjs";
+import { architectureNotes, architectureRows } from "./architecture.mjs";
+import { readEvidence, statusNotes, statusRow } from "./architecture-status.mjs";
 import { FACTORY_CHECK_LABEL, factoryCheck } from "./checks.mjs";
 import { JOB_RESULTS } from "./completion.mjs";
 import { ANSWER_WORDS } from "./decision.mjs";
@@ -70,6 +71,8 @@ export function gateComment({ tryNumber, decision, facts, evidence, review, agen
     ["Key found by the scan", yesNo(facts.scan?.key_found)],
     ["Risk tier", decision.tier || "not known"],
     [FACTORY_CHECK_LABEL, checkLine(factoryCheck(known))],
+    // Where the target repo's architecture check stands, in one row, whether or not the settings declare one.
+    statusRow(known),
     // Two rows when the settings declare an architecture check: what they declare, and what was reported. None otherwise.
     ...architectureRows({ declared, evidence: known }),
     ["Reviewer", reviewLine(review)],
@@ -116,7 +119,7 @@ export function closingComment({ record }) {
       : noAnswerLine(record),
     ...endingLines(record),
     `Run: ${record.run.url}`,
-    ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, ...architectureRows({ declared, evidence: known }).map(([name, value]) => `${name}: ${value}`), `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known, declared).join("\n\n")] : []),
+    ...(known ? [`${FACTORY_CHECK_LABEL}: ${checkLine(factoryCheck(known))}`, ...[statusRow(known), ...architectureRows({ declared, evidence: known })].map(([name, value]) => `${name}: ${value}`), `${HEAD_LABEL}: ${headLine(known)}`, "", evidenceNotes(known, declared).join("\n\n")] : []),
     "",
     record.rehearsal ? "This was a rehearsal. No model was called, and this is not a real run." : PRACTICE,
     "",
@@ -330,7 +333,7 @@ function evidenceNotes(known, declared) {
       notes.push(`The factory check command tested \`${shortCommit(check.tested_commit)}\`. The pull request head was \`${shortCommit(head)}\` when the gate decided, and the command did not test that commit.`);
     }
   }
-  notes.push(...architectureNotes({ declared, evidence: known }));
+  notes.push(...statusNotes(known), ...architectureNotes({ declared, evidence: known }));
   const command = `The factory check command is ${declared === undefined ? "the one command in this repo's settings file" : "the command under `checks.run` in this repo's settings file"}. The factory runs it in a job of its own. It is not the repo's own CI.`;
   if (opened === false) notes.push(`${command} The factory did not read that CI. No pull request was opened, so there is no checks page to read.`);
   else notes.push(`${command} The factory did not read that CI, and this answer says nothing about it. Read it on the ${page ? `[pull request's checks page](${page})` : "pull request's checks page"}.`);

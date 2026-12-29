@@ -512,7 +512,7 @@ test("titles, summaries, account names, an owner's reasons and links stay out of
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3, 4, 5, 6, 7, 8, 9, 10 or 11 record is read as a version 2 record is, and a later version is not read", () => {
+test("a version 3, 4, 5, 6, 7, 8, 9, 10, 11 or 12 record is read as a version 2 record is, and a later version is not read", () => {
   // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence. Version 6 adds the kinds of
   // protected path. The reader takes none of them. Version 5 adds how the agent step and the run ended, and version 7
   // adds the reviewer's token counts. The reader takes those where it finds them, whatever the number says,
@@ -521,6 +521,8 @@ test("a version 3, 4, 5, 6, 7, 8, 9, 10 or 11 record is read as a version 2 reco
   // Version 9 adds the size budget. The reader does not take it.
   // Version 10 keeps less of the task, the agent's result and the review. The reader took none of what it leaves out.
   // Version 11 adds a target repo's architecture check, for a repo that declares one. The reader does not take it.
+  // Version 12 adds where that check stands on each try. The reader takes it where it finds it. These records
+  // hold none, so under every version their tries read as unknown: see architecture-status.test.mjs.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
@@ -532,8 +534,9 @@ test("a version 3, 4, 5, 6, 7, 8, 9, 10 or 11 record is read as a version 2 reco
   assert.equal(read(asVersion(9)), read(PUBLIC));
   assert.equal(read(asVersion(10)), read(PUBLIC));
   assert.equal(read(asVersion(11)), read(PUBLIC));
-  assert.notEqual(read(asVersion(12)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(12), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(12)), read(PUBLIC));
+  assert.notEqual(read(asVersion(13)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(13), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
@@ -552,7 +555,7 @@ test("what version 6 adds to a record changes nothing the reader takes from it",
   assert.deepEqual(Object.keys(kept.tries[0].decision), ["result", "reason", "tier", "policy_version"]);
 });
 
-test("a version 11 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
+test("a version 12 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
   const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.5.0" });
   const head = "c1".repeat(20);
   const done = { job: "success", hand_over_accepted: true, finished: true, complete: true };
@@ -569,7 +572,7 @@ test("a version 11 record, as the pipeline writes one today, is read: each try k
     ],
   });
   assert.equal(record.record_version, RECORD_VERSION);
-  assert.equal(record.record_version, 11);
+  assert.equal(record.record_version, 12);
   const card = scorecard({ records: [record], observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([card.inputs.records.read, card.inputs.records.skipped, card.inputs.records.unique], [1, 0, 1]);
   const kept = project(record);
@@ -615,7 +618,24 @@ test("a record or observation that does not fit is counted and not read", () => 
 });
 
 test("the library reads no file, clock, network or process, and imports nothing from bin", () => {
-  const source = readFileSync(join(here, "..", "lib", "metrics.mjs"), "utf8");
-  assert.deepEqual(source.match(/^import .*$/gm), ['import { RESULTS } from "./decision.mjs";']);
+  const sourceOf = (name) => readFileSync(join(here, "..", "lib", name), "utf8");
+  const source = sourceOf("metrics.mjs");
+  // Two imports: the gate's answers, and the reader of the record's own check evidence.
+  assert.deepEqual(source.match(/^import .*$/gm), ['import { readEvidence, REQUIREMENTS, STATES, statusOf } from "./architecture-status.mjs";', 'import { RESULTS } from "./decision.mjs";']);
   for (const reach of ["node:", "Date.now", "new Date", "fetch(", "process.", "import("]) assert.equal(source.includes(reach), false, reach);
+  // The same holds for every file those two bring in, however far the imports go. Each is a file of lib/.
+  const seen = new Set(["metrics.mjs"]);
+  const waiting = ["metrics.mjs"];
+  while (waiting.length > 0) {
+    for (const [, from] of sourceOf(waiting.pop()).matchAll(/^import [^;]* from "([^"]+)";$/gm)) {
+      assert.match(from, /^\.\/[a-z-]+\.mjs$/, from);
+      if (!seen.has(from.slice(2))) waiting.push(from.slice(2));
+      seen.add(from.slice(2));
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["architecture-status.mjs", "architecture.mjs", "checks.mjs", "decision.mjs", "free-text.mjs", "metrics.mjs", "text.mjs"]);
+  for (const name of seen) {
+    assert.equal((sourceOf(name).match(/^import /gm) ?? []).length, (sourceOf(name).match(/^import [^;]* from "\.\/[a-z-]+\.mjs";$/gm) ?? []).length, name);
+    for (const reach of ["node:", "Date.now", "new Date", "fetch(", "process.", "import("]) assert.equal(sourceOf(name).includes(reach), false, `${name}: ${reach}`);
+  }
 });

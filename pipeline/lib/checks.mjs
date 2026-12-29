@@ -44,6 +44,23 @@ export function checksPage({ serverUrl, repo, pullRequest }) {
   return `${serverUrl}/${repo}/pull/${number}/checks`;
 }
 
+// The page of one workflow run: where the factory's own jobs, their logs and the files they stored are.
+// It is not the target repo's own CI. Built only from what the runner itself says: its server, the repo
+// and the run's number. Null unless every part is known, in the same forms as for the checks page.
+export function runPage({ serverUrl, repo, runId }) {
+  const number = pullRequestNumber(runId); // a run's number has the form of a pull request's: a whole number above zero
+  // A number too large to hold exactly is not written: its digits in the link could differ from the run's.
+  if (number === null || !Number.isSafeInteger(number) || typeof serverUrl !== "string" || !SERVER.test(serverUrl)) return null;
+  if (typeof repo !== "string" || !REPO.test(repo) || repo.split("/").some((part) => /^\.+$/.test(part))) return null;
+  return `${serverUrl}/${repo}/actions/runs/${number}`;
+}
+
+// A link read back from a file. It is kept only when it is a run's page in the form runPage writes.
+export function readRunPage(value) {
+  const found = typeof value === "string" ? value.match(/^(https:\/\/[^/]+)\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)$/) : null;
+  return found ? runPage({ serverUrl: found[1], repo: found[2], runId: found[3] }) : null;
+}
+
 // Built by the gate when it decides. `checks` is the result file the checks job left, or null.
 // `jobResult` is what GitHub says about that job. `testedCommit` is the commit that job noted when it had
 // checked out, before the check command ran. `headCommit` is the pull request's head, read from GitHub now.
