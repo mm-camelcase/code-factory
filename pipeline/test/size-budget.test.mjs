@@ -559,7 +559,7 @@ test("the gate's comment gives the total, the five categories and the band, in c
 
 test("each band above the second asks something of a person, in the same words under guidance and when held", { skip: !hasOpa }, () => {
   for (const [lines, band, range, advice] of [
-    [250, "explain", "201 to 400", /Size budget, band "explain"\. A change of this size should say why it belongs together as one change\. The author's summary is on the pull request, and nothing has checked it\./],
+    [250, "explain", "201 to 400", /Size budget, band "explain"\. A change of this size should say why it belongs together as one change\. Where the pull request shows the author's summary, look for the reason there\. Nothing has checked what it says\./],
     [450, "split", "401 to 800", /Size budget, band "split"\. A change of this size is better split into smaller tasks\. A person should read all of it\./],
     [900, "oversize", "801 or more", /Size budget, band "oversize"\. This is more than one reviewable change\. Split the task into smaller ones before anything is merged\./],
   ]) {

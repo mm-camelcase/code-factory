@@ -153,3 +153,21 @@ export function refusalNote(status, body) {
   );
   return `the reviewer's API answered ${status}${code ? ` (${code})` : ""}`;
 }
+
+// The notes the review step itself writes when there is no verdict: the fixed ones above, the ones
+// bin/review.mjs writes before it calls the reviewer, and the two that end in a short code.
+// The record and the gate's comment keep a note only when it is one of these, so words from anywhere
+// else cannot pass as a note. A test holds this list against every note the review step can write.
+const OWN_NOTES = Object.freeze([
+  ...Object.values(NO_VERDICT),
+  "the rehearsal has no review for this try",
+  "there was no change to review",
+  "the change is too large to review whole",
+  "the diff names a file and does not show what is in it",
+  "the reviewer has no key",
+]);
+const OWN_NOTE_FORMS = Object.freeze([/^the reviewer's API answered [0-9]{3}(?: \([a-z0-9_]{1,60}\))?$/, /^the review request failed \([A-Za-z]{1,40}\)$/]);
+
+export function isOwnNote(note) {
+  return typeof note === "string" && (OWN_NOTES.includes(note) || OWN_NOTE_FORMS.some((form) => form.test(note)));
+}

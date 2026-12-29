@@ -45,7 +45,7 @@
         "It can read the repo. It cannot write to it: its token is read-only.",
         "It gets file tools only. It cannot run commands, and it has no tool that reaches the network.",
         "A cap on spend, a cap on steps and a time limit, all set outside its reach.",
-        "On a second try it gets the same task, plus the reviewer's notes or the failing test output.",
+        "On a second try it gets the same task and the reason it was sent back. The reviewer's notes, or the end of the failing check's output, come with it only when a scan for keys found nothing in them. If not, it is told that they were left out.",
         "It is asked for one change with one purpose, the tests that prove it, and nothing the fix does not need. For a task that is too large it is asked to change nothing and give a plan to split it. Nothing checks that it kept to this.",
         "Where it runs is written in the record. Today that is a GitHub-hosted machine, the only place that is built.",
         "It hands over a patch and a small result file, and nothing else. The rest of the pipeline reads only that.",
@@ -76,6 +76,7 @@
         "A hand-over can pass that check and still come from a run that did not finish. So three facts are kept apart: how GitHub says the agent's job ended, whether the hand-over passed the check, and whether it says the run finished.",
         "Scans the lines the change adds for keys and passwords. It does this for every change it is handed, whatever the agent's machine said about its own scan. That answer can only make the result stricter.",
         "The scanner starts outside the repo folder and ignores allow comments, so a change cannot switch the scan off for itself.",
+        "The same scanner reads the agent's summary before a pull request shows it. With a possible key, or with no result, the pull request says the summary is not shown.",
         "Lists the files the change touches, and what happened to each one since the run began, for the gate.",
         "Counts the bytes of the patch before it applies it. Then it measures the whole change since the run began, as the reviewer would be given it. Each has a hard limit.",
         "Then it splits the lines changed since the run began into handwritten production code, tests, documentation, generated code and lockfiles, by the paths the repo's settings name on its default branch. This is for the size budget. It only counts, and stops nothing from being written.",
@@ -86,7 +87,7 @@
       ],
       "record": "Whether the hand-over was accepted, whether the run finished, the scan result, the files touched, the size of the change against its two limits, and its lines by category of file.",
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them. The count of lines by category, for the size budget, is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them. The count of lines by category, for the size budget, is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it. The scan of the agent's summary before a pull request shows it is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/change.mjs",
@@ -97,7 +98,9 @@
         "pipeline/lib/size.mjs",
         "pipeline/bin/size.mjs",
         "pipeline/lib/size-budget.mjs",
-        "pipeline/bin/size-budget.mjs"
+        "pipeline/bin/size-budget.mjs",
+        "pipeline/lib/free-text.mjs",
+        "pipeline/bin/screen-text.mjs"
       ]
     },
     {
@@ -110,12 +113,13 @@
         "One command from the target repo's settings file: its build, tests and lint.",
         "It runs code the agent wrote, so this job gets a read-only token and no keys.",
         "A failure goes to the policy gate, which decides whether there is a second try.",
+        "The command's output is not printed in the job's log. After a failed command, a scanner reads the end of the output on this machine. It is kept for the second try only when the scanner found nothing in it.",
         "The job notes the commit it checked out before the command runs. The gate's comment and the record show that commit as the one the command tested.",
         "This is the factory's check command. It is not the target repo's own CI on the pull request. GitHub starts or holds that separately, and the factory does not read it."
       ],
       "record": "The check's name, where its result came from, the commit it tested, when it ran and how it ended, for each try.",
       "status": "practice mode",
-      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only.",
+      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. Keeping the command's output out of the log, and scanning the end of a failed command's output before it is stored, are new. They have run only in this repo's own tests. No rehearsal and no real run has gone through them.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/checks.mjs"
@@ -132,15 +136,18 @@
         "The reviewer gets the task and the change as text. It has no tools.",
         "It is given the whole change or none of it. A change too large for that is stopped before a branch is written.",
         "Its verdict is written down with the exact commit it saw. A new commit needs a new review.",
-        "It advises. It does not decide. An objection goes to the policy gate."
+        "It advises. It does not decide. An objection goes to the policy gate.",
+        "A scanner reads its words on this machine before they are stored. With a possible key, or with no result, the words are taken out and the file says why. The verdict stays."
       ],
       "record": "Reviewer model, verdict, commit.",
       "status": "practice mode",
-      "status_note": "The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model.",
+      "status_note": "The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. The scan of the reviewer's words before they are stored is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
       "built_from": [
         ".github/workflows/try.yml",
         "pipeline/lib/review.mjs",
-        "pipeline/bin/review.mjs"
+        "pipeline/bin/review.mjs",
+        "pipeline/lib/free-text.mjs",
+        "pipeline/bin/screen-text.mjs"
       ]
     },
     {

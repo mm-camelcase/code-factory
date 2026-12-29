@@ -1,6 +1,9 @@
 // The gate's answer, as the policy returns it, and what the pipeline does with it.
 // In practice mode the only action is a label and a comment.
 
+import { FACTORY_CHECK } from "./checks.mjs";
+import { diagnosticText, readDiagnostic, readReviewWords } from "./free-text.mjs";
+
 export const RESULTS = ["try_again", "would_merge", "needs_person", "refused"];
 
 export const LABELS = {
@@ -37,12 +40,17 @@ function kindsOf(protections) {
   return protections.filter((kind) => typeof kind === "string" && KIND.test(kind));
 }
 
-// What the next try is told, when the gate sends a run back.
+// What the next try is told, when the gate sends a run back: the reason, and for a failed check its
+// name and exit code. `detail` is free text, and it is passed on only when the job that held it wrote
+// down that its screen found nothing (lib/free-text.mjs). Otherwise `detail` is empty and `left_out`
+// says why, in a fixed word. Text is never copied from a result file in any other form.
 export function feedbackFor({ decision, checks, review }) {
   if (decision.result !== "try_again") return null;
   if (decision.reason === "checks_failed") {
-    return { reason: decision.reason, detail: String(checks?.log_tail ?? "") };
+    const output = readDiagnostic(checks);
+    const check = { name: FACTORY_CHECK.name, exit_code: Number.isSafeInteger(checks?.exit_code) ? checks.exit_code : null };
+    return { reason: decision.reason, check, detail: diagnosticText(output), left_out: output.reason ?? null };
   }
-  const problems = (review?.problems ?? []).map((problem) => `- ${problem.file}: ${problem.note}`).join("\n");
-  return { reason: decision.reason, detail: [review?.summary ?? "", problems].filter(Boolean).join("\n\n") };
+  const words = readReviewWords(review);
+  return { reason: decision.reason, detail: words.text ?? "", left_out: words.reason ?? null };
 }

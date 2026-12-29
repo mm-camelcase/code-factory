@@ -332,7 +332,7 @@ const WHY_WORDS = {
 
 // What each band asks of a person. The same words under guidance and when the budget is held.
 const BAND_ADVICE = {
-  explain: "A change of this size should say why it belongs together as one change. The author's summary is on the pull request, and nothing has checked it.",
+  explain: "A change of this size should say why it belongs together as one change. Where the pull request shows the author's summary, look for the reason there. Nothing has checked what it says.",
   split: "A change of this size is better split into smaller tasks. A person should read all of it.",
   oversize: "This is more than one reviewable change. Split the task into smaller ones before anything is merged.",
 };

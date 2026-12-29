@@ -217,8 +217,8 @@ const firstTry = (decision, more = {}) => ({ try: 1, agent: { mode: "model" }, a
 
 test("the record says where a run ended and why, apart from the gate's last answer", () => {
   const merged = record([firstTry(answer("would_merge", "low_risk_all_clear"))]);
-  assert.equal(merged.record_version, 9);
-  assert.equal(RECORD_VERSION, 9);
+  assert.equal(merged.record_version, 10);
+  assert.equal(RECORD_VERSION, 10);
   assert.deepEqual(merged.terminal, { try: 1, stage: "gate", reason: "low_risk_all_clear", next: "merge_by_hand" });
   assert.deepEqual(merged.last_decision, { try: 1, ...answer("would_merge", "low_risk_all_clear") });
   assert.deepEqual(merged.outcome, answer("would_merge", "low_risk_all_clear"));
@@ -810,7 +810,7 @@ test("a second try that is interrupted: nothing more is written, and the answer 
     assert.match(gated.comment, new RegExp(`Nothing from this try was written\\. The pull request still ends at commit \`${first.head.slice(0, 7)}\`\\.`), stop.name);
 
     const { record, comment } = recordOf(place, [first.gated.steps, gated.steps]);
-    assert.equal(record.record_version, 9);
+    assert.equal(record.record_version, 10);
     assert.deepEqual(record.outcome, gated.decision, stop.name);
     assert.deepEqual(record.terminal, { try: 2, stage: "agent", reason: "agent_run_interrupted", next: "decide_on_pull_request" }, stop.name);
     assert.deepEqual(record.last_decision, { try: 2, ...gated.decision }, stop.name);
