@@ -1,12 +1,14 @@
 // The allowlist: the one rule for what the run record keeps of what a step left behind.
 // `allow` takes one kind of thing a step leaves (the task, the agent's result, the check command's
-// result, the review) and gives back the fields the record may hold, each in a fixed form: a number,
-// a yes or no, a fixed word, an id or one link. Free text is not among them.
+// result, the architecture check command's result, the review) and gives back the fields the record
+// may hold, each in a fixed form: a number, a yes or no, a fixed word, an id or one link. Free text is
+// not among them.
 // A word is copied only when it fits a shape, and the shapes are the metrics reader's own
 // (lib/metrics.mjs), so the record and the reader cannot drift apart. A later kind of result, such as
 // tests the author asks for, gets a rule here too. The rule in words, with every place a piece of text
 // goes, is in docs/free-text.md. Plain functions: no files, no clock, no network.
 
+import { outputOf } from "./architecture.mjs";
 import { readEarlyScreen } from "./early-screen.mjs";
 import { diagnosticNote, reviewWordsNote } from "./free-text.mjs";
 import { MODES } from "./handover.mjs";
@@ -42,6 +44,7 @@ const NAMED = {
   task: ["title", "body", "author", "url"],
   agent: ["summary", "note"],
   checks: ["log_tail"],
+  architecture: ["log_tail"],
   review: ["summary", "problems", "note"],
 };
 
@@ -104,6 +107,16 @@ const RULES = {
   checks(checks) {
     const kept = { passed: yesOrNo(checks.passed), exit_code: whole(checks.exit_code), output: diagnosticNote(checks) };
     return block("checks", checks, ["passed", "exit_code", "diagnostic", "started_at", "finished_at"], kept);
+  },
+  // The architecture check command, for a repo whose settings declare one: what became of its output.
+  // Never the output, and not the exit status. The file is one of the checks job's two accounts of how
+  // the command ended, and it is on disk while the check command runs code from the change. A block that
+  // repeated its exit status could say "0" for a command the job's own output says failed. So how the
+  // command ended is kept in one place: the result the gate read after it compared the two accounts,
+  // with the check evidence, beside the commit and the two times (lib/architecture.mjs).
+  architecture(file) {
+    const kept = { output: diagnosticNote(outputOf(file)) };
+    return block("architecture", file, ["exit_code", "diagnostic", "commit", "started_at", "finished_at"], kept);
   },
   // The review: the verdict, the commit it is for, who gave it and the token counts. A note is kept only
   // when it is one of the fixed notes the review step writes. The reviewer's own words are left out.

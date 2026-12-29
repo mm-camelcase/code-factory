@@ -136,7 +136,9 @@ function dedupe(items, keyOf) {
 // Version 9 adds the size budget to each try and to the saved facts. The reader does not read it.
 // Version 10 keeps less: the record's own allowlist (lib/allowlist.mjs) leaves out the task's title, the agent's
 // summary and note, and the reviewer's words. The reader took none of them. Every field it reads is still there.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+// Version 11 adds a target repo's architecture check to the saved facts and to check_evidence, for a repo
+// that declares one. The reader does not read it.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -830,7 +832,7 @@ export function replayPlan(records, policyVersion) {
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 to 10 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 11 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;

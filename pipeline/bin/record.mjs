@@ -26,6 +26,7 @@ const tries = [1, 2].map((number) => {
     agent: step("change", "agent.json"),
     apply: files || scan || written || handOver || completion || size || sizeBudget ? { files: files?.files, lines: files?.lines, scan, hand_over: handOver, completion, size, size_budget: sizeBudget, ...written } : null,
     checks: step("checks", "checks.json"),
+    architecture: step("checks", "architecture.json"),
     check_evidence: step("gate", "check-evidence.json"),
     review: step("review", "review.json"),
     gate: decision ? { facts: step("gate", "facts.json"), decision } : null,

@@ -697,3 +697,318 @@ test_size_answer_holds_no_number_from_the_facts if {
 	not contains(text, "67336")
 	object.keys(d) == {"result", "reason", "tier", "policy_version", "protections"}
 }
+
+# --- a target repo's own architecture check ---
+
+# What the settings declare. The facts carry the flag and the mode, never the command.
+required_check := {"required": true, "mode": "dedicated"}
+
+advisory_check := {"required": false, "mode": "dedicated"}
+
+# What the checks job reported, for the commit that is the head in `base`.
+reported(result) := {"name": "architecture", "mode": "dedicated", "source": "factory_checks_job", "tested_commit": "a1b2c3d", "result": result}
+
+declaring(declared) := with_changes({"agent": done, "size": within, "settings": {"checks": {"architecture": declared}}})
+
+with_check(declared, observed) := object.union(declaring(declared), {"architecture_check": observed})
+
+# The same run from a repo that declares nothing.
+undeclared := with_changes({"agent": done, "size": within})
+
+# One evaluation gives both words.
+answer_of(facts) := [d.result, d.reason] if {
+	d := gate.decision with input as facts
+}
+
+not_verified_answer := ["needs_person", "architecture_check_not_verified"]
+
+# What the older rules read, in the forms that give each of their answers. Laid over the facts above.
+other_facts := [
+	{},
+	{"tries": 2},
+	{"checks": {"passed": false}},
+	{"tries": 2, "checks": {"passed": false}},
+	{"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}},
+	{"tries": 2, "review": {"verdict": "changes_requested", "commit": "a1b2c3d"}},
+	{"review": {"verdict": "approve", "commit": "0000000"}},
+	{"review": {"verdict": "unsure"}},
+]
+
+# Reports that are not a pass or a failure for the head. None of them is a failure the agent can fix.
+not_verified := [
+	reported("not_run"),
+	reported("no_result"),
+	reported("inconclusive"),
+	reported("conflicting"),
+	reported("unknown"),
+	reported(""),
+	reported("PASSED"),
+	reported("pass"),
+	reported(true),
+	reported(null),
+	object.remove(reported("passed"), ["result"]),
+	object.union(reported("passed"), {"tested_commit": "0000000"}),
+	object.union(reported("failed"), {"tested_commit": "0000000"}),
+	object.union(reported("passed"), {"tested_commit": ""}),
+	object.remove(reported("passed"), ["tested_commit"]),
+	object.union(reported("passed"), {"name": "factory_check_command"}),
+	object.remove(reported("passed"), ["name"]),
+	object.union(reported("passed"), {"source": "target_repo_ci"}),
+	object.remove(reported("failed"), ["source"]),
+	object.union(reported("passed"), {"mode": "included"}),
+	object.remove(reported("passed"), ["mode"]),
+	{},
+	null,
+	"passed",
+	[],
+]
+
+# One of each kind from the list above: missing, inconclusive, conflicting and stale.
+some_not_verified := [reported("no_result"), reported("inconclusive"), reported("conflicting"), object.union(reported("passed"), {"tested_commit": "0000000"})]
+
+test_required_check_that_passed_for_the_head_would_merge if {
+	facts := with_check(required_check, reported("passed"))
+	answer_of(facts) == ["would_merge", "low_risk_all_clear"]
+	answer_of(object.union(facts, {"tries": 2})) == ["would_merge", "low_risk_all_clear"]
+}
+
+test_required_check_that_failed_is_sent_back_once if {
+	first := with_check(required_check, reported("failed"))
+	answer_of(first) == ["try_again", "architecture_check_failed"]
+	answer_of(object.union(first, {"tries": 2})) == ["needs_person", "two_tries_used"]
+}
+
+# The check command passed and the reviewer approved. That is not enough when the required check failed.
+test_required_check_that_failed_stops_an_approved_change if {
+	facts := with_check(required_check, reported("failed"))
+	facts.checks.passed == true
+	facts.review.verdict == "approve"
+	result_of(facts) != "would_merge"
+}
+
+# Both commands failed. The reason names the required check, and the run is still sent back only once.
+test_required_check_failure_is_named_when_the_check_command_failed_too if {
+	first := object.remove(object.union(with_check(required_check, reported("failed")), {"checks": {"passed": false}}), ["review"])
+	answer_of(first) == ["try_again", "architecture_check_failed"]
+	answer_of(object.union(first, {"tries": 2})) == ["needs_person", "two_tries_used"]
+}
+
+test_required_check_with_nothing_reported_needs_person if {
+	facts := declaring(required_check)
+	not "architecture_check" in object.keys(facts)
+	answer_of(facts) == not_verified_answer
+}
+
+# Missing, stale, inconclusive and conflicting evidence, and a report that is not the one asked for.
+# Every other fact here is all clear, so nothing but the check stands between these and "would merge".
+test_required_check_that_is_not_verified_needs_person if {
+	every observed in not_verified {
+		answer_of(with_check(required_check, observed)) == not_verified_answer
+	}
+}
+
+# The same on the second try: no report in the list is "would merge" there either, and none is "two tries used".
+test_required_check_that_is_not_verified_needs_person_on_the_second_try if {
+	every observed in not_verified {
+		answer_of(object.union(with_check(required_check, observed), {"tries": 2})) == not_verified_answer
+	}
+}
+
+# Never sent back to the agent, on the first try or the second, whatever the check command and the reviewer said.
+test_required_check_that_is_not_verified_is_never_retried if {
+	every observed in some_not_verified {
+		every changes in other_facts {
+			answer_of(object.union(with_check(required_check, observed), changes)) == not_verified_answer
+		}
+	}
+}
+
+test_required_check_with_nothing_reported_is_never_retried if {
+	every changes in other_facts {
+		answer_of(object.union(declaring(required_check), changes)) == not_verified_answer
+	}
+}
+
+# A pass for the commit the job tested is not a pass for a head that moved, or for a head nobody could read.
+test_required_check_is_held_to_the_head_commit if {
+	moved := object.union(with_check(required_check, reported("passed")), {"head_commit": "b2c3d4e"})
+	answer_of(moved) == not_verified_answer
+	unread := object.remove(with_check(required_check, reported("passed")), ["head_commit"])
+	answer_of(unread) == not_verified_answer
+	empty := object.union(with_check(required_check, object.union(reported("passed"), {"tested_commit": ""})), {"head_commit": ""})
+	answer_of(empty) == not_verified_answer
+	not_text := object.union(with_check(required_check, object.union(reported("passed"), {"tested_commit": 7})), {"head_commit": 7})
+	answer_of(not_text) == not_verified_answer
+}
+
+# The policy knows one way to run the check. A declaration in another mode is never met, whatever is reported for it.
+test_required_check_in_a_mode_the_policy_does_not_know_needs_person if {
+	declared := {"required": true, "mode": "included"}
+	every observed in [reported("passed"), object.union(reported("passed"), {"mode": "included"}), object.union(reported("passed"), {"mode": "included", "source": "factory_check_command"})] {
+		answer_of(with_check(declared, observed)) == not_verified_answer
+	}
+}
+
+# A failure is never "would merge" either, whatever else is true.
+test_required_check_that_failed_never_would_merge if {
+	every changes in other_facts {
+		result_of(object.union(with_check(required_check, reported("failed")), changes)) != "would_merge"
+	}
+}
+
+# A pass of the required check is never enough alone. Every rule below it answers as it does without the check.
+test_required_check_that_passed_leaves_the_other_rules_to_answer if {
+	every changes in other_facts {
+		without := gate.decision with input as object.union(undeclared, changes)
+		passed := gate.decision with input as object.union(with_check(required_check, reported("passed")), changes)
+		without == passed
+	}
+	failing := object.remove(object.union(with_check(required_check, reported("passed")), {"checks": {"passed": false}}), ["review"])
+	answer_of(failing) == ["try_again", "checks_failed"]
+	no_review := object.remove(with_check(required_check, reported("passed")), ["review"])
+	answer_of(no_review) == ["needs_person", "no_review"]
+}
+
+test_key_found_wins_over_the_architecture_check if {
+	every observed in [reported("passed"), reported("failed"), reported("conflicting")] {
+		facts := object.union(with_check(required_check, observed), {"scan": {"key_found": true}})
+		answer_of(facts) == ["refused", "key_in_change"]
+	}
+}
+
+# Every rule that sends a change to a person whatever its checks say keeps its place and its reason.
+test_earlier_rules_win_over_the_architecture_check if {
+	every observed in [reported("passed"), reported("failed"), reported("conflicting")] {
+		facts := with_check(required_check, observed)
+		reason_of(object.remove(facts, ["scan"])) == "scan_result_missing"
+		reason_of(object.union(facts, {"agent": object.union(done, {"job": "failure"})})) == "agent_run_interrupted"
+		reason_of(object.union(facts, {"agent": object.union(done, {"hand_over_accepted": false})})) == "hand_over_not_accepted"
+		reason_of(object.union(facts, {"size": over})) == "change_not_reviewable_whole"
+		reason_of(object.union(facts, {"changed_files": []})) == "no_change"
+		reason_of(object.union(facts, {"changed_files": ["src/forecast.py", "deploy/prod.yaml"]})) == "higher_risk_tier"
+		reason_of(object.union(facts, {"tries": 3})) == "tries_not_valid"
+		answer_of(object.union(facts, {"tries": 0})) == ["needs_person", "tries_not_valid"]
+	}
+}
+
+# From 0.9.0 the size budget rule of 0.8.0 comes before the three architecture rules. A budget that is held
+# sends a change above its second band, or one whose band is not known, to a person whatever the check
+# reported. Such a change is never sent back for the check. A budget that is guidance, and a held budget
+# the change is within, change no answer.
+test_held_size_budget_wins_over_the_architecture_check if {
+	thresholds := {"small": 100, "standard": 200, "explain": 400, "split": 800}
+	every observed in [reported("passed"), reported("failed"), reported("conflicting"), {}] {
+		facts := with_check(required_check, observed)
+		every band in ["explain", "split", "oversize"] {
+			held := {"mode": "enforce", "band": band, "production_lines": 900, "thresholds": thresholds}
+			answer_of(object.union(facts, {"size_budget": held})) == ["needs_person", "over_size_budget"]
+			answer_of(object.union(facts, {"tries": 2, "size_budget": held})) == ["needs_person", "over_size_budget"]
+			answer_of(object.union(facts, {"size_budget": object.union(held, {"mode": "guidance"})})) == answer_of(facts)
+		}
+		answer_of(object.union(facts, {"size_budget": {"mode": "enforce"}})) == ["needs_person", "size_budget_not_known"]
+		within_budget := {"mode": "enforce", "band": "standard", "production_lines": 150, "thresholds": thresholds}
+		answer_of(object.union(facts, {"size_budget": within_budget})) == answer_of(facts)
+	}
+}
+
+# A change to the settings file, or to a path the repo protects, is higher risk whatever the check reported.
+test_change_to_the_settings_file_is_higher_risk_whatever_the_check_reported if {
+	every observed in [reported("passed"), reported("failed"), reported("no_result")] {
+		settings_file := object.union(with_check(required_check, observed), {"changed_files": ["src/forecast.py", ".code-factory.json"]})
+		answer_of(settings_file) == ["needs_person", "higher_risk_tier"]
+		guarded := object.union(with_check(required_check, observed), {
+			"changed_files": ["src/forecast.py", "tools/check-layers.sh"],
+			"settings": {"tiers": {"low": ["src/**", "tools/**"], "protected": ["tools/check-layers.sh"]}},
+		})
+		answer_of(guarded) == ["needs_person", "higher_risk_tier"]
+	}
+}
+
+# An advisory declaration changes no answer: the same facts answer the same with it and without it.
+test_advisory_check_changes_no_answer_whether_it_passed_or_failed if {
+	every changes in other_facts {
+		without := gate.decision with input as object.union(undeclared, changes)
+		every observed in [reported("passed"), reported("failed")] {
+			advisory := gate.decision with input as object.union(with_check(advisory_check, observed), changes)
+			without == advisory
+		}
+	}
+}
+
+test_advisory_check_changes_no_answer_when_it_is_not_verified if {
+	every changes in other_facts {
+		without := gate.decision with input as object.union(undeclared, changes)
+		nothing := gate.decision with input as object.union(declaring(advisory_check), changes)
+		without == nothing
+		every observed in [reported("conflicting"), object.union(reported("passed"), {"tested_commit": "0000000"})] {
+			advisory := gate.decision with input as object.union(with_check(advisory_check, observed), changes)
+			without == advisory
+		}
+	}
+}
+
+test_advisory_check_that_failed_does_not_stop_a_change if {
+	answer_of(with_check(advisory_check, reported("failed"))) == ["would_merge", "low_risk_all_clear"]
+}
+
+# An advisory pass never turns a failing check command into a pass.
+test_advisory_check_that_passed_does_not_pass_a_failing_check_command if {
+	first := object.remove(object.union(with_check(advisory_check, reported("passed")), {"checks": {"passed": false}}), ["review"])
+	answer_of(first) == ["try_again", "checks_failed"]
+	answer_of(object.union(first, {"tries": 2})) == ["needs_person", "two_tries_used"]
+}
+
+# Only "required: false", exactly, is advisory. Any other declaration is held as required, and none of these is met.
+test_declaration_that_does_not_say_advisory_is_held_as_required if {
+	every declared in [{}, null, [], "advisory", false, {"mode": "dedicated"}, {"required": "false", "mode": "dedicated"}, {"required": 0, "mode": "dedicated"}, {"required": null, "mode": "dedicated"}, {"required": true}] {
+		answer_of(declaring(declared)) == not_verified_answer
+		answer_of(with_check(declared, reported("failed"))) in {not_verified_answer, ["try_again", "architecture_check_failed"]}
+	}
+	answer_of(with_check({"mode": "dedicated"}, reported("passed"))) == ["would_merge", "low_risk_all_clear"]
+	answer_of(with_check({"required": "false", "mode": "dedicated"}, reported("failed"))) == ["try_again", "architecture_check_failed"]
+}
+
+# Facts written before 0.9.0, and facts from a repo that declares nothing, have no declaration.
+# A report with no declaration is read by no rule.
+test_report_without_a_declaration_changes_no_answer if {
+	every changes in array.concat(other_facts, [{"scan": {"key_found": true}}, {"changed_files": [".github/workflows/ci.yml"]}]) {
+		before := gate.decision with input as with_changes(changes)
+		every observed in [reported("passed"), reported("failed")] {
+			after := gate.decision with input as object.union(with_changes(changes), {"architecture_check": observed})
+			before == after
+		}
+	}
+}
+
+# Settings that hold no declaration change nothing, whatever else is under "checks" and whatever form it has.
+test_settings_without_a_declaration_answer_as_before if {
+	every changes in [{}, {"tries": 2, "checks": {"passed": false}}, {"review": {"verdict": "changes_requested", "commit": "a1b2c3d"}}, {"scan": {"key_found": true}}, {"changed_files": [".github/workflows/ci.yml"]}] {
+		before := gate.decision with input as with_changes(changes)
+		every checks in [{}, {"run": "make check"}, null, [], "architecture"] {
+			after := gate.decision with input as object.union(with_changes(changes), {"settings": {"checks": checks}})
+			before == after
+		}
+	}
+}
+
+test_answer_is_one_of_four_whatever_the_architecture_check_says if {
+	every declared in [required_check, advisory_check, {}, null] {
+		every observed in [reported("passed"), reported("failed"), reported("conflicting"), {}] {
+			every changes in [{}, {"tries": 2, "checks": {"passed": false}}] {
+				result_of(object.union(with_check(declared, observed), changes)) in {"try_again", "would_merge", "needs_person", "refused"}
+			}
+		}
+	}
+}
+
+# The answer says why in one fixed word. It carries nothing from the report.
+test_architecture_answer_holds_nothing_from_the_report if {
+	observed := object.union(reported("conflicting"), {"reason": "accounts_differ", "tested_commit": "0f0f0f0", "log_tail": "MADE-UP-LOG-LINE"})
+	d := gate.decision with input as with_check(required_check, observed)
+	d.reason == "architecture_check_not_verified"
+	text := json.marshal(d)
+	not contains(text, "accounts_differ")
+	not contains(text, "0f0f0f0")
+	not contains(text, "MADE-UP-LOG-LINE")
+	object.keys(d) == {"result", "reason", "tier", "policy_version", "protections"}
+}

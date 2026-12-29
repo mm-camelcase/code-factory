@@ -571,7 +571,7 @@ test("each band above the second asks something of a person, in the same words u
     const held = gateOn({ budget: { mode: "enforce" }, note: counted(lines) });
     assert.match(held.comment, advice);
     assert.match(held.comment, /This repo holds changes to its size budget, so this one goes to a person\. It is never sent back to the agent\. A person reads the pull request and decides what happens to it\./);
-    assert.match(held.comment, /^Reason: over size budget\. Try 1 of 2\. Policy 0\.8\.0\.$/m);
+    assert.match(held.comment, /^Reason: over size budget\. Try 1 of 2\. Policy 0\.9\.0\.$/m);
     assert.equal(held.comment.includes("is guidance"), false);
   }
   // A repo that lists no paths is told what that means for the count.

@@ -1,11 +1,12 @@
 // The target repo's settings file, .code-factory.json.
 // It is read from the default branch, never from the change being judged.
 
+import { readDeclaration } from "./architecture.mjs";
 import { checkSizeBudget, keptSizeBudget } from "./size-budget.mjs";
 
 const TOP_KEYS = new Set(["tiers", "checks", "size_budget"]);
 const TIER_KEYS = new Set(["low", "add_only", "protected"]);
-const CHECK_KEYS = new Set(["run", "java", "node"]);
+const CHECK_KEYS = new Set(["run", "java", "node", "architecture"]);
 const VERSION = /^[0-9]+(\.[0-9]+)*$/;
 
 // Returns { settings, problems }. Settings are usable only when problems is empty.
@@ -77,6 +78,9 @@ export function parseSettings(text) {
     }
   }
 
+  // Optional. The repo's own architecture check: see lib/architecture.mjs. Absence means unconfigured.
+  const architecture = readDeclaration(checks);
+  problems.push(...architecture.problems);
   // Optional. A size budget for a change: see lib/size-budget.mjs. It is kept only when the file sets it.
   if (raw.size_budget !== undefined) checkSizeBudget(raw.size_budget, problems);
 
@@ -87,7 +91,7 @@ export function parseSettings(text) {
   return {
     settings: {
       tiers,
-      checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "" },
+      checks: { run: checks.run.trim(), java: checks.java ?? "", node: checks.node ?? "", ...(architecture.declared ? { architecture: architecture.declared } : {}) },
       ...(raw.size_budget !== undefined ? { size_budget: keptSizeBudget(raw.size_budget) } : {}),
     },
     problems,

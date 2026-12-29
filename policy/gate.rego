@@ -9,7 +9,7 @@ import data.factory.tier
 
 # Recorded with every decision. It changes in the same commit as any rule change,
 # with a line in policy/CHANGELOG.md.
-policy_version := "0.8.0"
+policy_version := "0.9.0"
 
 # Two tries in total, whatever the cause.
 max_tries := 2
@@ -35,6 +35,17 @@ decision := answer("refused", "key_in_change") if {
 	not tries_are_valid
 } else := answer("needs_person", reason) if {
 	reason := size_budget_stop
+} else := answer("needs_person", "architecture_check_not_verified") if {
+	architecture_check_is_required
+	not architecture_check_passed
+	not architecture_check_failed
+} else := answer("try_again", "architecture_check_failed") if {
+	architecture_check_is_required
+	architecture_check_failed
+	input.tries < max_tries
+} else := answer("needs_person", "two_tries_used") if {
+	architecture_check_is_required
+	architecture_check_failed
 } else := answer("would_merge", "low_risk_all_clear") if {
 	checks_passed
 	input.review.verdict == "approve"
@@ -151,6 +162,59 @@ size_budget_is_held if {
 size_budget_is_guidance if input.size_budget.mode == "guidance"
 
 size_budget_band_is_known if input.size_budget.band in size_budget_bands
+
+# METADATA
+# title: When a repo's own architecture check decides
+# description: >-
+#   A target repo can name an architecture check in its settings file and say that it is required.
+#   The policy does not know what that check checks. It reads two things and keeps them apart:
+#   what the settings declare, and what the checks job reported. A required check lets a change
+#   through only when the report is a pass for the commit that is the pull request's head now.
+#   A failure for that commit is sent back to the agent once, as a failed check command is.
+#   Anything else is not a failure the agent can fix, so it goes to a person and is never retried:
+#   no report, a report for another commit, another name, source or mode, or a result that is
+#   neither a pass nor a failure. These rules come after every rule that refuses a change or sends
+#   it to a person whatever its checks say, so those keep their place and their reasons. They come
+#   before "would merge" and before the two retry rules, so a pass of the check command and an
+#   approval are never enough alone. A pass of this check is never enough alone either: the rules
+#   below it still have to be met.
+architecture_check_is_required if {
+	architecture_check_is_declared
+	not input.settings.checks.architecture.required == false
+}
+
+# From 0.9.0 the pipeline passes on a declaration it finds in the settings on the default branch,
+# in `input.settings.checks.architecture`. Facts with no such block come from a repo that declares
+# nothing, or were written before that. Nothing is read into them: the three rules above are skipped
+# and the other rules answer as before. Once the block is there, in any form, the check is required
+# unless the block says "required: false", exactly. A declaration that says so is advisory: no rule
+# reads the result, so it changes no answer in either direction.
+architecture_check_is_declared if "architecture" in object.keys(input.settings.checks)
+
+# How a declared check may be run, and where the evidence for each way has to come from.
+architecture_evidence_sources := {"dedicated": "factory_checks_job"}
+
+# The report counts only when it is the report that was asked for: the check by its fixed name,
+# run the declared way, from that way's own source, on the commit that is the head now.
+architecture_evidence_counts if {
+	mode := input.settings.checks.architecture.mode
+	input.architecture_check.mode == mode
+	input.architecture_check.source == architecture_evidence_sources[mode]
+	input.architecture_check.name == "architecture"
+	is_string(input.head_commit)
+	input.head_commit != ""
+	input.architecture_check.tested_commit == input.head_commit
+}
+
+architecture_check_passed if {
+	architecture_evidence_counts
+	input.architecture_check.result == "passed"
+}
+
+architecture_check_failed if {
+	architecture_evidence_counts
+	input.architecture_check.result == "failed"
+}
 
 checks_passed if input.checks.passed == true
 

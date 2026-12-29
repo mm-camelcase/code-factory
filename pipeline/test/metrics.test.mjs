@@ -512,7 +512,7 @@ test("titles, summaries, account names, an owner's reasons and links stay out of
   for (const marker of ["MARKER", "https://", "url", "summary", "started_by", "title"]) assert.equal(kept.includes(marker), false, marker);
 });
 
-test("a version 3, 4, 5, 6, 7, 8, 9 or 10 record is read as a version 2 record is, and a later version is not read", () => {
+test("a version 3, 4, 5, 6, 7, 8, 9, 10 or 11 record is read as a version 2 record is, and a later version is not read", () => {
   // Version 3 adds one gate fact and one settings list. Version 4 adds check_evidence. Version 6 adds the kinds of
   // protected path. The reader takes none of them. Version 5 adds how the agent step and the run ended, and version 7
   // adds the reviewer's token counts. The reader takes those where it finds them, whatever the number says,
@@ -520,6 +520,7 @@ test("a version 3, 4, 5, 6, 7, 8, 9 or 10 record is read as a version 2 record i
   // Version 8 adds the size of the change. The reader does not take it.
   // Version 9 adds the size budget. The reader does not take it.
   // Version 10 keeps less of the task, the agent's result and the review. The reader took none of what it leaves out.
+  // Version 11 adds a target repo's architecture check, for a repo that declares one. The reader does not take it.
   const asVersion = (version) => PUBLIC.map((record) => ({ ...record, record_version: version }));
   const read = (records) => JSON.stringify(scorecard({ records, observations: [], cutoff: "2026-12-27T00:00:00Z" }));
   assert.equal(read(asVersion(3)), read(PUBLIC));
@@ -530,8 +531,9 @@ test("a version 3, 4, 5, 6, 7, 8, 9 or 10 record is read as a version 2 record i
   assert.equal(read(asVersion(8)), read(PUBLIC));
   assert.equal(read(asVersion(9)), read(PUBLIC));
   assert.equal(read(asVersion(10)), read(PUBLIC));
-  assert.notEqual(read(asVersion(11)), read(PUBLIC));
-  const later = scorecard({ records: asVersion(11), observations: [], cutoff: "2026-12-27T00:00:00Z" });
+  assert.equal(read(asVersion(11)), read(PUBLIC));
+  assert.notEqual(read(asVersion(12)), read(PUBLIC));
+  const later = scorecard({ records: asVersion(12), observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([later.inputs.records.read, later.inputs.records.skipped, later.inputs.records.unique], [2, 2, 0]);
 });
 
@@ -550,7 +552,7 @@ test("what version 6 adds to a record changes nothing the reader takes from it",
   assert.deepEqual(Object.keys(kept.tries[0].decision), ["result", "reason", "tier", "policy_version"]);
 });
 
-test("a version 10 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
+test("a version 11 record, as the pipeline writes one today, is read: each try keeps its own answer", () => {
   const answer = (result, reason) => ({ result, reason, tier: "low", policy_version: "0.5.0" });
   const head = "c1".repeat(20);
   const done = { job: "success", hand_over_accepted: true, finished: true, complete: true };
@@ -567,7 +569,7 @@ test("a version 10 record, as the pipeline writes one today, is read: each try k
     ],
   });
   assert.equal(record.record_version, RECORD_VERSION);
-  assert.equal(record.record_version, 10);
+  assert.equal(record.record_version, 11);
   const card = scorecard({ records: [record], observations: [], cutoff: "2026-12-27T00:00:00Z" });
   assert.deepEqual([card.inputs.records.read, card.inputs.records.skipped, card.inputs.records.unique], [1, 0, 1]);
   const kept = project(record);

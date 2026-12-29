@@ -2,7 +2,7 @@
 // and the policy version that gave it. A plain record. It does not show tampering.
 
 import { allow } from "./allowlist.mjs";
-import { readCheckEvidence } from "./checks.mjs";
+import { readEvidence, requiredCheckFailed } from "./architecture.mjs";
 import { shapeCompletion } from "./completion.mjs";
 import { shapeSize } from "./size.mjs";
 import { shapeBudgetNote } from "./size-budget.mjs";
@@ -36,7 +36,17 @@ import { shapeBudgetNote } from "./size-budget.mjs";
 // `left_out`, the names of the fields that held something and were not kept. `checks.output` and
 // `review.words` say what became of the check command's output and of the reviewer's words: passed on,
 // left out and why, or none. The facts the gate read and its answers are kept as before.
-export const RECORD_VERSION = 10;
+// Version 11 added the target repo's architecture check, for a repo whose settings declare one. What the
+// settings declare is kept with the facts the gate read (gate.facts.settings.checks.architecture: the flag
+// and the mode, never the command). What the checks job reported is kept twice: as a fact the gate read
+// (gate.facts.architecture_check) and as one more entry in check_evidence, which carries two fields the
+// other entry does not have, `mode` and `reason`. A try whose checks job left a result file for the command
+// has one more block, `architecture`, built through the allowlist like the four of version 10: what
+// became of the command's output (passed on, left out and why, or none) and `left_out`. Never the output,
+// and not the exit status: that file is one of two accounts and code from the change can rewrite it, so how
+// the command ended is kept only as the result the gate read. A record of a repo that declares no check
+// has none of these.
+export const RECORD_VERSION = 11;
 
 // Where a run can end, in the order the steps run. "not_known" is for a try that left nothing behind.
 export const STAGES = ["agent", "apply", "checks", "review", "gate", "not_known"];
@@ -58,6 +68,8 @@ const STAGE_OF_REASON = {
   hand_over_not_accepted: "apply",
   change_not_reviewable_whole: "apply",
   checks_failed: "checks",
+  architecture_check_failed: "checks",
+  architecture_check_not_verified: "checks",
   reviewer_objection: "review",
   no_review: "review",
 };
@@ -106,8 +118,9 @@ function howItEnded(kept, pullRequest) {
 }
 
 // "Two tries used" is the one reason that two steps can cause: the second try's checks, or its review.
+// A required architecture check that failed is one of the checks.
 function stageOf(decision, entry) {
-  if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false ? "checks" : "review";
+  if (decision.reason === "two_tries_used") return entry.gate.facts?.checks?.passed === false || requiredCheckFailed(entry.gate.facts) ? "checks" : "review";
   return STAGE_OF_REASON[decision.reason] ?? "gate";
 }
 
@@ -150,7 +163,9 @@ function shapeTry(entry) {
         }
       : null,
     checks: allow("checks", entry.checks),
-    check_evidence: entry.check_evidence ? readCheckEvidence(entry.check_evidence) : null,
+    // Only for a try whose checks job left a result file for the architecture check command.
+    ...(entry.architecture === undefined || entry.architecture === null ? {} : { architecture: allow("architecture", entry.architecture) }),
+    check_evidence: entry.check_evidence ? readEvidence(entry.check_evidence) : null,
     review: allow("review", entry.review),
     gate: entry.gate ? { facts: entry.gate.facts, decision: entry.gate.decision } : null,
   };

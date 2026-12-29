@@ -66,6 +66,7 @@ jobs:
       checks_run: ${{ steps.settings.outputs.checks_run }}
       checks_java: ${{ steps.settings.outputs.checks_java }}
       checks_node: ${{ steps.settings.outputs.checks_node }}
+      architecture_run: ${{ steps.settings.outputs.architecture_run }}
     steps:
       - name: Only the owner starts a run
         env:
@@ -168,6 +169,7 @@ jobs:
       checks_run: ${{ needs.task.outputs.checks_run }}
       checks_java: ${{ needs.task.outputs.checks_java }}
       checks_node: ${{ needs.task.outputs.checks_node }}
+      architecture_run: ${{ needs.task.outputs.architecture_run }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -197,6 +199,7 @@ jobs:
       checks_run: ${{ needs.task.outputs.checks_run }}
       checks_java: ${{ needs.task.outputs.checks_java }}
       checks_node: ${{ needs.task.outputs.checks_node }}
+      architecture_run: ${{ needs.task.outputs.architecture_run }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
