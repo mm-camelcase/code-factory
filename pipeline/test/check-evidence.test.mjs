@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { TEMPLATE_LINK } from "../lib/architecture-status.mjs";
 import { checkEvidence, checksPage, FACTORY_CHECK, factoryCheck, fullCommit, readCheckEvidence, utcTime } from "../lib/checks.mjs";
 import { gateFacts } from "../lib/facts.mjs";
 import { readJson, writeJson } from "../lib/io.mjs";
@@ -275,6 +276,11 @@ function settled(comment) {
 const ABOUT_CI = "The factory check command is the one command in this repo's settings file. The factory runs it in a job of its own. It is not the repo's own CI.";
 const READ_IT_THERE = `${ABOUT_CI} The factory did not read that CI, and this answer says nothing about it. Read it on the [pull request's checks page](https://github.com/example/service/pull/14/checks).`;
 const PRACTICE = "Practice mode: the policy gate only labels. A person reads the change and merges it.";
+// Since record version 12 the gate's comment also says where the repo's own architecture check stands. The repo
+// in these examples declares none, so each example has one more row, one more sentence and one more link: a fixed
+// one, to the section a repo can copy into its guide. The other states are in architecture-status.test.mjs.
+const NO_ARCHITECTURE_ROW = "| Architecture check | unconfigured: this repo's settings declare no architecture check. Requirement: none declared |";
+const NO_ARCHITECTURE = `This repo's settings file declares no architecture check, so the factory ran none. The result of the factory check command says nothing about one, and neither does a guide that describes the repo's layers. To write the repo's boundaries down and name a check for them, see [an architecture section for a repo's guide](${TEMPLATE_LINK}).`;
 
 test("rendered example: an approved low-risk change", { skip: !hasOpa }, () => {
   const { decision, comment, evidence } = runGate({});
@@ -292,17 +298,20 @@ Reason: low risk all clear. Try 1 of 2. Policy ${decision.policy_version}.
 | Key found by the scan | no |
 | Risk tier | low |
 | Factory check command | passed, for commit \`1a2b3c4\` |
+${NO_ARCHITECTURE_ROW}
 | Reviewer | approve, for commit \`1a2b3c4\` (model-r) |
 | Pull request head when the gate decided | \`1a2b3c4\` |
 
 This answer is a snapshot, taken on <date> at <time> UTC. It does not cover a later push.
+
+${NO_ARCHITECTURE}
 
 ${READ_IT_THERE}
 
 ${PRACTICE}
 `,
   );
-  assert.deepEqual(links(comment), ["https://github.com/example/service/pull/14/checks"]);
+  assert.deepEqual(links(comment), [TEMPLATE_LINK, "https://github.com/example/service/pull/14/checks"]);
   assert.match(evidence.decided_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
 });
 
@@ -322,17 +331,20 @@ Reason: higher risk tier. Try 1 of 2. Policy ${decision.policy_version}.
 | Key found by the scan | no |
 | Risk tier | high |
 | Factory check command | passed, for commit \`1a2b3c4\` |
+${NO_ARCHITECTURE_ROW}
 | Reviewer | changes requested, for commit \`1a2b3c4\` (model-r) |
 | Pull request head when the gate decided | \`1a2b3c4\` |
 
 This answer is a snapshot, taken on <date> at <time> UTC. It does not cover a later push.
+
+${NO_ARCHITECTURE}
 
 ${READ_IT_THERE}
 
 ${PRACTICE}
 `,
   );
-  assert.deepEqual(links(comment), ["https://github.com/example/service/pull/14/checks"]);
+  assert.deepEqual(links(comment), [TEMPLATE_LINK, "https://github.com/example/service/pull/14/checks"]);
 });
 
 test("rendered example: a missing check result", { skip: !hasOpa }, () => {
@@ -353,10 +365,13 @@ Reason: ${decision.reason.replace(/_/g, " ")}. Try 1 of 2. Policy ${decision.pol
 | Key found by the scan | no |
 | Risk tier | low |
 | Factory check command | no result |
+${NO_ARCHITECTURE_ROW}
 | Reviewer | not run |
 | Pull request head when the gate decided | \`1a2b3c4\` |
 
 This answer is a snapshot, taken on <date> at <time> UTC. It does not cover a later push.
+
+${NO_ARCHITECTURE}
 
 ${READ_IT_THERE}
 
@@ -383,6 +398,7 @@ Reason: review for older commit. Try 1 of 2. Policy ${decision.policy_version}.
 | Key found by the scan | no |
 | Risk tier | low |
 | Factory check command | passed, for commit \`1a2b3c4\` |
+${NO_ARCHITECTURE_ROW}
 | Reviewer | approve, for commit \`1a2b3c4\` (model-r) |
 | Pull request head when the gate decided | \`9f8e7d6\` |
 
@@ -390,13 +406,15 @@ This answer is a snapshot, taken on <date> at <time> UTC. It does not cover a la
 
 The factory check command tested \`1a2b3c4\`. The pull request head was \`9f8e7d6\` when the gate decided, and the command did not test that commit.
 
+${NO_ARCHITECTURE}
+
 ${READ_IT_THERE}
 
 ${PRACTICE}
 `,
   );
   assert.deepEqual([factoryCheck(evidence).tested_commit, evidence.pull_request.head_commit], [first, second]);
-  assert.deepEqual(links(comment), ["https://github.com/example/service/pull/14/checks"]);
+  assert.deepEqual(links(comment), [TEMPLATE_LINK, "https://github.com/example/service/pull/14/checks"]);
 });
 
 test("rendered example: a run with no pull request", { skip: !hasOpa }, () => {
@@ -416,24 +434,28 @@ Reason: key in change. Try 1 of 2. Policy ${decision.policy_version}.
 | Key found by the scan | yes |
 | Risk tier | low |
 | Factory check command | not run |
+${NO_ARCHITECTURE_ROW}
 | Reviewer | not run |
 | Pull request head when the gate decided | none, no pull request was opened |
 
 This answer is a snapshot, taken on <date> at <time> UTC.
+
+${NO_ARCHITECTURE}
 
 ${ABOUT_CI} The factory did not read that CI. No pull request was opened, so there is no checks page to read.
 
 ${PRACTICE}
 `,
   );
-  assert.deepEqual(links(comment), []);
+  assert.deepEqual(links(comment), [TEMPLATE_LINK]);
   assert.doesNotMatch(comment, /pass/i);
   assert.deepEqual(evidence.pull_request, { opened: false, number: null, head_commit: null, checks_page: null });
 });
 
 test("the link in the comment follows the pull request and the repo the gate was given", { skip: !hasOpa }, () => {
-  assert.deepEqual(links(runGate({ pr: "16", repo: "mm-camelcase/weather-bridge-mcp" }).comment), ["https://github.com/mm-camelcase/weather-bridge-mcp/pull/16/checks"]);
-  assert.deepEqual(links(runGate({ pr: "16/../14" }).comment), []);
+  // The first link is the fixed one to the template, and it follows nothing the gate was given.
+  assert.deepEqual(links(runGate({ pr: "16", repo: "mm-camelcase/weather-bridge-mcp" }).comment), [TEMPLATE_LINK, "https://github.com/mm-camelcase/weather-bridge-mcp/pull/16/checks"]);
+  assert.deepEqual(links(runGate({ pr: "16/../14" }).comment), [TEMPLATE_LINK]);
 });
 
 test("the tested commit is shown and recorded, and it is not a fact the policy reads", { skip: !hasOpa }, () => {
@@ -466,7 +488,7 @@ test("the gate still answers when it is given none of the check options", { skip
   const comment = readFileSync(join(dir, "out", "comment.md"), "utf8");
   assert.equal(readJson(join(dir, "out", "decision.json")).result, "would_merge");
   assert.match(comment, /^\| Factory check command \| passed, tested commit unknown \|$/m);
-  assert.deepEqual(links(comment), []);
+  assert.deepEqual(links(comment), [TEMPLATE_LINK]);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -474,7 +496,7 @@ test("the gate still answers when it is given none of the check options", { skip
 
 test("the record keeps the evidence under one key of its own, as it has since version 4, and leaves the older keys as they were", () => {
   const record = recordFor(evidenceFor());
-  assert.equal(record.record_version, 11);
+  assert.equal(record.record_version, 12);
   assert.deepEqual(record.tries[0].check_evidence, evidenceFor());
   // The two older keys are as they were. Version 10 added two beside them: what became of the command's output,
   // and the names of the fields that were not kept.
@@ -500,6 +522,7 @@ Pull request: #14. Its last published commit on record is \`1a2b3c4\`.
 Next: a person reads the pull request and merges it by hand.
 Run: https://github.com/example/service/actions/runs/1
 Factory check command: passed, for commit \`1a2b3c4\`
+Architecture check: unknown: the evidence on record does not say. Requirement: not known
 Pull request head when the gate decided: \`1a2b3c4\`
 
 This answer is a snapshot, taken on 27 December 2026 at 12:04 UTC. It does not cover a later push.
@@ -542,14 +565,14 @@ test("the gate's evidence reaches the record and the closing comment through the
   execFileSync(process.execPath, [recordBin, "--in", dir, "--out", join(dir, "record"), "--factory-commit", "f00"], { env });
   const record = readJson(join(dir, "record", "record.json"));
   const comment = readFileSync(join(dir, "record", "comment.md"), "utf8");
-  assert.equal(record.record_version, 11);
+  assert.equal(record.record_version, 12);
   assert.deepEqual(record.tries[0].check_evidence, evidence);
   assert.deepEqual([record.tries[0].check_evidence.checks[0].tested_commit, record.tries[0].check_evidence.pull_request.head_commit], [first, second]);
   assert.deepEqual(record.outcome, decision);
   assert.match(comment, /^Factory check command: passed, for commit `1a2b3c4`$/m);
   assert.match(comment, /^Pull request head when the gate decided: `9f8e7d6`$/m);
   assert.match(comment, /^The factory check command tested `1a2b3c4`\. The pull request head was `9f8e7d6` when the gate decided, and the command did not test that commit\.$/m);
-  assert.deepEqual(links(comment.split("\n<details>")[0]), ["https://github.com/example/service/pull/14/checks"]);
+  assert.deepEqual(links(comment.split("\n<details>")[0]), [TEMPLATE_LINK, "https://github.com/example/service/pull/14/checks"]);
   rmSync(dir, { recursive: true, force: true });
 });
 

@@ -43,6 +43,7 @@ import {
   SHARED_ROOM,
   withArchitecture,
 } from "../lib/architecture.mjs";
+import { architectureStatus, TEMPLATE_LINK, withStatus } from "../lib/architecture-status.mjs";
 import { allow } from "../lib/allowlist.mjs";
 import { checkEvidence, FACTORY_CHECK, factoryCheck, readCheckEvidence } from "../lib/checks.mjs";
 import { feedbackFor } from "../lib/decision.mjs";
@@ -430,13 +431,24 @@ const answerOf = (given) => {
 const TAKEN = /taken on \d{1,2} [A-Z][a-z]+ \d{4} at \d{2}:\d{2} UTC/;
 const settled = (text) => text.replace(TAKEN, "taken on <date> at <time> UTC").replace(/"decided_at": "[^"]+"/, '"decided_at": "<time>"');
 const LEGACY = { tiers: { low: ["src/**"] }, checks: { run: "make", java: "", node: "" } };
+// What a comment says of a repo whose settings declare no architecture check, since record version 12: one row
+// in the facts and one sentence under them. Both are tested in architecture-status.test.mjs.
+const UNCONFIGURED = "unconfigured: this repo's settings declare no architecture check. Requirement: none declared";
+const UNCONFIGURED_NOTE = `This repo's settings file declares no architecture check, so the factory ran none. The result of the factory check command says nothing about one, and neither does a guide that describes the repo's layers. To write the repo's boundaries down and name a check for them, see [an architecture section for a repo's guide](${TEMPLATE_LINK}).`;
+const UNCONFIGURED_STATUS = { requirement: "none", check: null, state: "unconfigured", reason: "nothing_declared", tested_commit: null, evidence_link: null };
+// Every line of a comment that names an architecture check at all.
+const naming = (text) => text.split("\n").filter((line) => /[Aa]rchitecture/.test(line));
 
-test("a repo that declares nothing gets the answer, the facts, the evidence and the comment it got before", { skip: !hasOpa }, () => {
+test("a repo that declares nothing gets the answer, the facts and the checks it got before, and one row and one sentence that say so", { skip: !hasOpa }, () => {
   const plain = runGate({ settings: LEGACY });
   assert.deepEqual([plain.decision.result, plain.decision.reason], ["would_merge", "low_risk_all_clear"]);
   assert.deepEqual(Object.keys(plain.facts), ["tries", "agent", "head_commit", "changed_files", "scan", "checks", "review", "settings"]);
   assert.equal(plain.evidence.checks.length, 1);
-  assert.doesNotMatch(plain.comment, /[Aa]rchitecture/);
+  // The comment names an architecture check in two lines, and both say that none is declared. No other line names one.
+  assert.deepEqual(naming(plain.comment), [`| Architecture check | ${UNCONFIGURED} |`, UNCONFIGURED_NOTE]);
+  // The evidence says the same in one block of fixed words, beside the checks and not among them.
+  assert.deepEqual(plain.evidence.architecture_status, { ...UNCONFIGURED_STATUS, head_commit: first });
+  assert.deepEqual(Object.keys(plain.evidence), ["decided_at", "pull_request", "checks", "repo_ci", "architecture_status"]);
   assert.match(plain.comment, /^The factory check command is the one command in this repo's settings file\./m);
   // Whatever the checks job is said to have left about an architecture check, nothing changes: nothing is declared.
   for (const stray of [{ reported: "0", result: file() }, { reported: "1", result: file({ exit_code: 1 }) }, { reported: "1" }, { result: file() }, { reported: "" }]) {
@@ -574,6 +586,7 @@ Reason: low risk all clear. Try 1 of 2. Policy ${decision.policy_version}.
 | Key found by the scan | no |
 | Risk tier | low |
 | Factory check command | passed, for commit \`1a2b3c4\` |
+| Architecture check | verified passed, for the pull request head. Requirement: required. Check: architecture. Tested commit: \`1a2b3c4\`. Pull request head: \`1a2b3c4\`. Evidence: [this run of the factory](https://github.com/example/service/actions/runs/1) |
 | Architecture check, as the settings declare it | required, run as a dedicated command |
 | Architecture check, as the checks job reported it | passed, for commit \`1a2b3c4\` |
 | Reviewer | approve, for commit \`1a2b3c4\` (model-r) |
@@ -647,9 +660,9 @@ function recordOf({ decision, architecture = observe(), settings = declaringSett
   return buildRecord({ run, repo: "example/service", startedBy: "owner", factoryCommit: "f00", task, tries: [...earlier, entry] });
 }
 
-test("the record is version 11 and keeps the declaration, the report and the evidence entry, each in its own place", () => {
+test("the record is version 12 and keeps the declaration, the report and the evidence entry, each in its own place, as it has since version 11", () => {
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear") });
-  assert.equal(RECORD_VERSION, 11);
+  assert.equal(RECORD_VERSION, 12);
   assert.equal(record.record_version, RECORD_VERSION);
   const tried = record.tries[0];
   assert.deepEqual(tried.gate.facts.settings.checks, { architecture: { required: true, mode: "dedicated" } });
@@ -670,11 +683,20 @@ test("the record is version 11 and keeps the declaration, the report and the evi
   assert.deepEqual(odd.tries[0].check_evidence.checks[1], { ...seen, outcome: "unknown", mode: "dedicated", reason: null });
 });
 
-test("a record of a repo that declares nothing has no architecture entry anywhere", () => {
+test("a record of a repo that declares nothing has no architecture entry anywhere but the status that says so", () => {
+  // Built from evidence as a gate before record version 12 left it, with no status: the record names no such check.
   const record = recordOf({ decision: answer("would_merge", "low_risk_all_clear"), architecture: null, settings: LEGACY });
-  assert.equal(record.record_version, 11);
+  assert.equal(record.record_version, 12);
   assert.equal(JSON.stringify(record).includes("architecture"), false);
   assert.equal(record.tries[0].check_evidence.checks.length, 1);
+  // Built from evidence as the gate leaves it now: the status is the one part of the record that names the check.
+  const status = architectureStatus({ settings: LEGACY, entry: null, headCommit: first, runLink: null });
+  const tried = { ...record.tries[0], check_evidence: withStatus(general(), status), gate: { facts: record.tries[0].gate.facts, decision: record.tries[0].gate.decision } };
+  const now = buildRecord({ run, repo: "example/service", startedBy: "owner", factoryCommit: "f00", task, tries: [tried] });
+  const { architecture_status: kept, ...rest } = now.tries[0].check_evidence;
+  assert.deepEqual(kept, { ...UNCONFIGURED_STATUS, head_commit: first });
+  assert.deepEqual(rest, record.tries[0].check_evidence);
+  assert.equal(JSON.stringify({ ...now, tries: [{ ...now.tries[0], check_evidence: rest }] }).includes("architecture"), false);
 });
 
 test("the record says a run ended at the checks when the required check stopped it", () => {
@@ -706,7 +728,8 @@ test("the closing comment shows the declaration and the report for the try that 
   assert.match(head, /^Architecture check, as the checks job reported it: conflicting: the job's output and its result file do not say the same$/m);
   assert.match(head, /^The settings require this check\./m);
   const [plain] = closingComment({ record: recordOf({ decision: answer("would_merge", "low_risk_all_clear"), architecture: null, settings: LEGACY }) }).split("\n<details>");
-  assert.doesNotMatch(plain, /[Aa]rchitecture/);
+  // This record's evidence holds no status, as a gate before record version 12 left it. One line says so, and no other names the check.
+  assert.deepEqual(naming(plain), ["Architecture check: unknown: the evidence on record does not say. Requirement: not known"]);
   assert.match(plain, /^The factory check command is the one command in this repo's settings file\./m);
 });
 
@@ -1393,10 +1416,16 @@ test("a legacy caller: a repo with no architecture block runs one command and ge
   assert.deepEqual(ran.facts.settings, { tiers: { low: ["src/**", "test/**"] } });
   assert.deepEqual(ran.evidence.checks.map((check) => check.name), ["factory_check_command"]);
   assert.deepEqual(Object.keys(ran.evidence.checks[0]), ["name", "source", "tested_commit", "started_at", "finished_at", "outcome"]);
-  assert.doesNotMatch(ran.comment, /[Aa]rchitecture/);
+  // The gate's comment and the closing comment each name an architecture check in two lines, and both say that none is declared.
+  assert.deepEqual(naming(ran.comment), [`| Architecture check | ${UNCONFIGURED} |`, UNCONFIGURED_NOTE]);
+  assert.deepEqual(ran.evidence.architecture_status, { ...UNCONFIGURED_STATUS, head_commit: ran.facts.head_commit });
   const { record, comment } = recordFor(place);
-  assert.equal(JSON.stringify(record).includes("architecture"), false);
-  assert.doesNotMatch(comment.split("\n<details>")[0], /[Aa]rchitecture/);
+  // In the record, the status that says so is the one part that names the check.
+  assert.equal(record.tries.length, 1);
+  const { architecture_status: status, ...rest } = record.tries[0].check_evidence;
+  assert.deepEqual(status, ran.evidence.architecture_status);
+  assert.equal(JSON.stringify({ ...record, tries: [{ ...record.tries[0], check_evidence: rest }] }).includes("architecture"), false);
+  assert.deepEqual(naming(comment.split("\n<details>")[0]), [`Architecture check: ${UNCONFIGURED}`, UNCONFIGURED_NOTE]);
   done(place);
 });
 

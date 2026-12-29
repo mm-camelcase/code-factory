@@ -6,9 +6,9 @@ It answers one kind of question: across this pipeline's own runs, what was deliv
 
 The reader is built. The evidence most rows need is not collected yet. Nothing in the pipeline writes an intake decision, an owner's assessment or a merge observation today, so most rows say "unavailable" and name what is missing. That is the intended result of a first baseline.
 
-Metrics version 1 is separate from the record version. The reader reads version 2 to 11 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
+Metrics version 1 is separate from the record version. The reader reads version 2 to 12 records as they are, and takes from them only the fields it needs. It never feeds the policy gate.
 
-Beside the measures it reports two more things from the records: [the model usage of each try](#model-usage), and [how each run ended](#how-the-runs-ended). Both are observations. Neither is a measure, and no rate is worked out from them.
+Beside the measures it reports three more things from the records: [the model usage of each try](#model-usage), [how each run ended](#how-the-runs-ended), and [where each repo's architecture check stood](#architecture-checks). All three are observations, and none is a measure. No rate is worked out from the first two. The third gives two fractions, kept apart.
 
 ## Run it
 
@@ -23,7 +23,7 @@ node pipeline/bin/metrics.mjs \
 
 | Option | Meaning |
 | --- | --- |
-| `--records` | A folder of version 2 to 11 record files, or one file. Every `.json` file in the folder is read. |
+| `--records` | A folder of version 2 to 12 record files, or one file. Every `.json` file in the folder is read. |
 | `--cutoff` | A UTC time. Observations after it are left out. It is required, so the same inputs and cutoff always give the same scorecard. |
 | `--out` | Where `scorecard.json` and `scorecard.md` are written. It cannot be the records folder. |
 | `--observations` | Optional. A JSON Lines file of observations. See [Observations](#observations). |
@@ -47,8 +47,8 @@ Neither public run was retried or stopped, and neither is a rehearsal. [A worked
 - It never assumes a rate for human time. Human time has a cost only when an agreed rate is given as an observation.
 - It does not replay a recorded answer under a different policy version. See [Policy replay](#policy-replay).
 - It does not split a scope by repo or by risk tier. Each scope lists its mix of repos and tiers instead.
-- It reads version 2 to 11 records only. Any other file is counted as skipped.
-- It does not read `check_evidence`, which version 4 adds to each try. A passing check is still counted from `checks.passed`. The commit a check tested is in no row.
+- It reads version 2 to 12 records only. Any other file is counted as skipped.
+- Of `check_evidence`, which version 4 adds to each try, it reports one block: the architecture status that version 12 adds. A passing check is still counted from `checks.passed`. The commit a check tested is in no row.
 - Of what version 5 added, it reads how the agent's job ended and the record's `terminal`: the try, the stage, the reason and the next action a run ended at. It does not read `last_decision` or `last_published_commit`. The last gate answer is taken from the tries themselves.
 - No measure counts interrupted runs. They are counted under [How the runs ended](#how-the-runs-ended), beside the 18 measures.
 - It does not confirm a timeout. See [Limit stops and timeouts](#limit-stops-and-timeouts).
@@ -57,7 +57,8 @@ Neither public run was retried or stopped, and neither is a rehearsal. [A worked
 - It does not read what version 8 added: the size of each try's change, the two limits it was held to, and whether it was within them.
 - It does not read what version 9 added: the lines of each try's change split by category of file, and the size budget's band.
 - Version 10 changed what the record keeps of free text. It did not change what the reader takes. The reader does not read what version 10 added: the `left_out` lists, and what became of the check's output and the reviewer's words. See [`free-text.md`](free-text.md).
-- It does not read what version 11 added: a target repo's architecture check, as its settings declare it and as the checks job reported it, and the `architecture` block of a try.
+- It reports nothing of what version 11 added: a target repo's architecture check, as its settings declare it and as the checks job reported it, and the `architecture` block of a try. It uses the check's entry in `check_evidence` for one thing only: to hold the version 12 status against it.
+- Of what version 12 added, it reads three fixed words for each try: the requirement, the state and the reason. It does not read the two commits or the link. See [Architecture checks](#architecture-checks).
 - It keeps no earlier policy files. To replay an answer from an earlier policy version, point `--policy` at that version's files.
 - It does not show that time was saved. That needs similar tasks done under a recorded baseline.
 - It has no database, dashboard or background service.
@@ -90,7 +91,7 @@ A scope is one population and one cohort. They are never added together.
 
 Each scope shows plain counts, then the three headline measures, then all 18 measures. Every row is there even when it has no value.
 
-After the measures each scope has two more blocks, `usage` and `endings`. They are described under [Model usage](#model-usage) and [How the runs ended](#how-the-runs-ended).
+After the measures each scope has three more blocks, `usage`, `endings` and `architecture`. They are described under [Model usage](#model-usage), [How the runs ended](#how-the-runs-ended) and [Architecture checks](#architecture-checks).
 
 | Field of a row | Meaning |
 | --- | --- |
@@ -267,6 +268,40 @@ A proposal is a try whose change was written to the branch as a commit. Four thi
 - An assessment is matched by the rule the measures use: it counts only for the try and the exact commit it names. One made on another commit is flagged as `assessment_of_another_commit`, and the proposal stays not assessed.
 - A recommendation is not a merge, and a merge is not an assessment. A proposal can be recommended, merged with another commit, and never assessed.
 - No rate is worked out from these counts. Whether the gate was right is M04, and it needs labels.
+
+## Architecture checks
+
+The `architecture` block of a scope says where each repo's own architecture check stood, as the gate wrote it down on each try. The states are described in [`architecture-check.md`](architecture-check.md#where-the-check-stands). The block is optional reading: no measure uses it.
+
+It answers two questions, and keeps them apart:
+
+- **Adoption**: of the runs whose record says, how many were of a repo that declares a check at all.
+- **Results**: of the tries whose check passed or failed for the pull request's head, how many passed.
+
+| Field | Meaning |
+| --- | --- |
+| `adoption.runs` | Runs with a final record. |
+| `adoption.known` | Runs whose record says whether a check is declared. |
+| `adoption.declared`, `adoption.unconfigured` | Of those, the runs of a repo that declares a check, and of a repo that declares none. |
+| `adoption.not_known` | Runs whose record does not say. Records before version 12 do not. |
+| `adoption.coverage` | `declared` over `known`. `null` when `known` is 0. |
+| `adoption.by_requirement` | Counts of runs by requirement: `required`, `advisory`, `held_as_required`, `none`, `unknown`. |
+| `adoption.by_repo` | The same five counts as the first rows, for each repo. |
+| `states` | Counts of tries by state, and the number of tries. |
+| `results.verified` | Tries in the state `verified_passed` or `failed`. |
+| `results.passed`, `results.failed` | The two parts of that count. |
+| `results.pass_rate` | `passed` over `verified`. `null` when `verified` is 0. |
+| `results.declared_without_verified_result` | Tries of a declared check in the state `missing`, `inconclusive` or `stale`. |
+| `by_try` | One row for each try: `try`, `issue`, `requirement`, `state` and `reason`. |
+
+- Adoption is counted by run, because the settings are read once for a run. Results are counted by try, because each try has its own commit.
+- The two fractions have different bottoms, and neither is worked out from the other. A repo with no check lowers coverage and is in no pass rate. A declared check that never ran is in coverage and in no pass rate.
+- A try whose record holds no status is `unknown`. It is not counted as unconfigured, as zero, or as a pass. This holds for every record before version 12, whatever its older fields say.
+- A status is read through the record's own reader. One that says a pass, a failure or a stale result counts only when the check's entry in the same evidence says so too.
+- A failed advisory check counts as `failed` here. The state says what was observed. Whether the gate required it is the `requirement`.
+- These are counts over the records given. With few runs they describe those runs and nothing more.
+
+It has run only in this repo's own tests. No rehearsal and no real run has gone through it. No record written so far holds a status, so every try on record reads as `unknown` today.
 
 ## A worked summary
 

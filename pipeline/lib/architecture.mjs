@@ -227,7 +227,7 @@ export const DECLARED_LABEL = "Architecture check, as the settings declare it";
 export const OBSERVED_LABEL = "Architecture check, as the checks job reported it";
 
 const OUTCOME_WORDS = { passed: "passed", failed: "failed", inconclusive: "inconclusive", conflicting: "conflicting", not_run: "not run", no_result: "no result", unknown: "unknown" };
-const REASON_WORDS = {
+export const REASON_WORDS = {
   command_did_not_end_normally: "its exit status was above 125, so the command was not found, could not be started or was stopped",
   exit_status_not_readable: "the exit status could not be read",
   tested_commit_not_known: "the commit the checks job tested is not known",

@@ -2,6 +2,7 @@
 // Plain functions: no files, no clock, no network. bin/metrics.mjs reads the files, replays the policy and writes the result.
 // Nothing here feeds the policy gate. The definitions are in docs/metrics.md.
 
+import { readEvidence, REQUIREMENTS, STATES, statusOf } from "./architecture-status.mjs";
 import { RESULTS } from "./decision.mjs";
 
 // Separate from the record version. A change to a definition below, or to the follow-up window, starts a new series: raise it.
@@ -138,7 +139,10 @@ function dedupe(items, keyOf) {
 // summary and note, and the reviewer's words. The reader took none of them. Every field it reads is still there.
 // Version 11 adds a target repo's architecture check to the saved facts and to check_evidence, for a repo
 // that declares one. The reader does not read it.
-const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+// Version 12 adds where that check stands on each try that reached the gate (check_evidence.architecture_status).
+// The reader takes three fixed words from it: the requirement, the state and the reason. A try whose record
+// holds no such block reads as unknown. Nothing is worked out for it from the older fields.
+const RECORD_VERSIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 function isRecord(record) {
   const known = RECORD_VERSIONS.includes(record?.record_version) && isRepo(record.repo) && Number.isInteger(record.run?.id) && Number.isInteger(record.run?.attempt);
@@ -186,6 +190,9 @@ export function project(record) {
           }
         : null,
       decision: RESULTS.includes(result) ? { result, reason: String(reason ?? ""), tier: String(tier ?? ""), policy_version: String(policyVersion ?? "") } : null,
+      // Where the target repo's architecture check stood on this try, as the gate wrote it down: three fixed words.
+      // A try whose record holds no such block reads as unknown.
+      architecture: standing(entry.check_evidence),
       facts: gate?.facts ?? null,
     };
   });
@@ -202,6 +209,12 @@ export function project(record) {
     ended,
     tries,
   };
+}
+
+// The requirement, the state and the reason from a try's check evidence, read through the record's own reader.
+function standing(evidence) {
+  const { requirement, state, reason } = statusOf(readEvidence(evidence));
+  return { requirement, state, reason };
 }
 
 function readRecords(records, flags) {
@@ -826,13 +839,53 @@ function endingsOf(issues) {
   };
 }
 
+// Where the target repos' architecture checks stood, for one scope, as the gate wrote it down on each try.
+// Two questions are kept apart, and neither is worked out from the other:
+//   adoption  of the runs whose record says, how many were of a repo that declares a check at all
+//   results   of the tries whose check passed or failed for the pull request's head, how many passed
+// A declared check with no verified result (missing, inconclusive or stale) is counted on its own, and is in
+// neither figure. A try whose record does not say is unknown. It is never counted as unconfigured, and never as a pass.
+function architectureOf(issues) {
+  const attempts = issues.flatMap((item) => item.attempts.filter((attempt) => attempt.record).map((attempt) => ({ repo: item.repo, issue: item.issue, attempt })));
+  const rows = attempts.flatMap(({ issue, attempt }) => attempt.tries.map((entry) => ({ issue, entry })));
+  const tally = (values, names) => Object.fromEntries(names.map((name) => [name, values.filter((value) => value === name).length]));
+  const fraction = (hits, of) => (of > 0 ? round(hits / of) : null);
+  // The settings are read once for a run, so a run's requirement is the one its last try that says gives.
+  const runs = attempts.map(({ repo, attempt }) => ({ repo, requirement: attempt.tries.map((entry) => entry.architecture.requirement).findLast((word) => word !== "unknown") ?? "unknown" }));
+  const adoptionOf = (list) => {
+    const unconfigured = list.filter((run) => run.requirement === "none").length;
+    const declared = list.filter((run) => !["none", "unknown"].includes(run.requirement)).length;
+    return { runs: list.length, known: declared + unconfigured, declared, unconfigured, not_known: list.length - declared - unconfigured };
+  };
+  const adoption = adoptionOf(runs);
+  const states = tally(rows.map((row) => row.entry.architecture.state), STATES);
+  const verified = states.verified_passed + states.failed;
+  return {
+    adoption: {
+      ...adoption,
+      coverage: fraction(adoption.declared, adoption.known),
+      by_requirement: tally(runs.map((run) => run.requirement), REQUIREMENTS),
+      by_repo: Object.fromEntries([...new Set(runs.map((run) => run.repo))].sort().map((repo) => [repo, adoptionOf(runs.filter((run) => run.repo === repo))])),
+    },
+    states: { tries: rows.length, ...states },
+    results: {
+      verified,
+      passed: states.verified_passed,
+      failed: states.failed,
+      pass_rate: fraction(states.verified_passed, verified),
+      declared_without_verified_result: { missing: states.missing, inconclusive: states.inconclusive, stale: states.stale },
+    },
+    by_try: rows.map(({ issue, entry }) => ({ try: entry.key, issue, ...entry.architecture })),
+  };
+}
+
 // The recorded gate answers that can be replayed under the local policy: same policy version, and the facts are on record.
 export function replayPlan(records, policyVersion) {
   const tries = readRecords(records, []).runs.flatMap((run) => run.tries);
   return tries.filter((entry) => entry.decision?.policy_version === policyVersion && entry.facts !== null).map((entry) => ({ key: entry.key, facts: entry.facts }));
 }
 
-// records: parsed version 2 to 11 run records. observations: parsed events. replay: { policy_version, answers } from the
+// records: parsed version 2 to 12 run records. observations: parsed events. replay: { policy_version, answers } from the
 // local policy, or null when none was run. cutoff and the window edges are UTC times, and the window is half-open.
 export function scorecard({ records = [], observations = [], replay = null, cutoff, window = {} }) {
   const from = window.from ?? null;
@@ -874,6 +927,7 @@ export function scorecard({ records = [], observations = [], replay = null, cuto
       counts: countsOf(groups.get(scope)),
       usage: usageOf(groups.get(scope)),
       endings: endingsOf(groups.get(scope)),
+      architecture: architectureOf(groups.get(scope)),
       headline: HEADLINE.map((id) => all.find((row) => row.id === id)),
       measures: all.filter((row) => row.id.startsWith("M")),
     };
@@ -970,6 +1024,22 @@ export function scorecardMarkdown(card) {
       ),
     ];
   };
+  const architectureLines = ({ adoption, states, results, by_try: byTry }) => {
+    const share = (value) => (value === null ? "not known" : String(value));
+    const { tries, ...byState } = states;
+    return [
+      "### Architecture checks",
+      "",
+      "Where each repo's own architecture check stood, as the gate wrote it down on each try. A record from before version 12 does not say, and reads as unknown. Adoption and the pass rate are two figures. Neither is worked out from the other.",
+      "",
+      `- Adoption, by run: ${adoption.declared} of ${adoption.known} runs whose record says were of a repo that declares a check. Coverage: ${share(adoption.coverage)}. Unconfigured: ${adoption.unconfigured}. Not known: ${adoption.not_known}.`,
+      `- Requirement, by run: ${words(adoption.by_requirement)}`,
+      `- State, by try: ${words(byState)}. Tries: ${tries}.`,
+      `- Verified results, by try: ${results.passed} passed and ${results.failed} failed, for the pull request head. Pass rate among those ${results.verified}: ${share(results.pass_rate)}.`,
+      `- Declared, with no verified result: ${words(results.declared_without_verified_result)}. These are in neither figure.`,
+      ...grid(["Try", "Requirement", "State", "Reason"], byTry.map((one) => [one.try, one.requirement.replaceAll("_", " "), one.state.replaceAll("_", " "), (one.reason ?? "none").replaceAll("_", " ")])),
+    ];
+  };
   const { records, observations } = card.inputs;
   const { from, to } = card.window;
   const lines = [
@@ -1013,6 +1083,8 @@ export function scorecardMarkdown(card) {
       ...usageLines(scope.usage),
       "",
       ...endingLines(scope.endings),
+      "",
+      ...architectureLines(scope.architecture),
     );
   }
   return `${lines.join("\n")}\n`;

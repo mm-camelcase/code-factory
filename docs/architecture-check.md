@@ -38,7 +38,7 @@ The names in this example are made up. It is not the settings file of any repo.
 | `mode` | How the command is run. One mode is built: `"dedicated"`, a command of its own. |
 | `run` | The command, 1 to 500 characters. It must not be the same command as `checks.run`. |
 
-- **No block means nothing is declared.** A repo without the block gets the same facts, the same answers and the same comments as before the block existed. `checks.run`, `checks.java` and `checks.node` work as they did.
+- **No block means nothing is declared.** A repo without the block gets the same facts and the same answers as before the block existed. Its comments and its record say that no check is declared: see [Where the check stands](#where-the-check-stands). `checks.run`, `checks.java` and `checks.node` work as they did.
 - **A block has to say all three things.** A missing key, an unknown key, a `required` that is not `true` or `false`, a mode other than `"dedicated"`, or a command that is the same as `checks.run` is refused. The run stops when the settings are read, before the author starts, and that step's log lists every problem.
 - **The settings are read from the default branch.** The task job reads them once, at the commit the run starts from, and hands the command to the checks job. Nothing reads the settings file of the commit under test. So a change that edits the block, removes it or swaps the command changes nothing about its own run.
 - **A change to the settings file goes to a person.** The file is on the list of paths the factory protects in every repo. Whatever the check reports, such a change gets "needs a person".
@@ -95,6 +95,64 @@ Three more things hold for a required check:
 
 The rules are in [`policy/gate.rego`](../policy/gate.rego), from policy 0.9.0. [`policy/CHANGELOG.md`](../policy/CHANGELOG.md) says where they sit in the order and why.
 
+## Where the check stands
+
+A passing check command and a repo with no architecture check can sit side by side. So can a declared check and a checks job that never ran it. From record version 12 every answer of the gate says which case it is, for a repo that declares a check and for a repo that declares none. It adds no rule and changes no answer.
+
+The gate works out one state from the two things above: what the settings declare, and what the checks job reported. It uses the tests the rules use, so the state says "verified passed" or "failed" only where a rule would count the report.
+
+| State | In the comments | When |
+| --- | --- | --- |
+| `unconfigured` | unconfigured | The settings were read and hold no `checks.architecture` block. |
+| `missing` | configured, no result | A check is declared and there is no result for it: the checks job was skipped, or it reported nothing. |
+| `inconclusive` | inconclusive | Something was reported and it gives no answer: the two accounts differ, the command did not end normally, the tested commit is not known, or there is no pull request head to hold the result against. |
+| `stale` | stale | The command passed or failed for a commit that is not the pull request's head now. |
+| `failed` | failed | The command failed for the commit that is the pull request's head. |
+| `verified_passed` | verified passed | The command passed for the commit that is the pull request's head. |
+| `unknown` | unknown | The evidence does not say. A record from before version 12 reads this way, and so does a gate that was given no settings. |
+
+Three things follow from how the state is worked out:
+
+- **A pass is never taken from anything else.** The result of the check command is not read for it, and neither is the repo's guide or the declaration.
+- **A changed head makes an earlier result stale.** A pass on the first try says nothing about the second try's commit. Each try has its own state.
+- **The state says what is known, not what is required.** An advisory check that failed reads `failed`, and the gate's answer is still the other rules'.
+
+### In the comments
+
+The gate's comment has one row for it, named "Architecture check", after the row for the factory check command. The closing comment on the issue has the same words in one line. Every part has a label of its own, so the row still reads as plain text. This one is from a made-up repo:
+
+```text
+verified passed, for the pull request head. Requirement: required. Check: architecture. Tested commit: `1a2b3c4`. Pull request head: `1a2b3c4`. Evidence: [this run of the factory](https://github.com/example/service/actions/runs/4711)
+```
+
+- **Requirement** is `required`, `advisory`, or `held as required` for a declaration that does not say true or false.
+- **Tested commit** is shown only with a pass or a failure, as in the row below it.
+- **Evidence** is a link to the page of the factory's own run, where the checks job and its log are. It is built from the server, the repo and the run number the runner itself gives, and from nothing in the change, the issue or a command's output. It is not the pull request's checks page: the repo's own CI is still named apart, in the sentence under the facts.
+
+For a repo that declares nothing, the row reads "unconfigured: this repo's settings declare no architecture check. Requirement: none declared". One sentence under the facts says that the result of the check command says nothing about an architecture check, and links to [the section a repo can copy into its guide](architecture-section.md). That link is fixed.
+
+The two rows that came with policy 0.9.0 are still there for a repo that declares a check: what the settings declare, and what the checks job reported.
+
+### In the record
+
+Each try that reached the gate keeps the same fields under `check_evidence.architecture_status`:
+
+| Field | Holds |
+| --- | --- |
+| `requirement` | `required`, `advisory`, `held_as_required`, `none` or `unknown` |
+| `check` | `architecture`, or `null` when none is declared |
+| `state` | One of the seven states above |
+| `reason` | One fixed code. Each state has its own reasons. |
+| `tested_commit` | The commit the command tested, for a pass or a failure. Otherwise `null`. |
+| `head_commit` | The pull request's head when the gate decided, or `null` |
+| `evidence_link` | The page of the run, or `null` |
+
+The block holds fixed words, two commit ids and one link. It holds no text from the command and no times.
+
+When a record is read back, the status is never taken alone. A status that says a pass, a failure or a stale result is kept only when the check's own entry in the same evidence says so too, for the same commits. Otherwise it reads as `unknown`.
+
+A record from before version 12 holds no such block. It reads as `unknown`, and nothing is worked out for it from its older fields. The metrics reader counts these states: see [Architecture checks](metrics.md#architecture-checks).
+
 ## What the factory checks, and what stays with the repo
 
 The factory checks these itself:
@@ -142,13 +200,13 @@ What a repo can do today, so the suite runs once: take the architecture suite ou
 
 ## Adopting it
 
-Nothing on this page has been tried on a target repo. These steps follow from how the factory reads its settings, and each one can be undone.
+No repo that keeps a check has followed these steps. For the twelve rehearsals of 29 December 2026 a private practice repo moved its pin and declared a check, first required and then advisory, and was put back afterwards. The steps follow from how the factory reads its settings, and each one can be undone.
 
-1. **Move the pin first.** Point the calling workflow at a factory commit with policy 0.9.0 or later. With no block in the settings file, that commit behaves as the old one did.
+1. **Move the pin first.** Point the calling workflow at a factory commit with policy 0.9.0 or later. With no block in the settings file, that commit gives the answers the old one did.
 2. **Write the command, and try it by hand.** Run it on a clean checkout. Break a rule on purpose and see it end with a status from 1 to 125. Point it at nothing and see that it does not end with 0.
 3. **Protect the files** the check depends on, under `tiers.protected`, on the default branch.
 4. **Declare the check as advisory**: add the block with `"required": false`. The command now runs on every try. The gate's comment shows what it reported, and no answer changes.
-5. **Read a few runs.** Look at the two architecture rows in the gate's comment, and at how long the checks job took. The two commands share its 20 minutes.
+5. **Read a few runs.** Look at the architecture rows in the gate's comment, and at how long the checks job took. The two commands share its 20 minutes.
 6. **Require it**: set `"required": true` on the default branch.
 
 Each change to the settings file is the owner's to make on the default branch. A factory run cannot make it: a change to that file always goes to a person.
@@ -164,7 +222,7 @@ Two steps, in this order:
 
 The order matters. A pin moved back while the block is still there stops every run at the settings step, because the older commit refuses the block. Nothing is written by such a run, and removing the block puts it right.
 
-A record written by the newer commit is version 11. The metrics reader of an older commit counts it as skipped.
+A record written by the newer commit is version 11 or later. The metrics reader of an older commit counts it as skipped.
 
 ## Limits
 
@@ -177,6 +235,11 @@ A record written by the newer commit is version 11. The metrics reader of an old
 - That screen runs after the check command, which runs code from the change while the architecture command's output file is on the job's disk. The screen cannot tell whether the text it reads is still the command's own.
 - One check can be declared, and its name in the record is always `architecture`.
 - The gate's comment does not show the command. The settings file on the default branch does.
+- The state of the check, in the comments and in the record, is new in record version 12. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+- The state is worked out by the gate's job from the same two accounts the rules read. It is not a second check. If those accounts are wrong, the state is wrong in the same way.
+- The evidence link goes to the page of the whole run, not to the step that ran the command. A reader still opens the checks job there. A link to the step is not built.
+- The link for a repo that declares nothing is fixed, to this project's public repo on its `main` branch. A copy of the factory under another name still points there.
+- A comment now has three architecture rows for a repo that declares a check. Folding them into one is not done.
 
 ## Where this comes from
 

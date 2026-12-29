@@ -16,7 +16,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { architectureEvidence, architectureFeedback, withArchitecture } from "../lib/architecture.mjs";
-import { checkEvidence } from "../lib/checks.mjs";
+import { architectureStatus, withStatus } from "../lib/architecture-status.mjs";
+import { checkEvidence, runPage } from "../lib/checks.mjs";
 import { feedbackFor, LABELS, readDecision } from "../lib/decision.mjs";
 import { gateFacts } from "../lib/facts.mjs";
 import { gateComment } from "../lib/render.mjs";
@@ -77,7 +78,15 @@ const checked = checkEvidence({
   decidedAt: new Date().toISOString(),
 });
 // With an architecture check declared, its entry sits beside the factory check command's. Without, nothing is added.
-const evidence = withArchitecture(checked, architecture);
+// Then where that check stands, in one fixed word, for a repo that declares one and for a repo that does
+// not: see lib/architecture-status.mjs. The link is this run's own page, from the runner's own values.
+const status = architectureStatus({
+  settings,
+  entry: architecture,
+  headCommit: given.head,
+  runLink: runPage({ serverUrl: process.env.GITHUB_SERVER_URL, repo: process.env.GITHUB_REPOSITORY, runId: process.env.GITHUB_RUN_ID }),
+});
+const evidence = withStatus(withArchitecture(checked, architecture), status);
 writeJson(join(given.out, "check-evidence.json"), evidence);
 
 let decision;
