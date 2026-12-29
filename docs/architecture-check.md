@@ -200,7 +200,7 @@ What a repo can do today, so the suite runs once: take the architecture suite ou
 
 ## Adopting it
 
-Nothing on this page has been tried on a target repo. These steps follow from how the factory reads its settings, and each one can be undone.
+No repo that keeps a check has followed these steps. For the twelve rehearsals of 29 December 2026 a private practice repo moved its pin and declared a check, first required and then advisory, and was put back afterwards. The steps follow from how the factory reads its settings, and each one can be undone.
 
 1. **Move the pin first.** Point the calling workflow at a factory commit with policy 0.9.0 or later. With no block in the settings file, that commit gives the answers the old one did.
 2. **Write the command, and try it by hand.** Run it on a clean checkout. Break a rule on purpose and see it end with a status from 1 to 125. Point it at nothing and see that it does not end with 0.
