@@ -235,7 +235,7 @@ A record written by the newer commit is version 11 or later. The metrics reader 
 - That screen runs after the check command, which runs code from the change while the architecture command's output file is on the job's disk. The screen cannot tell whether the text it reads is still the command's own.
 - One check can be declared, and its name in the record is always `architecture`.
 - The gate's comment does not show the command. The settings file on the default branch does.
-- The state of the check, in the comments and in the record, is new in record version 12. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+- The state of the check, in the comments and in the record, is new in record version 12. It has been through rehearsals only: eight on 29 December 2026, in one private repo, six of them with a check declared. A rehearsal calls no model. No real run has gone through it. No rehearsal reached a stale result, a checks job that reported nothing, or a caller that hands on no architecture command. Those have run only in this repo's own tests.
 - The state is worked out by the gate's job from the same two accounts the rules read. It is not a second check. If those accounts are wrong, the state is wrong in the same way.
 - The evidence link goes to the page of the whole run, not to the step that ran the command. A reader still opens the checks job there. A link to the step is not built.
 - The link for a repo that declares nothing is fixed, to this project's public repo on its `main` branch. A copy of the factory under another name still points there.
