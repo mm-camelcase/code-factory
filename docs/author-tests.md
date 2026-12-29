@@ -225,7 +225,7 @@ This repo's own tests cover those cases on one machine, with the workflow's own 
 - The risk tier is decided at the gate, after the test. A change on a path that is not low risk is still run on the test machine when it asks.
 - The author is not told that a request was refused. The record says so.
 - When the publish job fails after a pass, nothing is retried. The gate answers "needs a person" with `author_test_not_verified`. That covers a task file or a result file that is not the one the apply job read, and a candidate that is not the tree that was tested.
-- The two digests hold the publish job's files to the ones the apply job read. They say nothing about what the apply job itself was given: that job fetches the task and the hand-over before any code from the change runs, as it did before.
+- The two digests hold the publish job's files to the ones the apply job read. They say nothing about what the apply job itself was given. On a first try that job fetches the task and the hand-over before any code from the change has run. On a second try it fetches them after the first try's test job and checks job ran such code, as a second try's apply job did before this change.
 - The write step is in the workflow twice, in the apply job and in the publish job. A test holds the two copies to the same lines.
 - A second try after a failed test starts from the commit the run started from. If the default branch moved in between, the second try does not see that, as before.
 
