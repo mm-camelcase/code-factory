@@ -219,7 +219,7 @@ Every older rule that sends a change to a person answers first: a key, a missing
 
 ### What the size budget does not do
 
-- **It has run only in this repo's own tests.** No rehearsal and no real run has gone through it.
+- **It has run in rehearsals only.** The rehearsal for it was seven runs on 28 December 2026, in one private repo, five of them with the budget held. A rehearsal calls no model. No real run has gone through it. No rehearsal reached the reason `size_budget_not_known`, for lines that could not be counted whole. That reason has run only in this repo's own tests.
 - **It does not judge whether a change has one purpose.** It counts lines. The agent is asked for one purpose, and nothing checks that it kept to it.
 - **It does not check an explanation.** The `explain` band asks why a change belongs together. A held budget sends every change in that band to a person, explained or not. The gate reads one thing from the result file, and only to stop a run, so the agent's summary cannot pass one.
 - **It does not stop a change from being written.** In every band the change is on a branch, with a pull request, when the gate answers.
