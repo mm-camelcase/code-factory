@@ -22,7 +22,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { agentResult, rehearsalResult } from "../lib/agent.mjs";
 import { allow, KINDS } from "../lib/allowlist.mjs";
@@ -643,6 +643,31 @@ const identity = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test
 const jobEnv = { PATH, ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", OPA: opa, GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "example/target", GITHUB_RUN_ID: "1001", GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTOR: "owner" };
 const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...jobEnv, ...identity }, stdio: ["ignore", "pipe", "pipe"] }).trim();
 
+// A clock that stands still, for a test that builds the gate's comment more than once and compares the
+// comments word for word. The comment gives the time to the minute. The gate's program reads the clock of
+// the machine it runs on and takes no time as an input, so two comments built either side of a new minute
+// differ in that one line. Such a test holds the clock still from outside: this file is loaded into the
+// programs of the gate's "Ask the policy" step before they start, and "now" there is always the one time
+// below. The program is not changed, and a world that is not given this clock reads the real one.
+const STILL = "2026-01-02T03:04:05.000Z";
+const STILL_IN_WORDS = "taken on 2 January 2026 at 03:04 UTC";
+const stillClockFile = join(work, "still-clock.mjs");
+writeFileSync(stillClockFile, [
+  `const at = Date.parse(${JSON.stringify(STILL)});`,
+  "const Real = Date;",
+  "globalThis.Date = class extends Real {",
+  "  constructor(...given) {",
+  "    if (given.length === 0) super(at);",
+  "    else super(...given);",
+  "  }",
+  "  static now() {",
+  "    return at;",
+  "  }",
+  "};",
+  "",
+].join("\n"));
+const stillClock = { NODE_OPTIONS: `--import=${pathToFileURL(stillClockFile).href}` };
+
 // What a step wrote for the runner: "name=value" lines, and the blocks the factory's own programs write.
 function outputsIn(file) {
   const found = {};
@@ -919,7 +944,8 @@ function runTry(place, inputs, plan) {
   if (holds(/^ {8}if: (.*)$/m.exec(fetched)[1], gateContext)) cpSync(join(artifacts, "author-test"), /^ {10}path: (.*)$/m.exec(fetched)[1].replace("${{ runner.temp }}", gate.temp), { recursive: true });
   for (const name of ["checks", "review"]) if (needs[name].result === "success") cpSync(join(artifacts, name), join(steps, name), { recursive: true });
   const pullRequestHead = branchesOf(place)[0]?.split(" ")[1] ?? "";
-  runStep(place, "gate", "Ask the policy", { on: gate, context: gateContext, env: { FACTORY_TEST_PR_HEAD: pullRequestHead } });
+  // A world that was given a clock hands it to this step, and to no other: see `stillClock`.
+  runStep(place, "gate", "Ask the policy", { on: gate, context: gateContext, env: { FACTORY_TEST_PR_HEAD: pullRequestHead, ...place.clock } });
   // The gate's other step that reaches GitHub: it labels and comments. Its calls are noted apart from the publication's.
   const callsBefore = wholeCalls(place.gateCalls).length;
   runStep(place, "gate", LABEL_STEP, { on: gate, context: gateContext, env: { FACTORY_TEST_CALLS: place.gateCalls, FACTORY_TEST_LABELS: place.labels } });
@@ -1318,6 +1344,8 @@ test("with the setting off the same words and the same change take the path, the
   const plans = [{ edit: slip, says: `Added a test.\n${ASK}` }, { edit: fixed, says: `Corrected it.\n${ASK}` }];
   const outcomes = [undefined, (settings) => ({ ...settings, author_tests: { enabled: false } })].map((settings) => {
     const place = world({ settings });
+    // Both worlds are given the one clock that stands still, so no comment below depends on when it was built.
+    place.clock = stillClock;
     return { place, ...run(place, ...plans) };
   });
   for (const { place, one, two, record, closing, pullRequest } of outcomes) {
@@ -1349,6 +1377,9 @@ test("with the setting off the same words and the same change take the path, the
   }
   // Off and absent give the same facts, the same answers and the same comments, word for word.
   const [absent, off] = outcomes;
+  // The clock was held: each of the four comments gives the one time, in words. If it were not held, the
+  // comparison below would pass or fail by the minute the comments were built in, so that is checked first.
+  for (const each of [absent.one, absent.two, off.one, off.two]) assert.equal(each.comment.includes(STILL_IN_WORDS), true, "the gate's comment does not give the time the clock was held at");
   const same = (each) => [each.facts.changed_files, each.facts.checks, each.decision, each.comment.replace(/[0-9a-f]{7,40}/g, "<id>").replace(/\d{4}-\d{2}-\d{2}T[\d:]+Z/g, "<time>")];
   assert.deepEqual([same(absent.one), same(absent.two)], [same(off.one), same(off.two)]);
 });
