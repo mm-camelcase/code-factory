@@ -219,7 +219,7 @@ Every older rule that sends a change to a person answers first: a key, a missing
 
 ### What the size budget does not do
 
-- **It has run only in this repo's own tests.** No rehearsal and no real run has gone through it.
+- **It has run in rehearsals only.** The rehearsal for it was seven runs on 28 December 2026, in one private repo, five of them with the budget held. A rehearsal calls no model. No real run has gone through it. No rehearsal reached the reason `size_budget_not_known`, for lines that could not be counted whole. That reason has run only in this repo's own tests.
 - **It does not judge whether a change has one purpose.** It counts lines. The agent is asked for one purpose, and nothing checks that it kept to it.
 - **It does not check an explanation.** The `explain` band asks why a change belongs together. A held budget sends every change in that band to a person, explained or not. The gate reads one thing from the result file, and only to stop a run, so the agent's summary cannot pass one.
 - **It does not stop a change from being written.** In every band the change is on a branch, with a pull request, when the gate answers.
@@ -284,7 +284,7 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - The apply job does not scan the whole result file. It screens the agent's summary before a pull request shows it. If that screen finds a possible key the early screen let through, the summary is not shown. The stored result file still holds it, and the gate's answer does not change.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
 - The size limits have run in rehearsals only. No real run has gone through them.
-- The size budget has run only in this repo's own tests. No rehearsal and no real run has gone through it.
+- The size budget has run in rehearsals only. The rehearsal for it was seven runs on 28 December 2026, in one private repo, five of them with the budget held. A rehearsal calls no model. No real run has gone through it. No rehearsal reached the reason `size_budget_not_known`, for lines that could not be counted whole. That reason has run only in this repo's own tests.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
 - Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.

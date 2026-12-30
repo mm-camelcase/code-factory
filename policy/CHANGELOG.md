@@ -44,7 +44,7 @@ Each entry says what changed and what caused it. Once real runs exist, the cause
 - A missing fact is not read as good news. Once the block is there, it is held to the budget unless it says `mode: "guidance"`, exactly. A block that cannot be read is not guidance.
 - Facts with no `size_budget` block at all were written before 0.8.0. They say nothing about a budget, so the new rule is skipped, and they get the same answers as under 0.7.0. A settings file without the new block gets the same answers as under 0.7.0.
 - There is no new answer. There is no way to grant an exception for one commit: nothing in the pipeline can carry the owner's word for a commit today, so none was built.
-- Cause: a review of the pipeline on 27 December 2026 ([issue 17](https://github.com/mm-camelcase/code-factory/issues/17)). No run caused this. Neither public run's answer changes. No run and no rehearsal has gone through this rule.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 17](https://github.com/mm-camelcase/code-factory/issues/17)). No run caused this. Neither public run's answer changes. No real run has gone through this rule. It answered twice in a rehearsal on 28 December 2026: seven runs in one private repo, five of them with the budget held. A rehearsal calls no model. Both answers were `over_size_budget`. No rehearsal reached the other reason, `size_budget_not_known`, which has run only in this repo's own tests.
 
 ## 0.7.0
 
