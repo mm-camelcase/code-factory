@@ -30,7 +30,7 @@ Each entry says what changed and what caused it. Once real runs exist, the cause
 - A missing fact is not read as good news. Once the declaration is there, in any form, the check is held as required unless it says otherwise exactly, and the report has to be present and exactly right.
 - Facts with no declaration come from a repo that declares nothing, or were written before 0.9.0. Nothing is read into them: the three rules are skipped, and they get the same answers as under 0.8.0. A report with no declaration is read by no rule.
 - There is no new answer. A settings file without the block gets the same answers as under 0.8.0.
-- Cause: a review of the pipeline on 27 December 2026 ([issue 23](https://github.com/mm-camelcase/code-factory/issues/23)). No run caused this. Neither public run's answer changes. These rules have run only in this repo's own tests. No rehearsal and no real run has gone through them.
+- Cause: a review of the pipeline on 27 December 2026 ([issue 23](https://github.com/mm-camelcase/code-factory/issues/23)). No run caused this. Neither public run's answer changes. These rules have been through rehearsals only, all on 29 December 2026, in one private repo. Twelve were run for policy 0.9.0, ten of them with a check declared. Eight more were run for record version 12, six of them with a check declared. A rehearsal calls no model. No real run has gone through them. Each of the three rules gave its answer in a rehearsal.
 
 ## 0.8.0
 
