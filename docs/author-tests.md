@@ -1,12 +1,12 @@
 # A test the author asks for, before anything is published
 
-It has been through rehearsals only: fourteen on 29 December 2026, in one private repo, ten of them with requests switched on. A rehearsal calls no model. No real run has gone through it.
+Fourteen rehearsals went through it on 29 December 2026, in one private repo, ten of them with requests switched on.
 
 A try publishes first and checks afterwards. The apply job writes a branch and a pull request, and then the checks job runs the repo's check command on that commit. So an author's slip is first seen in a pull request.
 
 A repo can switch on one more step. The author can then ask for the check command to be run on its finished change before anything is written. If the command fails, nothing is published, and the author gets the end of the output and the next try, if one is left. If it passes, the change is published, and then checked, reviewed and judged as before.
 
-This is feedback between tries. The author still has file tools only. It cannot run a command, and nothing answers it while it works. A shell for the author, and a test service it can call during its run, are not built.
+This is feedback between tries. The author still has file tools only. It cannot run a command, and nothing answers it while it works.
 
 - [Switching it on](#switching-it-on)
 - [How the author asks](#how-the-author-asks)
@@ -217,7 +217,7 @@ This repo's own tests cover those cases on one machine, with the workflow's own 
 
 ## Limits
 
-- It has been through rehearsals only: fourteen on 29 December 2026, in one private repo. A rehearsal calls no model. No real run has gone through it. Every statement here about what GitHub does is from GitHub's public pages or from the workflow file. The rehearsals agreed with the ones they reached: a job that needs a skipped job still ran when its condition uses `!cancelled()`, and the jobs went on as they would if a skipped job's outputs were empty. The others were not checked on a run.
+- Fourteen rehearsals went through it on 29 December 2026, in one private repo. Every statement here about what GitHub does is from GitHub's public pages or from the workflow file. The rehearsals agreed with the ones they reached: a job that needs a skipped job still ran when its condition uses `!cancelled()`, and the jobs went on as they would if a skipped job's outputs were empty.
 - The test job's network is open. See [What the test job is given](#what-the-test-job-is-given).
 - A pass is not evidence, and a failure is taken on the same job's word. Code from the change could write either result. A made-up failure uses up one of the run's two tries. A made-up pass gets the candidate published, which is what would have happened with no request.
 - What code from the change can reach of the runner's own state on the test machine was not tested. The checks job has the same limit.

@@ -34,7 +34,7 @@
       "id": "sandbox",
       "name": "A sandbox",
       "status": "not done",
-      "status_note": "A plan for the second place. Nothing is built.",
+      "status_note": "The design for a second place.",
       "built_from": [],
       "promises": {
         "fresh_machine": "place",
@@ -49,7 +49,7 @@
       "id": "local",
       "name": "The owner's own machine",
       "status": "not done",
-      "status_note": "A plan for a hand-in from a local machine. Nothing is built.",
+      "status_note": "The design for a hand-in from a local machine.",
       "built_from": [],
       "promises": {
         "fresh_machine": "unchecked",

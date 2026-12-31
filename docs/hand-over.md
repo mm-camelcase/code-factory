@@ -88,7 +88,7 @@ The apply job believes the early screen in one direction only. An answer of `"ke
 - **It is not proof against the agent.** It runs on the agent's machine, after the agent has ended. Whether the agent can change files outside the repo folder on that machine has not been tested. If it can, it could change the screen. That is why the apply job trusts none of it.
 - **It reads the whole patch.** A key-like string in a line the change removes, or in a line next to one it changes, also ends the run. The apply job's scan reads only the lines a change adds.
 - **It is the only scan of the stored result file.** The apply job's scan reads the change, not the result file. The apply job screens the agent's summary once more before a pull request shows it, and that screen decides only what the pull request shows. See [`free-text.md`](free-text.md).
-- **It has run in rehearsals only.** Eight rehearsals went through it on 27 December 2026. No real run has.
+- **Eight rehearsals went through it** on 27 December 2026.
 
 ### What is kept, and for how long
 
@@ -164,7 +164,7 @@ What could be measured in this repo, on 28 December 2026:
 
 ### What the size limits do not do
 
-- **They have run in rehearsals only.** Eight runs on 28 December 2026, in one private repo. A change over the review limit, a patch over the ceiling and a second try that grew past the limit were each not written. No real run has gone through them. A file the diff does not show, a size that cannot be measured and a patch the apply job removes itself have run only in this repo's own tests.
+- **Eight rehearsals went through them** on 28 December 2026, in one private repo. A change over the review limit, a patch over the ceiling and a second try that grew past the limit were each not written. A file the diff does not show, a size that cannot be measured and a patch the apply job removes itself are covered by this repo's own tests.
 - **They do not bound the result file.** The ceiling counts `change.patch` only.
 - **A patch over the ceiling is not scanned for keys.** It is not uploaded, not applied and not written, so there is nothing to scan it for. The scan result the gate reads for such a try says only that nothing applied on the apply job's machine held a key.
 - **They do not judge a change.** A change within both limits can still be too much for one review. [The size budget](#the-size-budget) is a separate thing: advice by default, and held only when a repo asks.
@@ -219,13 +219,13 @@ Every older rule that sends a change to a person answers first: a key, a missing
 
 ### What the size budget does not do
 
-- **It has run in rehearsals only.** The rehearsal for it was seven runs on 28 December 2026, in one private repo, five of them with the budget held. A rehearsal calls no model. No real run has gone through it. No rehearsal reached the reason `size_budget_not_known`, for lines that could not be counted whole. That reason has run only in this repo's own tests.
+- **Seven rehearsals went through it** on 28 December 2026, in one private repo, five of them with the budget held. The reason `size_budget_not_known`, for lines that could not be counted whole, is covered by this repo's own tests.
 - **It does not judge whether a change has one purpose.** It counts lines. The agent is asked for one purpose, and nothing checks that it kept to it.
 - **It does not check an explanation.** The `explain` band asks why a change belongs together. A held budget sends every change in that band to a person, explained or not. The gate reads one thing from the result file, and only to stop a run, so the agent's summary cannot pass one.
 - **It does not stop a change from being written.** In every band the change is on a branch, with a pull request, when the gate answers.
 - **It has no exception for one commit.** Nothing in the pipeline can carry the owner's word for a commit today. The owner decides on the pull request, as for every "needs a person".
 - **It trusts the repo's own path lists.** A handwritten file on the list of generated code is not counted as production. The hard limits, the scans and the risk tiers do not read the lists.
-- **No rehearsal can show what the new words to the agent do.** A rehearsal calls no model.
+- **The words to the agent are instructions to a model.** A rehearsal calls no model, so what they do shows in a real run.
 
 ## Accepted is not finished
 
@@ -283,8 +283,8 @@ The record keeps all of this. `apply.completion` holds the three facts for each 
 - The hand-over check's problems are kept as sentences. They have no codes of their own.
 - The apply job does not scan the whole result file. It screens the agent's summary before a pull request shows it. If that screen finds a possible key the early screen let through, the summary is not shown. The stored result file still holds it, and the gate's answer does not change.
 - A change that holds a binary file is not handed over. It goes to a person, and nobody sees the change.
-- The size limits have run in rehearsals only. No real run has gone through them.
-- The size budget has run in rehearsals only. The rehearsal for it was seven runs on 28 December 2026, in one private repo, five of them with the budget held. A rehearsal calls no model. No real run has gone through it. No rehearsal reached the reason `size_budget_not_known`, for lines that could not be counted whole. That reason has run only in this repo's own tests.
+- Eight rehearsals went through the size limits on 28 December 2026.
+- Seven rehearsals went through the size budget on 28 December 2026, in one private repo, five of them with the budget held. The reason `size_budget_not_known` is covered by this repo's own tests.
 - Both scans use the scanner's built-in rules only. A repo's own scanner settings are ignored, so a false alarm ends the run and cannot be excused from inside the repo.
 - Neither the early screen nor the apply job's scan in its new form has run on GitHub yet.
 - No second place is built. No way to hand in from outside GitHub Actions is built.

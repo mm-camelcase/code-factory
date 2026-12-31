@@ -35,7 +35,7 @@ This part comes from the files in this repo, at the lines given. The line number
 - **Configured.** Other files sit on the same machine, outside that folder: the factory's own files (`.github/actions/home/action.yml:19`, `try.yml:104-106`), the task, the notes from a first try and the prompt (`try.yml:113-132`), and the agent's raw result (`try.yml:176`).
 - **Configured.** What keeps the agent inside the repo folder is a tool limit. Restricted mode "confines the file tools to the working directories". (the same `--help` text) No file in this repo sets a limit at the level of the operating system.
 - **A request, not a limit.** "Work only inside the repository folder." (`pipeline/lib/prompt.mjs:7`)
-- **Observed in runs.** Nothing. "Whether the agent can read files outside the repo folder on its machine has not been tested." (`README.md:425`)
+- **Observed in runs.** Nothing. "Whether the agent can read files outside the repo folder on its machine has not been tested." (`docs/SECURITY.md`, "Known gaps")
 - **Why it matters.** The first scan for keys runs on this machine, after the agent has ended (`try.yml:207-213`). If the agent can change files outside the repo folder, "it could change the screen" (`docs/hand-over.md:87`). That is why the apply job trusts none of it.
 
 ### What the machine can connect to

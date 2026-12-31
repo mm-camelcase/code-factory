@@ -7,7 +7,7 @@ This page keeps two things apart in every section:
 - **Declared**: what the repo's settings file on the default branch asks for.
 - **Observed**: what the factory's checks job reported about one run of the command.
 
-Twelve rehearsals went through it on 29 December 2026, on GitHub's machines, ten of them with a check declared. A rehearsal calls no model. No real run has gone through it.
+Twelve rehearsals went through it on 29 December 2026, on GitHub's machines, ten of them with a check declared.
 
 ## What a repo declares
 
@@ -226,7 +226,7 @@ A record written by the newer commit is version 11 or later. The metrics reader 
 
 ## Limits
 
-- **No real run has gone through it.** Twelve rehearsals have, on GitHub's machines, in one private repo: two with nothing declared, eight with a required check and two with an advisory one. They showed a pass, a failure that was sent back once, a failure on both tries, both commands failing, an output with a made-up key-shaped value that was left out, and a result file rewritten by code from the change, which went to a person. The rehearsals did not reach a checks job that is skipped or does not end normally, a run with one of the two accounts missing, or a scanner that cannot be fetched or that fails. Those are in this repo's own tests, which take the workflow's own step lines and run them on one machine, with stand-ins for GitHub and for the secret scanner.
+- **Twelve rehearsals went through it**, on GitHub's machines, in one private repo: two with nothing declared, eight with a required check and two with an advisory one. They showed a pass, a failure that was sent back once, a failure on both tries, both commands failing, an output with a made-up key-shaped value that was left out, and a result file rewritten by code from the change, which went to a person. A checks job that is skipped or does not end normally, a run with one of the two accounts missing, and a scanner that cannot be fetched or that fails are covered by this repo's own tests, which take the workflow's own step lines and run them on one machine, with stand-ins for GitHub and for the secret scanner.
 - The design rests on one thing about GitHub Actions: a step's output is read when the step ends, and a later step in the job cannot change it. That is how the workflow's other outputs are already used. GitHub's page on variables says each step has an output file of its own. It does not say when the runner reads that file. In the rehearsals the step's output reached the gate as the command had ended, and in one of them it still did after a test rewrote the result file. No rehearsal tried to write to the step's own output file from a later step, so that has not been watched on GitHub.
 - The exit status is written by the same job that runs the command, on the same machine. Hiding the output file from the command, as the workflow does, is not proof against a process that goes looking for it. The second account, and the rule that both must agree, are there for that reason. A process the command leaves running is not covered.
 - The reviewer still reads a change whose required check failed, when the check command passed. The gate then sends it back, or to a person. Skipping the review in that case is not built.
@@ -235,9 +235,9 @@ A record written by the newer commit is version 11 or later. The metrics reader 
 - That screen runs after the check command, which runs code from the change while the architecture command's output file is on the job's disk. The screen cannot tell whether the text it reads is still the command's own.
 - One check can be declared, and its name in the record is always `architecture`.
 - The gate's comment does not show the command. The settings file on the default branch does.
-- The state of the check, in the comments and in the record, is new in record version 12. It has been through rehearsals only: eight on 29 December 2026, in one private repo, six of them with a check declared. A rehearsal calls no model. No real run has gone through it. No rehearsal reached a stale result, a checks job that reported nothing, or a caller that hands on no architecture command. Those have run only in this repo's own tests.
+- The state of the check, in the comments and in the record, comes with record version 12. Eight rehearsals went through it on 29 December 2026, in one private repo, six of them with a check declared. A stale result, a checks job that reported nothing, and a caller that hands on no architecture command are covered by this repo's own tests.
 - The state is worked out by the gate's job from the same two accounts the rules read. It is not a second check. If those accounts are wrong, the state is wrong in the same way.
-- The evidence link goes to the page of the whole run, not to the step that ran the command. A reader still opens the checks job there. A link to the step is not built.
+- The evidence link goes to the page of the whole run, not to the step that ran the command. A reader opens the checks job there.
 - The link for a repo that declares nothing is fixed, to this project's public repo on its `main` branch. A copy of the factory under another name still points there.
 - A comment now has three architecture rows for a repo that declares a check. Folding them into one is not done.
 

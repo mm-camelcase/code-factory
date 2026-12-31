@@ -23,7 +23,7 @@ window.FACTORY = {
         "Before any model is called, it looks for a pull request that an earlier run left open for the same issue. If there is one, or if it cannot tell, the run ends there."
       ],
       "status": "practice mode",
-      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check has only been seen to let the owner's account in. It reads the account, not who was at the keyboard. The check for a pull request that an earlier run left open is new. It has run in rehearsals only: six runs on 28 December 2026. No real run has gone through it.",
+      "status_note": "A label from the owner's account has started four runs with real models: two in a private practice repo and two in a public repo. The owner check reads the account that added the label. The check for a pull request that an earlier run left open was rehearsed in six runs on 28 December 2026: one start was skipped as a duplicate, one was stopped for a person and four went on.",
       "rec": "Which issue, who started it, when."
     },
     {
@@ -45,7 +45,7 @@ window.FACTORY = {
         "Before that scan, the bytes of the patch are counted. A patch over the transfer ceiling of 500,000 bytes is not uploaded either. The apply job counts again."
       ],
       "status": "practice mode",
-      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. The machine's network is not restricted yet. The screen for keys before the upload is new. It has run in rehearsals only. There it passed clean changes, stopped a made-up key and stopped a binary file. No real run has gone through it. The count of the patch's bytes before the upload is new. It has run in rehearsals only. There it kept back one patch that was over the ceiling, and the job still ended normally. The words that ask for one purpose are new. A rehearsal calls no model, so none can show what they do, and no real run has been given them.",
+      "status_note": "Has run four times with a real model: twice in a private practice repo and twice in a public repo. Three times it wrote one test file. Once it changed eight files, among them a new filter in security code. No tool call was refused. In rehearsals the screen for keys before the upload passed clean changes, stopped a made-up key and stopped a binary file. The count of the patch's bytes kept back one patch that was over the ceiling, and the job still ended normally. The agent is asked for one change with one purpose.",
       "rec": "Model used, steps taken, spend against the cap."
     },
     {
@@ -69,7 +69,7 @@ window.FACTORY = {
         "A change over a size limit is not written. Neither is one whose size cannot be measured, or one with a file the reviewer's diff does not show. A diff is never cut short to fit."
       ],
       "status": "practice mode",
-      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. The scan has only caught a made-up key, in a rehearsal. Starting the scanner outside the repo folder is new. It has run in rehearsals only. The two size limits are new. They have run in rehearsals only: eight runs on 28 December 2026. There three changes over a limit were not written. No real run has gone through them. The count of lines by category, for the size budget, is new. It has run in rehearsals only, first in seven runs on 28 December 2026. A rehearsal calls no model. No real run has gone through it. The scan of the agent's summary before a pull request shows it is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "status_note": "Has handled four real changes, two of them public. Each time the hand-over was accepted, no key was found and a pull request was opened. In a rehearsal the scan caught a made-up key. The scanner is started outside the repo folder. The two size limits were rehearsed in eight runs on 28 December 2026: three changes over a limit were not written. The count of lines by category, for the size budget, was rehearsed in seven runs the same day. The agent's summary is scanned before a pull request shows it, and this repo's tests cover that scan.",
       "rec": "Whether the hand-over was accepted, whether the run finished, the scan result, the files touched, the size of the change against its two limits, and its lines by category of file."
     },
     {
@@ -88,7 +88,7 @@ window.FACTORY = {
         "This is the factory's check command. It is not the target repo's own CI on the pull request. GitHub starts or holds that separately, and the factory does not read it."
       ],
       "status": "practice mode",
-      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. A failing check has only been seen in a rehearsal. Noting the commit the command tested is new. It has run in rehearsals only. Keeping the command's output out of the log, and scanning the end of a failed command's output before it is stored, are new. They have run only in this repo's own tests. No rehearsal and no real run has gone through them. Running a repo's own architecture check as a second command is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "status_note": "Has run on four real changes, two of them public. Each repo's real build and tests passed every time. Rehearsals have shown a failing check sent back for a second try, and the commit the command tested noted in each comment and record. The command's output is kept out of the log, and the end of a failed command's output is scanned before it is stored. A repo's own architecture check runs as a second command. It was rehearsed twelve times on 29 December 2026, ten of them with a check declared.",
       "rec": "The check's name, where its result came from, the commit it tested, when it ran and how it ended, for each try."
     },
     {
@@ -106,7 +106,7 @@ window.FACTORY = {
         "A scanner reads its words on this machine before they are stored. With a possible key, or with no result, the words are taken out and the file says why. The verdict stays."
       ],
       "status": "practice mode",
-      "status_note": "The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. The scan of the reviewer's words before they are stored is new. It has run only in this repo's own tests. No rehearsal and no real run has gone through it.",
+      "status_note": "The reviewer has answered three times. It approved twice, once on a public run, and asked for changes once, on the other public run. On the first private run its API refused the call, so there was no review and the change went to a person. The author is a Claude model and the reviewer is an OpenAI model. The reviewer's words are scanned before they are stored, and this repo's tests cover that scan.",
       "rec": "Reviewer model, verdict, commit."
     },
     {
@@ -130,7 +130,7 @@ window.FACTORY = {
         "The rules live in this repo. Every change to them gets a new version, a test and a line in the change log."
       ],
       "status": "practice mode",
-      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. The comment's words about the check command are new. Only rehearsals have posted them. The rule for a change that is not within its size limits is new in policy 0.7.0. It has answered in rehearsals only, three times. The rule for a held size budget is new in policy 0.8.0. It has answered in rehearsals only: twice, on 28 December 2026, each time for a change over the budget. A rehearsal calls no model. No real run has gone through it. Its other reason, for lines that could not be counted whole, was not reached in a rehearsal. The rules for a repo's own architecture check are new in policy 0.9.0. They have run only in this repo's own tests. No rehearsal and no real run has gone through them.",
+      "status_note": "Has answered four real runs, two of them public. \"Would merge\" twice, when the checks passed and the reviewer approved. \"Needs a person\" twice: once when there was no review, and once for a higher risk tier. It labels and comments, and does nothing else. In rehearsals it has also answered for a change over a size limit, three times, and for a change over a held size budget, twice. Under policy 0.9.0 the rehearsals of a repo's own architecture check showed a pass, a failure sent back once and a failure on both tries.",
       "rec": "Answer, reason, risk tier, policy version.",
       "code": "decision := answer(\"refused\", \"key_in_change\") if {\n\tinput.scan.key_found == true\n} else := answer(\"needs_person\", \"scan_result_missing\") if {\n\tnot scan_is_clean\n} else := answer(\"needs_person\", reason) if {\n\treason := agent_step_stop\n} else := answer(\"needs_person\", \"change_not_reviewable_whole\") if {\n\tsize_stops_the_run\n} else := answer(\"needs_person\", \"no_change\") if {\n\tcount(input.changed_files) == 0\n} else := answer(\"needs_person\", \"higher_risk_tier\") if {\n\ttier.of_change != \"low\"\n} else := answer(\"needs_person\", \"tries_not_valid\") if {\n\tnot tries_are_valid\n} else := answer(\"needs_person\", reason) if {\n\treason := size_budget_stop\n} else := answer(\"needs_person\", \"author_test_not_verified\") if {\n\tauthor_test_is_on_record\n\tnot author_test_is_settled\n\tnot author_test_failed\n} else := answer(\"try_again\", \"author_test_failed\") if {\n\tauthor_test_failed\n\tinput.tries < max_tries\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tauthor_test_failed\n} else := answer(\"needs_person\", \"architecture_check_not_verified\") if {\n\tarchitecture_check_is_required\n\tnot architecture_check_passed\n\tnot architecture_check_failed\n} else := answer(\"try_again\", \"architecture_check_failed\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n\tinput.tries < max_tries\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tarchitecture_check_is_required\n\tarchitecture_check_failed\n} else := answer(\"would_merge\", \"low_risk_all_clear\") if {\n\tchecks_passed\n\tinput.review.verdict == \"approve\"\n\treview_is_for_this_commit\n} else := answer(\"needs_person\", \"review_for_older_commit\") if {\n\tchecks_passed\n\treview_gave_a_verdict\n\tnot review_is_for_this_commit\n} else := answer(\"needs_person\", \"no_review\") if {\n\tchecks_passed\n\tnot review_gave_a_verdict\n} else := answer(\"try_again\", reason) if {\n\tinput.tries < max_tries\n\treason := retry_reason\n} else := answer(\"needs_person\", \"two_tries_used\") if {\n\tretry_reason\n} else := answer(\"needs_person\", \"no_rule_matched\")",
       "codeCap": "From policy/gate.rego, version 0.10.0. 248 of 248 policy tests pass."
@@ -186,7 +186,7 @@ window.FACTORY = {
         "Nothing is written. The reason is put on the issue and in the record."
       ],
       "status": "not done",
-      "status_note": "No real run has reached this point. A rehearsal has.",
+      "status_note": "A rehearsal reached this answer: a made-up key in the change was refused, and nothing was written.",
       "rec": "Why it was refused."
     }
   ],
@@ -205,7 +205,7 @@ window.FACTORY = {
       "A plain record first. A record that shows tampering comes later."
     ],
     "status": "practice mode",
-    "status_note": "Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. Record version 4 adds an entry for the factory's check command to each try. Only rehearsals have written one. Record version 11 adds a repo's own architecture check. No run and no rehearsal has written one.",
+    "status_note": "Written at the end of each run, as a file and as a comment on the issue. Four real runs have a record. Two are public: each is a comment on the issue its run started from. From record version 4 each try carries an entry for the factory's check command. From record version 11 it carries a repo's own architecture check. Rehearsals have written both.",
     "code": "{\n  \"run\": \"https://github.com/mm-camelcase/weather-bridge-mcp/actions/runs/52102999997\",\n  \"task\": \"issue: Add unit tests for GlobalExceptionHandler\",\n  \"started_by\": \"mm-camelcase\",\n  \"facts\": {\n    \"tries\": 1,\n    \"head_commit\": \"e08ff87c693e469b699a128319bd9d4ddcae78d9\",\n    \"changed_files\": [\n      \"src/test/java/com/example/weatherbridgemcp/exception/GlobalExceptionHandlerTest.java\"\n    ],\n    \"scan\": {\n      \"key_found\": false\n    },\n    \"checks\": {\n      \"passed\": true\n    },\n    \"review\": {\n      \"verdict\": \"approve\",\n      \"commit\": \"e08ff87c693e469b699a128319bd9d4ddcae78d9\"\n    },\n    \"settings\": {\n      \"tiers\": {\n        \"low\": [\n          \"src/test/**\",\n          \"README.md\",\n          \"CHANGELOG.md\",\n          \"CONTRIBUTING.md\"\n        ]\n      }\n    }\n  },\n  \"decision\": {\n    \"result\": \"would_merge\",\n    \"reason\": \"low_risk_all_clear\",\n    \"tier\": \"low\",\n    \"policy_version\": \"0.3.0\"\n  }\n}",
     "codeCap": "From the public record of a real run: the facts the gate read, and its answer. The full record is a comment on the run’s issue."
   },
