@@ -302,7 +302,7 @@ It answers two questions, and keeps them apart:
 - A failed advisory check counts as `failed` here. The state says what was observed. Whether the gate required it is the `requirement`.
 - These are counts over the records given. With few runs they describe those runs and nothing more.
 
-These counts have run in this repo's own tests and, once, by hand on one machine over the eight records of the rehearsals of 29 December 2026. No real run has written a record that holds a status, so every try of a real run reads as `unknown` today.
+These counts are covered by this repo's own tests and were run once by hand, on one machine, over the eight records of the rehearsals of 29 December 2026. A record from before version 12 holds no status, so every try in it reads as `unknown`.
 
 ## Tests the author asked for
 
@@ -440,7 +440,7 @@ Before the first try, the task step looks for a pull request that an earlier run
 
 The line is the file `start-observation.jsonl` in the run's stored `factory-task` files. For a skipped start it is also in the comment on the issue. Nothing gathers these lines: the owner copies them into the observations file.
 
-Rehearsals have written this line, and no real run has. Of six rehearsal runs on 28 December 2026, four that went on and one that was skipped each wrote one, marked as a rehearsal. The start that was stopped for a person wrote none. No line has been copied into an observations file yet.
+Rehearsals have written this line. Of six rehearsal runs on 28 December 2026, four that went on and one that was skipped each wrote one, marked as a rehearsal. The start that was stopped for a person wrote none.
 
 ## Policy replay
 

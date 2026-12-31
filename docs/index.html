@@ -669,8 +669,8 @@ function applyMode(){
   $('#hint').textContent = f
     ? 'One run, one step at a time. Pick a run, then press Next.'
     : mode === 'real'
-      ? 'The dots replay the ' + RUNS_PHRASE + ', over and over. A path with no dot is one no real run has taken. Tap a stage for its rule.'
-      : 'Example paths, many at once. They are illustrations: they show where a run can go, including paths no real run has taken.';
+      ? 'The dots replay the ' + RUNS_PHRASE + ', over and over. Tap a stage for its rule.'
+      : 'Example paths, many at once. They are illustrations: they show where a run can go.';
   $('#all-note').textContent = 'A dot takes its colour when the gate gives its final answer. ' +
     (mode === 'real' ? 'The counts are real: one for each public run.' : 'These counts are illustrations.');
   if (!f && countsFor !== mode){

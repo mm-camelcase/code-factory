@@ -2,7 +2,7 @@
 
 One page. It tells an agent and a reviewer what matters in this repo, so care goes where it is needed and not everywhere.
 
-The factory is in practice mode: the gate labels a pull request and a person merges. Some of the protections below have run only in rehearsals or in this repo's own tests. The README says which, under [Status](https://github.com/mm-camelcase/code-factory#status) and [Limits](https://github.com/mm-camelcase/code-factory#limits). Nobody outside has tested the security.
+The factory is in practice mode: the gate labels a pull request and a person merges. The README's [Status](https://github.com/mm-camelcase/code-factory#status) table says what stands behind each step: real runs, rehearsals or this repo's own tests. Nobody outside has tested the security.
 
 ## What is worth protecting
 
@@ -41,10 +41,9 @@ The factory is in practice mode: the gate labels a pull request and a person mer
 
 ## Known gaps
 
-The full list is in the README, under [Limits](https://github.com/mm-camelcase/code-factory#limits). These matter most here:
+[`before-you-install.md`](before-you-install.md) says what stays with the repo and its owner. These matter most here:
 
 - Nothing checks the issue text for instructions aimed at the agent. A run starts only when the owner labels an issue, so the owner reads it first.
 - The author's key is within the agent's reach, and no machine has a network firewall. The agent has no tool that reaches the network, and its spending has a cap. See [the notes on isolation](author-isolation.md).
 - Whether the agent can read files outside the repo folder on its machine has not been tested.
 - Path matching cannot catch every weakening. A change to a file that is not on a protected list can still switch a test off.
-- The rule on this repo's `main` branch asks for a pull request, not for a passing check. See [issue 7](https://github.com/mm-camelcase/code-factory/issues/7).
