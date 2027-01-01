@@ -46,11 +46,11 @@ A small pipeline that lets a coding agent fix one issue at a time in the owner's
 
 ## Pointers
 
-- `README.md`: what it is, the safety rules, the status table and the limits.
+- `README.md`: what it is, the safety rules, the status table and the scope.
 - `policy/gate.rego` and `policy/tier.rego`: the decision and the risk tiers. `*_test.rego` are their tests.
 - `factory/stages.json`: the steps, what each may do, and each one's status word and note.
 - `factory/runs.json`: the real public runs. `factory/cases.json`: the example cases.
 - `factory/places.json`: where the agent can run, and who stands behind each promise there.
 - `docs/hand-over.md`: the contract between the agent step and everything after it.
 - `docs/provenance.md`: the public source for every design choice.
-- `docs/SECURITY.md`: what must be protected and what must never happen. The README's "Safety rules" and "Limits" say what must hold.
+- `docs/SECURITY.md`: what must be protected and what must never happen. The README's "Safety rules" and "Scope" say what must hold. `docs/before-you-install.md` has the install notes.
